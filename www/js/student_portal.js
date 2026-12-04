@@ -8,6 +8,7 @@
 
   const TOKEN_KEY = 'tt_student_jwt_v1';
   const PENDING_INTENT_KEY = 'tt_pending_checkout_v1';
+  const PENDING_PHONEPE_KEY = 'tt_pending_phonepe_v1';
 
   const FALLBACK_COURSES = [
     {
@@ -129,6 +130,14 @@
     if (typeof global.toast === 'function') global.toast(msg);
   }
 
+  function isSafePhonePeRedirect(url) {
+    try {
+      return new URL(String(url)).protocol === 'https:';
+    } catch (_) {
+      return false;
+    }
+  }
+
   const StudentPortal = {
     token: null,
     courses: FALLBACK_COURSES.slice(),
@@ -137,6 +146,8 @@
     pendingIntent: null,
     isSubmittingCheckout: false,
     pollTimer: null,
+    isCheckingPhonePeStatus: false,
+    phonepePollAttempts: 0,
 
     init() {
       try {
@@ -145,6 +156,7 @@
         if (rawIntent) this.pendingIntent = JSON.parse(rawIntent);
       } catch (_) {}
 
+      this.restorePendingPhonePePayment();
       this.loadPublicConfig().catch(() => {});
       this.fetchCourses().catch(() => {});
       if (this.token && getApiBase()) {
@@ -647,6 +659,108 @@
       this.isSubmittingCheckout = false;
     },
 
+    persistPendingPhonePePayment(payment = this.pendingPhonePePayment) {
+      try {
+        if (global.localStorage) {
+          if (payment) {
+            global.localStorage.setItem(PENDING_PHONEPE_KEY, JSON.stringify(payment));
+          } else {
+            global.localStorage.removeItem(PENDING_PHONEPE_KEY);
+          }
+        }
+      } catch (_) {}
+    },
+
+    restorePendingPhonePePayment() {
+      try {
+        const raw = global.localStorage && global.localStorage.getItem(PENDING_PHONEPE_KEY);
+        if (!raw || !this.token) return;
+        const pending = JSON.parse(raw);
+        if (!pending || !pending.merchantOrderId) return;
+        this.pendingPhonePePayment = pending;
+        const course = pending.course || this.courses.find(c => c.id === pending.courseId) || {
+          id: pending.courseId,
+          title: 'Course enrollment'
+        };
+        this.checkoutState = {
+          courseId: course.id,
+          course,
+          quote: {},
+          pendingPhonePePayment: pending
+        };
+        const modal = document.getElementById('courseCheckoutModal');
+        if (modal) modal.style.display = 'flex';
+        this.renderCheckoutModal();
+        this.startPhonePeStatusPolling();
+      } catch (err) {
+        notifyToast('Could not restore the pending PhonePe payment status.');
+      }
+    },
+
+    async checkPhonePeStatus() {
+      const pending = this.pendingPhonePePayment;
+      if (!pending || !pending.merchantOrderId || this.isCheckingPhonePeStatus) return null;
+      this.isCheckingPhonePeStatus = true;
+      try {
+        const status = await this.api(
+          `/api/payments/phonepe/status/${encodeURIComponent(pending.merchantOrderId)}`,
+          { method: 'GET' }
+        );
+        pending.status = status.status;
+        pending.statusMessage = status.status === 'PAID'
+          ? 'Payment verified. Your course access is now active.'
+          : status.status === 'FAILED'
+            ? 'PhonePe reported that this payment failed.'
+            : 'Waiting for PhonePe to confirm your payment.';
+        if (status.status === 'PAID') {
+          this.stopPhonePeStatusPolling();
+          this.persistPendingPhonePePayment(null);
+          await this.syncDashboard({ silent: true });
+          notifyToast('✅ PhonePe payment verified. Your course is unlocked.');
+        } else if (status.status === 'FAILED') {
+          this.stopPhonePeStatusPolling();
+          this.persistPendingPhonePePayment(null);
+          notifyToast('PhonePe payment failed. You can start checkout again.');
+        }
+        this.renderCheckoutModal();
+        return status;
+      } finally {
+        this.isCheckingPhonePeStatus = false;
+      }
+    },
+
+    startPhonePeStatusPolling() {
+      if (this.pollTimer) return;
+      this.phonepePollAttempts = 0;
+      this.checkPhonePeStatus().catch((err) => {
+        if (this.pendingPhonePePayment) this.pendingPhonePePayment.statusMessage = err.message;
+        this.renderCheckoutModal();
+      });
+      this.pollTimer = global.setInterval(() => {
+        if (!this.pendingPhonePePayment || ['PAID', 'FAILED'].includes(this.pendingPhonePePayment.status)) {
+          this.stopPhonePeStatusPolling();
+          return;
+        }
+        if (this.phonepePollAttempts >= 18) {
+          this.stopPhonePeStatusPolling();
+          this.pendingPhonePePayment.statusMessage = 'Automatic checks paused. Use “Check Payment Status” to try again.';
+          this.renderCheckoutModal();
+          return;
+        }
+        this.phonepePollAttempts++;
+        this.checkPhonePeStatus().catch((err) => {
+          if (this.pendingPhonePePayment) this.pendingPhonePePayment.statusMessage = err.message;
+          this.renderCheckoutModal();
+        });
+      }, 10000);
+    },
+
+    stopPhonePeStatusPolling() {
+      if (!this.pollTimer) return;
+      global.clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    },
+
     async refreshQuote() {
       if (!this.checkoutState) return;
       try {
@@ -708,15 +822,18 @@
       this.renderCheckoutModal();
 
       try {
-        const res = await this.api('/api/checkout/complete', {
+        const returnUrl = global.location && !isCapacitorWebViewOrigin(global.location)
+          ? `${global.location.origin}${global.location.pathname}${global.location.search}`
+          : undefined;
+        const res = await this.api('/api/payments/phonepe/initiate', {
           method: 'POST',
           headers: { 'X-Idempotency-Key': this.checkoutState.idempotencyKey },
           body: JSON.stringify({
             courseId: this.checkoutState.courseId,
             couponCode: this.checkoutState.quote.couponApplied ? this.checkoutState.quote.couponCode : '',
             attemptType: this.checkoutState.attemptType,
-            paymentMethod: 'razorpay',
-            idempotencyKey: this.checkoutState.idempotencyKey
+            idempotencyKey: this.checkoutState.idempotencyKey,
+            redirectUrl: returnUrl
           })
         });
 
@@ -727,10 +844,26 @@
           notifyToast('🎉 Free Enrollment Confirmed (₹0)! Course Unlocked.');
           this.openCoursesHub('enrollments');
         } else {
-          this.checkoutState.pendingPaymentOrder = res.paymentOrder;
-          this.checkoutState.pendingPurchase = res.purchase;
+          if (!res.phonepe || !res.phonepe.redirectUrl) {
+            throw new Error(res.phonepe && res.phonepe.error
+              ? res.phonepe.error
+              : 'PhonePe did not provide a checkout link. Please try again or contact the institute.');
+          }
+          this.pendingPhonePePayment = {
+            courseId: this.checkoutState.courseId,
+            course: { id: this.checkoutState.course.id, title: this.checkoutState.course.title },
+            merchantOrderId: res.merchantOrderId,
+            orderId: res.paymentOrder && res.paymentOrder.orderId,
+            amount: res.paymentOrder && res.paymentOrder.amount,
+            redirectUrl: res.phonepe.redirectUrl,
+            status: 'PENDING',
+            statusMessage: 'Waiting for PhonePe to confirm your payment.'
+          };
+          this.checkoutState.pendingPhonePePayment = this.pendingPhonePePayment;
+          this.persistPendingPhonePePayment();
+          this.startPhonePeStatusPolling();
           this.renderCheckoutModal();
-          notifyToast('Order created. Complete payment verification to unlock course.');
+          notifyToast('PhonePe checkout is ready. Complete payment to unlock the course.');
         }
       } catch (err) {
         this.checkoutState.couponError = err.message;
@@ -744,22 +877,27 @@
     renderCheckoutModal() {
       const body = document.getElementById('courseCheckoutBody');
       if (!body || !this.checkoutState) return;
-      const { course, quote, couponError, pendingPaymentOrder } = this.checkoutState;
+      const { course, quote, couponError } = this.checkoutState;
+      const pendingPhonePePayment = this.checkoutState.pendingPhonePePayment;
 
-      if (pendingPaymentOrder) {
+      if (pendingPhonePePayment) {
         body.innerHTML = `
           <div style="background:var(--bg-main);border:1px solid var(--card-border);border-radius:14px;padding:14px;margin-bottom:12px;">
-            <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">Payment Gateway Pending Verification</div>
+            <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">PhonePe Payment ${esc(pendingPhonePePayment.status || 'Pending')}</div>
             <h4 style="margin:6px 0;font-size:15px;font-weight:900;color:var(--ink);">${esc(course.title)}</h4>
-            <div style="font-size:12px;color:var(--muted);">Order ID: <b>${esc(pendingPaymentOrder.orderId)}</b></div>
-            <div style="font-size:18px;font-weight:900;color:var(--ink);margin-top:8px;">Payable: ₹${esc(pendingPaymentOrder.amount)}</div>
+            <div style="font-size:12px;color:var(--muted);">Order ID: <b>${esc(pendingPhonePePayment.orderId || pendingPhonePePayment.merchantOrderId)}</b></div>
+            <div style="font-size:18px;font-weight:900;color:var(--ink);margin-top:8px;">Payable: ₹${esc(pendingPhonePePayment.amount)}</div>
           </div>
           <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:12px;">
-            Your enrollment order has been safely recorded with <b>Payment Pending</b> status. Once payment is verified via payment gateway webhook or approved by the Institute Admin, your course will unlock automatically.
+            ${esc(pendingPhonePePayment.statusMessage || 'Complete payment in PhonePe. We will check the status automatically.')}
           </div>
-          <button type="button" class="solidbtn" style="width:100%;" onclick="StudentPortal.closeCheckoutModal(); StudentPortal.openCoursesHub('enrollments');">
-            📋 View Status in My Enrollments
-          </button>
+          ${isSafePhonePeRedirect(pendingPhonePePayment.redirectUrl) && !['PAID', 'FAILED'].includes(pendingPhonePePayment.status)
+            ? `<a class="solidbtn" href="${esc(pendingPhonePePayment.redirectUrl)}" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none;width:100%;box-sizing:border-box;margin-bottom:8px;">Open PhonePe Checkout</a>`
+            : ''}
+          ${!['PAID', 'FAILED'].includes(pendingPhonePePayment.status)
+            ? `<button type="button" class="ghostbtn" style="width:100%;margin-bottom:8px;" onclick="StudentPortal.checkPhonePeStatus()">Check Payment Status</button>`
+            : ''}
+          <button type="button" class="solidbtn" style="width:100%;" onclick="StudentPortal.closeCheckoutModal(); StudentPortal.openCoursesHub('enrollments');">📋 View My Enrollments</button>
         `;
         return;
       }

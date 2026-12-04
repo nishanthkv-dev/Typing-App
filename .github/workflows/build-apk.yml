@@ -4,6 +4,12 @@ on:
   push:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      buildRelease:
+        description: Build a signed Play Store AAB (requires upload-key secrets)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -68,6 +74,8 @@ jobs:
           node test_courses_coupons_admin.js
           echo "=== 14. Firebase Auth, Firestore Adapter, Migration & Security Suite ==="
           node test_firebase_integration.js
+          echo "=== 15. PhonePe Student Checkout & Status Polling Suite ==="
+          node test_phonepe_checkout.js
 
       - name: Configure Mobile Firebase & API Base (Optional Secrets/Vars)
         env:
@@ -120,6 +128,51 @@ jobs:
           path: |
             TypingThalaiva-OTG-Mobile.apk
             TypingThalaiva-Mobile.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Prepare Android upload keystore
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.buildRelease }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const required = [
+              "ANDROID_KEYSTORE_BASE64",
+              "ANDROID_KEYSTORE_PASSWORD",
+              "ANDROID_KEY_ALIAS",
+              "ANDROID_KEY_PASSWORD"
+            ];
+            const missing = required.filter(name => !process.env[name]);
+            if (missing.length) {
+              console.error(`Missing GitHub Actions secrets: ${missing.join(", ")}`);
+              process.exit(1);
+            }
+            const keystore = Buffer.from(process.env.ANDROID_KEYSTORE_BASE64.trim(), "base64");
+            if (!keystore.length) throw new Error("ANDROID_KEYSTORE_BASE64 decoded to an empty file.");
+            fs.writeFileSync(`${process.env.RUNNER_TEMP}/typing-thalaiva-upload.jks`, keystore);
+          '
+
+      - name: Build signed Play Store AAB
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.buildRelease }}
+        working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/typing-thalaiva-upload.jks
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease --no-daemon
+
+      - name: Upload signed Play Store AAB
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.buildRelease }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: TypingThalaiva-Signed-Release-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
 

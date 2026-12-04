@@ -18,10 +18,8 @@
 
 ## 2. Deploy Firestore Rules & Indexes (Only After Firebase Project Is Created)
 ```bash
-npm install -g firebase-tools
-firebase login
-firebase use <your-firebase-project-id>
-firebase deploy --only firestore
+npx firebase-tools login
+npx firebase-tools deploy --only firestore:rules,firestore:indexes --project typingthalaiva
 ```
 
 ## 3. Connect an Android Phone to Your Local Backend (HTTPS Tunnel)
@@ -51,8 +49,15 @@ Set these environment variables in your host's Secret Manager:
 - `GOOGLE_CLIENT_ID=<web-oauth-client-id>`
 - `ADMIN_ALLOWED_EMAILS=<comma-separated-authorized-admin-emails>`
 - `ALLOWED_ORIGINS=https://<your-backend-domain>,https://localhost,http://localhost,capacitor://localhost`
+- `PHONEPE_ENV=sandbox` (switch to `production` only with live credentials), `PHONEPE_MERCHANT_ID`, `PHONEPE_SALT_KEY`, and `PHONEPE_SALT_INDEX`
 
 ## 5. GitHub Actions Android APK & AAB Build
 In **GitHub Repo → Settings → Secrets and variables → Actions**:
 - **Secret `GOOGLE_SERVICES_JSON`:** Paste the contents of `android/app/google-services.json` (or base64).
 - **Variable `TYPING_API_BASE` (optional):** Set to your deployed HTTPS backend URL (e.g., `https://api.yourdomain.com`).
+
+To build a signed Play Store bundle, first create and securely back up an upload keystore. Add these repository Actions secrets:
+- `ANDROID_KEYSTORE_BASE64`: Base64-encoded upload keystore file.
+- `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`: The keystore and key credentials.
+
+Run **Build Mobile Debug APK** with `workflow_dispatch` and enable **Build a signed Play Store AAB**. The signed `app-release.aab` is uploaded as a workflow artifact. Never commit the keystore or its passwords; add the upload key's SHA-1 and SHA-256 fingerprints to the Android app in Firebase Console.

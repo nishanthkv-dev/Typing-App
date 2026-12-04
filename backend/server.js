@@ -356,6 +356,14 @@ function createServer(options = {}) {
     if (method === 'GET' && pathname === '/libs/jspdf.umd.min.js') {
       return serveStaticFile(res, path.join(ROOT_DIR, 'www', 'libs', 'jspdf.umd.min.js'), 'application/javascript; charset=utf-8');
     }
+    if (method === 'GET' && pathname === '/api/payments/phonepe/redirect') {
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store'
+      });
+      res.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment returned</title><body style="font:16px system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:24px;color:#1e293b"><h1>Payment flow returned</h1><p>Return to Typing Thalaiva. Your payment status is checked automatically, and you can also use the “Check Payment Status” button in checkout.</p></body></html>');
+      return;
+    }
 
     try {
       // ---------------------------------------------------------------------
@@ -915,7 +923,7 @@ function createServer(options = {}) {
           ipAddress,
           config
         });
-        if (checkout.freeEnrollment) {
+        if (checkout.nextStep === 'enrolled_free') {
           return sendJson(res, 201, checkout);
         }
         const merchantOrderId = checkout.purchase.orderId || checkout.purchase.gatewayOrderId || `PP_${checkout.purchase.id}`;
@@ -929,11 +937,19 @@ function createServer(options = {}) {
           callbackUrl: body.callbackUrl,
           fetchImpl: options.phonepeFetch || global.fetch
         });
-        return sendJson(res, initRes.blocked ? 503 : 201, {
+        const response = {
           ...checkout,
           merchantOrderId,
           phonepe: initRes
-        });
+        };
+        if (initRes.blocked || !initRes.ok || !initRes.redirectUrl) {
+          return sendJson(res, initRes.blocked ? 503 : 502, {
+            ...response,
+            error: initRes.error || 'PhonePe did not return a checkout URL.',
+            code: initRes.code || 'PHONEPE_INITIATION_FAILED'
+          });
+        }
+        return sendJson(res, 201, response);
       }
 
       if (method === 'POST' && pathname === '/api/payments/phonepe/webhook') {
