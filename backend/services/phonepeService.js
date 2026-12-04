@@ -2,6 +2,30 @@ const crypto = require('crypto');
 
 const SANDBOX_BASE_URL = 'https://api-preprod.phonepe.com/apis/pg-sandbox';
 const PROD_BASE_URL = 'https://api.phonepe.com/apis/hermes';
+const V2_SANDBOX_AUTH_URL = 'https://api-preprod.phonepe.com/apis/pg-sandbox/v1/oauth/token';
+const V2_PROD_AUTH_URL = 'https://api.phonepe.com/apis/identity-manager/v1/oauth/token';
+const V2_SANDBOX_PG_URL = 'https://api-preprod.phonepe.com/apis/pg-sandbox';
+const V2_PROD_PG_URL = 'https://api.phonepe.com/apis/pg';
+
+async function getV2AccessToken(config, fetchImpl = global.fetch) {
+  const authUrl = config.phonepeEnv === 'production' ? V2_PROD_AUTH_URL : V2_SANDBOX_AUTH_URL;
+  const body = new URLSearchParams({
+    client_id: config.phonepeClientId,
+    client_version: String(config.phonepeClientVersion || '1'),
+    client_secret: config.phonepeClientSecret,
+    grant_type: 'client_credentials'
+  });
+  const resp = await fetchImpl(authUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString()
+  });
+  const data = await resp.json();
+  if (!data || !data.access_token) {
+    throw new Error((data && data.message) || 'Failed to obtain PhonePe v2 OAuth token');
+  }
+  return data.access_token;
+}
 
 function getPhonePeBaseUrl(config) {
   if (config.phonepeBaseUrl) return String(config.phonepeBaseUrl).replace(/\/$/, '');
@@ -33,6 +57,38 @@ async function initiatePhonePePayment({
   callbackUrl,
   fetchImpl = global.fetch
 }) {
+  if (config.phonepeClientId && config.phonepeClientSecret) {
+    const token = await getV2AccessToken(config, fetchImpl);
+    const pgBase = config.phonepeEnv === 'production' ? V2_PROD_PG_URL : V2_SANDBOX_PG_URL;
+    const resp = await fetchImpl(`${pgBase}/checkout/v2/pay`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `O-Bearer ${token}`
+      },
+      body: JSON.stringify({
+        merchantOrderId,
+        amount: Math.round(Number(amountPaise)),
+        paymentFlow: {
+          type: 'PG_CHECKOUT',
+          merchantUrls: {
+            redirectUrl: redirectUrl || `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/api/payments/phonepe/redirect`
+          }
+        },
+        metaInfo: { udf1: studentId, udf2: studentPhone || '' }
+      })
+    });
+    const data = await resp.json();
+    const redirectTarget = (data && data.redirectUrl) || null;
+    return {
+      configured: true,
+      blocked: false,
+      ok: Boolean(redirectTarget || (data && data.orderId)),
+      code: data && (data.state || data.code),
+      redirectUrl: redirectTarget,
+      raw: data
+    };
+  }
   if (!config.phonepeMerchantId || !config.phonepeSaltKey) {
     return {
       configured: false,
@@ -79,6 +135,34 @@ async function initiatePhonePePayment({
 }
 
 async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = global.fetch }) {
+  if (config.phonepeClientId && config.phonepeClientSecret) {
+    const token = await getV2AccessToken(config, fetchImpl);
+    const pgBase = config.phonepeEnv === 'production' ? V2_PROD_PG_URL : V2_SANDBOX_PG_URL;
+    const resp = await fetchImpl(`${pgBase}/checkout/v2/order/${encodeURIComponent(merchantOrderId)}/status`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `O-Bearer ${token}`
+      }
+    });
+    const data = await resp.json();
+    const stateCode = String((data && data.state) || (data && data.code) || '').toUpperCase();
+    const mappedStatus = stateCode === 'COMPLETED' || stateCode === 'PAYMENT_SUCCESS'
+      ? 'PAID'
+      : (stateCode === 'PENDING' || stateCode === 'PAYMENT_PENDING' ? 'PENDING' : 'FAILED');
+    const txnId = data && Array.isArray(data.paymentDetails) && data.paymentDetails[0]
+      ? data.paymentDetails[0].transactionId
+      : (data && data.orderId ? data.orderId : null);
+    return {
+      configured: true,
+      blocked: false,
+      status: mappedStatus,
+      gatewayTxnId: txnId,
+      amountPaise: data && data.amount ? Number(data.amount) : null,
+      code: stateCode,
+      raw: data
+    };
+  }
   if (!config.phonepeMerchantId || !config.phonepeSaltKey) {
     return {
       configured: false,
