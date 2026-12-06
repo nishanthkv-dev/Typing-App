@@ -79,16 +79,10 @@ async function run() {
   assert(badge && badge.textContent === 'Gold', 'Theme badge shows "Gold"');
   assert(btnGold.classList.contains('active'), 'btnThemeGold has .active class');
 
-  console.log('\n--- TEST 6: NOTIFICATION PREFERENCES - 3 DAILY SLOTS ---');
-  const selMorning = document.getElementById('selReminderMorning');
-  const selAfternoon = document.getElementById('selReminderAfternoon');
-  const selEvening = document.getElementById('selReminderEvening');
-  assert(!!selMorning, 'selReminderMorning exists in Profile');
-  assert(!!selAfternoon, 'selReminderAfternoon exists in Profile');
-  assert(!!selEvening, 'selReminderEvening exists in Profile');
-  assert(selMorning.value === '09:00', 'Default morning reminder is 09:00');
-  assert(selAfternoon.value === '14:00', 'Default afternoon reminder is 14:00');
-  assert(selEvening.value === '20:00', 'Default evening reminder is 20:00');
+  console.log('\n--- TEST 6: NOTIFICATION PREFERENCES REMOVED FROM PROFILE ---');
+  assert(!document.getElementById('selReminderMorning'), 'selReminderMorning removed from Profile');
+  assert(!document.getElementById('selReminderAfternoon'), 'selReminderAfternoon removed from Profile');
+  assert(!document.getElementById('selReminderEvening'), 'selReminderEvening removed from Profile');
 
   console.log('\n--- TEST 7: FACULTY HOTLINE MODAL & WHATSAPP ---');
   const hotlineModal = document.getElementById('facultyHotlineModal');

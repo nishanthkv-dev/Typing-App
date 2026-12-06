@@ -512,12 +512,14 @@
           throw new Error('Authentication service is not ready.');
         }
         const gRes = await global.FirebaseService.signInWithGoogle();
-        if (!gRes || !gRes.idToken) {
+        const fbToken = gRes && gRes.idToken ? gRes.idToken : null;
+        const googleToken = gRes && gRes.user && gRes.user._googleIdToken ? gRes.user._googleIdToken : null;
+        if (!fbToken && !googleToken) {
           throw new Error('Verified Google/Firebase ID token was not returned.');
         }
-        const res = await this.api('/api/auth/firebase', {
+        const res = await this.api(fbToken ? '/api/auth/firebase' : '/api/auth/google', {
           method: 'POST',
-          body: JSON.stringify({ idToken: gRes.idToken })
+          body: JSON.stringify({ idToken: fbToken || googleToken })
         });
         await this.completeAuthAndResume(res);
         return res;

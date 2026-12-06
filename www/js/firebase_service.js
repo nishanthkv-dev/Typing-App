@@ -257,14 +257,43 @@
         } else if (this.hasNativeCapacitorGoogleAuth()) {
           // Native Android / iOS Capacitor Google Sign-In via @capacitor-firebase/authentication
           const plugin = window.Capacitor.Plugins.FirebaseAuthentication;
-          const nativeRes = await plugin.signInWithGoogle();
+          let nativeRes = null;
+          try {
+            nativeRes = await plugin.signInWithGoogle({ scopes: ['profile', 'email'] });
+          } catch (nativeErr) {
+            const msg = String((nativeErr && (nativeErr.message || nativeErr.code)) || '');
+            if (/cancel|12501/i.test(msg)) {
+              throw new Error('Google Sign-In was cancelled.');
+            }
+            if (/10|developer|12500|sha/i.test(msg)) {
+              throw new Error('Google Sign-In configuration mismatch (SHA-1/OAuth). Please update the app or contact support.');
+            }
+            if (/network|7\b/i.test(msg)) {
+              throw new Error('Network error during Google Sign-In. Please check your internet connection.');
+            }
+            throw new Error('Google Sign-In could not be completed on this device.');
+          }
           if (!nativeRes || !nativeRes.user) {
             throw new Error('Google Sign-In was cancelled.');
           }
-          const tokenRes = await plugin.getIdToken({ forceRefresh: true });
-          idToken = tokenRes && tokenRes.token ? tokenRes.token : null;
-          if (!idToken) {
-            throw new Error('Failed to obtain verified Firebase ID token from Google Sign-In.');
+          try {
+            const tokenRes = await plugin.getIdToken({ forceRefresh: true });
+            idToken = tokenRes && tokenRes.token ? tokenRes.token : null;
+          } catch (_) {
+            idToken = null;
+          }
+          const googleCredentialIdToken = nativeRes.credential && nativeRes.credential.idToken ? nativeRes.credential.idToken : null;
+          if (!idToken && googleCredentialIdToken && this.isFirebaseAppReady() && window.firebase && window.firebase.auth) {
+            try {
+              const cred = window.firebase.auth.GoogleAuthProvider.credential(googleCredentialIdToken);
+              const fbRes = await window.firebase.auth().signInWithCredential(cred);
+              if (fbRes && fbRes.user) {
+                idToken = await fbRes.user.getIdToken(true);
+              }
+            } catch (_) {}
+          }
+          if (!idToken && !googleCredentialIdToken) {
+            throw new Error('Failed to obtain verified ID token from Google Sign-In.');
           }
           userProfile = {
             uid: nativeRes.user.uid,
@@ -273,6 +302,9 @@
             photoURL: nativeRes.user.photoUrl || null,
             provider: 'google.com'
           };
+          if (!idToken && googleCredentialIdToken) {
+            userProfile._googleIdToken = googleCredentialIdToken;
+          }
           authSource = 'capacitor_firebase';
         } else if (this.isFirebaseAppReady() && window.firebase && window.firebase.auth) {
           // Web / PWA Firebase Auth Google Sign-In

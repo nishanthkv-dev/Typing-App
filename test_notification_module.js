@@ -97,11 +97,11 @@ async function runNotificationTests() {
   assert(!!window.document.getElementById('hdrNotifBadge'), 'Header notification badge (#hdrNotifBadge) exists in DOM');
   assert(!!window.document.getElementById('notifCenterModal'), 'Notification Center modal (#notifCenterModal) exists in DOM');
   assert(!!window.document.getElementById('notifCenterList'), 'Notification list container (#notifCenterList) exists in modal');
-  assert(!!window.document.getElementById('chkDailyReminder'), 'Daily reminder checkbox (#chkDailyReminder) exists in Profile');
-  assert(!!window.document.getElementById('selReminderTime'), 'Reminder time selector (#selReminderTime) exists in Profile');
-  assert(!!window.document.getElementById('chkExamAlerts'), 'Exam alerts checkbox (#chkExamAlerts) exists in Profile');
-  assert(!!window.document.getElementById('chkWeakKeyAlerts'), 'Weak key alerts checkbox (#chkWeakKeyAlerts) exists in Profile');
-  assert(!!window.document.getElementById('lblNotifStatusBadge'), 'Notification status badge (#lblNotifStatusBadge) exists');
+  assert(!window.document.getElementById('chkDailyReminder'), 'Daily reminder checkbox (#chkDailyReminder) removed from Profile');
+  assert(!window.document.getElementById('selReminderTime'), 'Reminder time selector (#selReminderTime) removed from Profile');
+  assert(!window.document.getElementById('chkExamAlerts'), 'Exam alerts checkbox (#chkExamAlerts) removed from Profile');
+  assert(!window.document.getElementById('chkWeakKeyAlerts'), 'Weak key alerts checkbox (#chkWeakKeyAlerts) removed from Profile');
+  assert(!window.document.getElementById('lblNotifStatusBadge'), 'Notification status badge (#lblNotifStatusBadge) removed from Profile');
 
   console.log('\n--- TEST SUITE 2: NOTIFICATION ENGINE INITIALIZATION ---');
   await window.NotificationService.init();
@@ -182,11 +182,9 @@ async function runNotificationTests() {
   window.NotificationService.closeCenter();
   assert(notifModal.style.display === 'none', 'closeCenter() closes modal with display: none');
 
-  // Preferences UI Sync
-  window.document.getElementById('chkDailyReminder').checked = true;
-  window.document.getElementById('selReminderTime').value = '18:00';
-  window.saveNotificationPreferencesFromUI();
-  assert(window.NotificationService.settings.reminderTime === '18:00', 'saveNotificationPreferencesFromUI() updates reminder time to 18:00');
+  // Settings API Sync
+  await window.NotificationService.updatePreferences({ reminderTime: '18:00' });
+  assert(window.NotificationService.settings.reminderTime === '18:00', 'updatePreferences() updates reminder time to 18:00');
 
   console.log('\n======================================================================');
   console.log(`   NOTIFICATION ACCEPTANCE RESULTS: ${passedTests}/${totalTests} PASSED (100%)`);
