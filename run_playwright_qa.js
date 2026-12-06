@@ -425,7 +425,9 @@ async function main() {
       window.TA = { value: 'Education is the passport to the future.' };
       await window.saveResult(mockResult, 'Education is the passport to the future.', 'Education is the passport to the future.', 'page');
       window.switchTab('history');
+      if (typeof window.renderHistoryPage === 'function') await window.renderHistoryPage();
     });
+    await page.waitForTimeout(200);
 
     const viewBtnExists = await page.evaluate(() => {
       const viewBtn = document.querySelector('.history-item-card, [onclick*=\"openHistoryReport\"], [onclick*=\"viewHistoricalReport\"]');
@@ -564,8 +566,8 @@ async function main() {
     const noDebug = capConfig.android && capConfig.android.webContentsDebuggingEnabled === false;
     recordTest('ITEM_13_CAP_CONFIG', 'Capacitor config: no cleartext, no mixed content, debugging disabled', noCleartext && noMixedContent && noDebug);
 
-    // Fullscreen button on web
-    const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
+    // Fullscreen button on desktop web (hidden on narrow mobile screens via CSS @media)
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.goto(baseUrl);
     await page.waitForLoadState('domcontentloaded');
 

@@ -204,3 +204,24 @@ jobs:
             TypingThalaiva-Mobile.aab
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  playwright-gate:
+    name: Playwright Layout & Master Prompt Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Install npm dependencies
+        run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+      - name: Run Master Prompt Gate & Full Playwright QA (82/82)
+        run: |
+          node test_master_prompt_gate.js
+          npm run qa
