@@ -7,6 +7,7 @@ const { createServer } = require('./backend/server');
 const { computeXVerify } = require('./backend/services/phonepeService');
 
 const tmpDb = path.join(__dirname, 'backend', 'data', `test_gate_${Date.now()}.json`);
+fs.mkdirSync(path.dirname(tmpDb), { recursive: true });
 
 async function reqJson(baseUrl, method, p, body, headers = {}) {
   const res = await fetch(`${baseUrl}${p}`, {
