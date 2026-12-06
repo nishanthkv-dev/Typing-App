@@ -794,6 +794,18 @@
       this.renderCheckoutModal();
     },
 
+    toggleCouponBox(open) {
+      if (!this.checkoutState) return;
+      this.checkoutState.couponBoxOpen = Boolean(open);
+      this.renderCheckoutModal();
+      if (open) {
+        setTimeout(() => {
+          const el = document.getElementById('chkCouponInput');
+          if (el) el.focus();
+        }, 40);
+      }
+    },
+
     async applyCouponCode(codeOverride = null) {
       if (!this.checkoutState) return;
       const input = document.getElementById('chkCouponInput');
@@ -916,16 +928,25 @@
         </div>
 
         <div style="margin-bottom:14px;">
-          <div style="font-size:12px;font-weight:800;color:var(--ink);margin-bottom:6px;">Have a Coupon Code?</div>
-          <div style="display:flex;gap:8px;">
-            <input id="chkCouponInput" type="text" value="${esc(this.checkoutState.couponCode || '')}" placeholder="e.g. WELCOME100 or TYPE25"
-              style="flex:1;padding:10px 12px;border:1.5px solid var(--card-border);border-radius:10px;font-size:13px;font-weight:700;text-transform:uppercase;background:var(--card-bg);color:var(--ink);" />
-            ${quote.couponApplied
-              ? `<button type="button" class="ghostbtn" onclick="StudentPortal.removeCouponCode()">Remove</button>`
-              : `<button type="button" class="solidbtn" onclick="StudentPortal.applyCouponCode()">Apply</button>`}
-          </div>
-          ${couponError ? `<div id="chkCouponError" style="margin-top:6px;font-size:11.5px;font-weight:700;color:#dc2626;">⚠️ ${esc(couponError)}</div>` : ''}
-          ${quote.couponApplied ? `<div id="chkCouponSuccess" style="margin-top:6px;font-size:11.5px;font-weight:700;color:#059669;">✅ Coupon <b>${esc(quote.couponCode)}</b> applied: ${esc(quote.breakdownLabel)}</div>` : ''}
+          ${(!this.checkoutState.couponBoxOpen && !quote.couponApplied && !couponError)
+            ? `<button type="button" id="btnToggleCouponBox" class="ghostbtn" style="width:100%;padding:9px 12px;font-size:12.5px;font-weight:800;display:flex;align-items:center;justify-content:space-between;border-style:dashed;" onclick="StudentPortal.toggleCouponBox(true)">
+                 <span>🎟️ Have a Coupon Code?</span>
+                 <span style="color:var(--primary);">Tap to enter ▾</span>
+               </button>`
+            : `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                 <div style="font-size:12px;font-weight:800;color:var(--ink);">🎟️ Have a Coupon Code?</div>
+                 ${!quote.couponApplied ? `<button type="button" style="background:none;border:none;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer;" onclick="StudentPortal.toggleCouponBox(false)">Hide ▴</button>` : ''}
+               </div>
+               <div style="display:flex;gap:8px;">
+                 <input id="chkCouponInput" type="text" value="${esc(this.checkoutState.couponCode || '')}" placeholder="e.g. WELCOME100 or TYPE25"
+                   style="flex:1;padding:10px 12px;border:1.5px solid var(--card-border);border-radius:10px;font-size:13px;font-weight:700;text-transform:uppercase;background:var(--card-bg);color:var(--ink);" />
+                 ${quote.couponApplied
+                   ? `<button type="button" class="ghostbtn" onclick="StudentPortal.removeCouponCode()">Remove</button>`
+                   : `<button type="button" class="solidbtn" onclick="StudentPortal.applyCouponCode()">Apply</button>`}
+               </div>
+               ${couponError ? `<div id="chkCouponError" style="margin-top:6px;font-size:11.5px;font-weight:700;color:#dc2626;">⚠️ ${esc(couponError)}</div>` : ''}
+               ${quote.couponApplied ? `<div id="chkCouponSuccess" style="margin-top:6px;font-size:11.5px;font-weight:700;color:#059669;">✅ Coupon <b>${esc(quote.couponCode)}</b> applied: ${esc(quote.breakdownLabel)}</div>` : ''}`
+          }
         </div>
 
         <div style="background:var(--bg-main);border:1px dashed var(--card-border);border-radius:12px;padding:12px;margin-bottom:14px;font-size:12.5px;">

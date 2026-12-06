@@ -78,20 +78,21 @@
   }
 
   function applyVirtualKeyboardSuppression(suppress) {
-    state.virtualKeyboardSuppressed = suppress;
+    var effectiveSuppress = Boolean(suppress) && !state.forceSoftKeyboard;
+    state.virtualKeyboardSuppressed = effectiveSuppress;
     if (typeof document === 'undefined') return;
 
     var ta = document.getElementById('typingArea');
     var pracInput = document.getElementById('practiceInput');
     var gameInput = document.getElementById('gameKeyInput');
 
-    var targetMode = suppress ? 'none' : 'text';
+    var targetMode = effectiveSuppress ? 'none' : 'text';
 
     if (ta) ta.setAttribute('inputmode', targetMode);
     if (pracInput) pracInput.setAttribute('inputmode', targetMode);
     if (gameInput) gameInput.setAttribute('inputmode', targetMode);
 
-    if (suppress && typeof window !== 'undefined' && window.AndroidKeyboardBridge && typeof window.AndroidKeyboardBridge.hideVirtualKeyboard === 'function') {
+    if (effectiveSuppress && typeof window !== 'undefined' && window.AndroidKeyboardBridge && typeof window.AndroidKeyboardBridge.hideVirtualKeyboard === 'function') {
       try {
         window.AndroidKeyboardBridge.hideVirtualKeyboard();
       } catch (err) {}
@@ -162,7 +163,11 @@
     // Cockpit badge in active test
     var cockpitBadge = document.getElementById('otgCockpitBadge');
     if (cockpitBadge) {
-      if (state.connected) {
+      if (state.forceSoftKeyboard) {
+        cockpitBadge.className = 'otg-badge otg-fallback';
+        cockpitBadge.innerHTML = '📱 Soft KB ON';
+        cockpitBadge.title = 'Mobile soft keyboard forced ON';
+      } else if (state.connected) {
         cockpitBadge.className = 'otg-badge otg-connected';
         cockpitBadge.innerHTML = '⌨️ ' + (state.deviceName.length > 20 ? 'OTG USB' : state.deviceName);
         cockpitBadge.title = state.deviceName;
@@ -176,7 +181,11 @@
     // Drills badge
     var drillBadge = document.getElementById('otgDrillBadge');
     if (drillBadge) {
-      if (state.connected) {
+      if (state.forceSoftKeyboard) {
+        drillBadge.className = 'otg-badge otg-connected';
+        drillBadge.innerHTML = '📱 Soft KB ON';
+        drillBadge.title = 'Mobile soft keyboard forced ON (tap to toggle)';
+      } else if (state.connected) {
         drillBadge.className = 'otg-badge otg-connected';
         drillBadge.innerHTML = '⌨️ OTG Active';
         drillBadge.title = state.deviceName;
@@ -552,6 +561,25 @@
     isCapsLockOn: function () { return state.capsLockOn; },
     isShiftKeyDown: function () { return state.shiftKeyDown; },
     focusTypingArea: focusTypingArea,
+    toggleMobileKeyboardOverride: function () {
+      state.forceSoftKeyboard = !state.forceSoftKeyboard;
+      applyVirtualKeyboardSuppression(state.connected);
+      updateUI();
+      if (state.forceSoftKeyboard) {
+        var prac = typeof document !== 'undefined' ? document.getElementById('practiceInput') : null;
+        var ta = typeof document !== 'undefined' ? document.getElementById('typingArea') : null;
+        if (prac && prac.offsetParent !== null) {
+          prac.focus();
+        } else if (ta && ta.offsetParent !== null) {
+          ta.focus();
+        }
+      }
+      if (typeof window !== 'undefined' && typeof window.toast === 'function') {
+        window.toast(state.forceSoftKeyboard ? '📱 Mobile Soft Keyboard forced ON' : '⌨️ Returned to automatic OTG/Touch detection', 2500);
+      }
+      return state.forceSoftKeyboard;
+    },
+    isMobileKeyboardForced: function () { return Boolean(state.forceSoftKeyboard); },
     showInfoModal: showInfoModal,
     hideInfoModal: hideInfoModal,
     testFocus: testFocus,

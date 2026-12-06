@@ -77,52 +77,6 @@ body:not([data-theme="black"]) #passDisplay .w-bad{color:#b91c1c;}
   padding: 12px 14px;
   margin-bottom: 10px;
 }
-#screen-practice.reverse-minimal-mode .dote-prep-pill,
-#screen-practice.reverse-minimal-mode #pracModeSeg,
-#screen-practice.reverse-minimal-mode #pracChipsField,
-#screen-practice.reverse-minimal-mode .drill-stats-row,
-#screen-practice.reverse-minimal-mode #btnPracKeyMap,
-#screen-practice.reverse-minimal-mode #otgDrillBadge,
-#screen-practice.reverse-minimal-mode #btnPracReset,
-#screen-practice.reverse-minimal-mode #pracLessonTitle,
-#screen-practice.reverse-minimal-mode #pracProgressPct,
-#screen-practice.reverse-minimal-mode #pracSub {
-  display: none !important;
-}
-#screen-practice.reverse-minimal-mode .practice-split-container {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 10px !important;
-}
-#screen-practice.reverse-minimal-mode .practice-panel-left,
-#screen-practice.reverse-minimal-mode .practice-panel-right {
-  width: 100% !important;
-  flex: none !important;
-}
-.rev-expected-hint {
-  display: none;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.12);
-  color: var(--primary);
-  border: 1px solid rgba(37, 99, 235, 0.28);
-  text-transform: none;
-}
-#screen-practice.reverse-minimal-mode .rev-expected-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-@keyframes revShake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-4px); background: rgba(239, 68, 68, 0.18); color: #dc2626; border-color: #dc2626; }
-  75% { transform: translateX(4px); }
-}
-.rev-expected-hint.rev-hint-shake {
-  animation: revShake 0.25s ease-in-out;
-}
 #pracLessonChips {
   max-height: 86px;
   overflow-y: auto;
@@ -3520,16 +3474,6 @@ body:has(#screen-test.active) .bottom-nav-bar {
         </div>
       </div>
 
-      <!-- REVERSE TYPING CARD -->
-      <div class="row-drill-card" style="margin-bottom:16px;">
-        <div>
-          <div class="drill-circle-icon" style="background:#1d4ed8;" aria-hidden="true">⇄</div>
-          <div style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:3px;">Reverse Typing</div>
-          <p id="reverseTypingDesc" style="font-size:12.5px;color:var(--muted);line-height:1.45;margin:0;">Type words and sentences backwards</p>
-        </div>
-        <button id="btnStartReverseTyping" type="button" class="row-start-btn btn-tint-green" onclick="openPracticeReverse()">Start</button>
-      </div>
-
       <!-- KEYBOARD ROW PRACTICE (2x2 GRID) -->
       <div style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:6px;">Keyboard Row Practice</div>
       <div class="row-drills-grid" id="rowDrillsGrid">
@@ -4307,7 +4251,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
       </div>
     </div>
 
-    <div class="glass-card">
+    <div class="glass-card" id="pracSelectorCard">
       <div class="seg-control" style="margin-bottom:8px;">
         <button class="seg-btn active" id="plEn" type="button" onclick="setPracLang('en')">English Drills</button>
         <button class="seg-btn" id="plTa" type="button" onclick="setPracLang('ta')">Tamil Drills</button>
@@ -4354,7 +4298,6 @@ body:has(#screen-test.active) .bottom-nav-bar {
       <div class="passcard practice-panel-left" style="margin:0;display:flex;flex-direction:column;">
         <div class="panelhead" style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 10px 6px;font-size:10.5px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:var(--primary);background:var(--card-bg);border-bottom:1px solid var(--card-border);position:sticky;top:0;z-index:5;flex-shrink:0;">
           <span id="pracLessonTitle" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Lesson 1</span>
-          <span id="revExpectedHint" class="rev-expected-hint">Next: —</span>
           <span id="pracProgressPct" style="flex-shrink:0;">0%</span>
         </div>
         <div id="pracScrollWrap">
@@ -4367,12 +4310,12 @@ body:has(#screen-test.active) .bottom-nav-bar {
         <div class="panelhead" style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 10px 6px;font-size:10.5px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:var(--muted);background:var(--card-bg);border-bottom:1px solid var(--card-border);position:sticky;top:0;z-index:5;flex-shrink:0;">
           <span style="white-space:nowrap;">Your Typing</span>
           <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <button type="button" id="btnToggleSoftKb" class="otg-badge otg-fallback" onclick="OTGKeyboardService.toggleMobileKeyboardOverride()" title="Force Mobile Soft Keyboard ON/OFF" style="cursor:pointer;border:1px solid var(--card-border);">📱 Soft KB</button>
             <span id="otgDrillBadge" class="otg-badge otg-fallback" onclick="OTGKeyboardService.showInfoModal()" title="OTG Status" style="cursor:pointer;">⌨️ Touch</span>
             <span class="prac-active-lbl" style="font-size:10px;font-weight:600;color:var(--primary);white-space:nowrap;">Active Input</span>
           </div>
         </div>
         <textarea id="practiceInput" placeholder="Type here..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"></textarea>
-        <div id="revTamilTapPad" style="display:none;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px;border-top:1px solid var(--card-border);"></div>
       </div>
     </div>
 
@@ -5189,11 +5132,27 @@ body:has(#screen-test.active) .bottom-nav-bar {
 </div>
 
 <!-- KEYBOARD LAYOUT KEY MAP REFERENCE MODAL -->
+<style>
+  @media (max-width: 540px) {
+    #modalKeyMap { padding: 6px !important; }
+    #modalKeyMap .modalcard { padding: 12px !important; max-width: 98vw !important; max-height: 92dvh !important; }
+    #modalKeyMap .km-layout-card { padding: 8px !important; }
+    #modalKeyMap .km-keyboard-grid { padding: 5px !important; gap: 3px !important; }
+  }
+  @media (orientation: landscape) and (max-height: 540px) {
+    #modalKeyMap { padding: 4px !important; }
+    #modalKeyMap .modalcard { max-width: 98vw !important; max-height: 96dvh !important; padding: 10px 14px !important; }
+    #modalKeyMap .km-header-row { margin-bottom: 6px !important; }
+    #modalKeyMap .seg-control { margin-bottom: 6px !important; }
+    #modalKeyMap .km-search-row { margin-bottom: 6px !important; }
+    #modalKeyMap .km-footer-row { margin-top: 6px !important; }
+  }
+</style>
 <div class="modalbg" id="modalKeyMap" style="display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.8);z-index:10006;overflow-y:auto;padding:12px;">
   <div class="modalcard" style="max-width:min(760px, 96vw);width:100%;max-height:88dvh;display:flex;flex-direction:column;padding:18px;border:1.5px solid var(--primary-glow);box-sizing:border-box;">
     
     <!-- HEADER -->
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-shrink:0;">
+    <div class="km-header-row" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-shrink:0;">
       <div style="display:flex;align-items:center;gap:10px;">
         <div style="font-size:24px;">🗺️</div>
         <div>
@@ -7964,43 +7923,6 @@ function onTabPracTrackChange(track){
     if(d) d.textContent = info[k].desc;
     if(p) p.textContent = info[k].keys;
   });
-  const revDesc = $('reverseTypingDesc');
-  if(revDesc){
-    revDesc.textContent = (track === 'en')
-      ? 'Type words and sentences backwards'
-      : 'தமிழ் சொற்கள் மற்றும் வாக்கியங்களை தலைகீழாகத் தட்டச்சு செய்யவும்';
-  }
-}
-
-function openPracticeReverse(){
-  pracScreenReturnTo = document.querySelector('.screen.active') ? document.querySelector('.screen.active').id : 'screen-config';
-  const trackSel = $('tabPracTrackSel');
-  if(trackSel){
-    const tv = trackSel.value;
-    if(tv === 'en'){ pracLang = 'en'; }
-    else { pracLang = 'ta'; pracLayout = (tv === 'typewriter') ? 'typewriter' : 'tamil99'; }
-  }
-  const drill = (typeof window.getReverseDrill === 'function')
-    ? window.getReverseDrill(pracLang, pracLayout)
-    : null;
-  if(!drill){ openPractice(); return; }
-
-  pracMode = 'letters';
-  pracCustomLesson = Object.assign({}, drill, { isReverseTyping: true });
-  pracIdx = -1;
-  pracComposer.raw = ''; pracComposer.outLen = 0;
-
-  $('plEn').classList.toggle('active', pracLang === 'en');
-  $('plEn').classList.toggle('on', pracLang === 'en');
-  $('plTa').classList.toggle('active', pracLang === 'ta');
-  $('plTa').classList.toggle('on', pracLang === 'ta');
-  $('pracLayoutField').style.display = pracLang === 'ta' ? 'block' : 'none';
-  if($('pracLayoutSel')) $('pracLayoutSel').value = pracLayout;
-  updatePracModeUI();
-  buildPracLessonChips();
-  loadPracLesson();
-  showScreen('screen-practice');
-  setTimeout(()=>{ if($('practiceInput')) $('practiceInput').focus({ preventScroll: true }); }, 80);
 }
 
 function openPracticeRow(rowKey){
@@ -8027,6 +7949,7 @@ function openPracticeRow(rowKey){
   $('plTa').classList.toggle('on', pracLang === 'ta');
   $('pracLayoutField').style.display = pracLang === 'ta' ? 'block' : 'none';
   if($('pracLayoutSel')) $('pracLayoutSel').value = pracLayout;
+  if($('pracSelectorCard')) $('pracSelectorCard').style.display = 'none';
   updatePracModeUI();
   buildPracLessonChips();
   loadPracLesson();
@@ -8035,6 +7958,7 @@ function openPracticeRow(rowKey){
 }
 
 function openPractice(){
+  if($('pracSelectorCard')) $('pracSelectorCard').style.display = 'block';
   pracScreenReturnTo = document.querySelector('.screen.active') ? document.querySelector('.screen.active').id : 'screen-config';
   const trackSel = $('tabPracTrackSel');
   if(trackSel){
@@ -8103,9 +8027,7 @@ function buildPracLessonChips(){
   if(pracCustomLesson){
     const customChipLabel = pracCustomLesson.rowKey
       ? pracCustomLesson.lesson
-      : (pracCustomLesson.isReverseTyping
-          ? '⇄ Reverse Typing'
-          : (pracCustomLesson.isWordPractice ? '📝 Word Practice' : '🎯 Reinforcement Drill'));
+      : (pracCustomLesson.isWordPractice ? '📝 Word Practice' : '🎯 Reinforcement Drill');
     html += `<button class="prac-chip${pracIdx===-1?' on':''}" onclick="selectPracLesson(-1)">${esc(customChipLabel)}</button>`;
   }
   lessons.forEach((l,i)=>{
@@ -8128,42 +8050,7 @@ function selectPracLesson(i){
   loadPracLesson();
 }
 
-function updateReverseExpectedHint(typed, target) {
-  const hintEl = $('revExpectedHint');
-  if (!hintEl) return;
-  const idx = (typed || '').length;
-  if (!target || idx >= target.length) {
-    hintEl.textContent = '✓ Complete';
-    return;
-  }
-  const ch = target[idx];
-  const disp = ch === ' ' ? 'SPACE (␣)' : (ch === '\n' ? 'ENTER (↵)' : ch);
-  hintEl.textContent = 'Next: ' + disp;
-}
-
-function triggerReverseErrorFeedback() {
-  if (typeof AudioEngine !== 'undefined' && typeof AudioEngine.playKey === 'function') {
-    try { AudioEngine.playKey(false); } catch (e) {}
-  }
-  const hintEl = $('revExpectedHint');
-  if (hintEl) {
-    hintEl.classList.remove('rev-hint-shake');
-    try { void hintEl.offsetWidth; } catch (e) {}
-    hintEl.classList.add('rev-hint-shake');
-  }
-}
-
 function onFinishPracticeClick() {
-  const lesson = currentPracLesson();
-  if (lesson && lesson.isReverseTyping) {
-    const typed = $('practiceInput') ? $('practiceInput').value : '';
-    const target = lesson.text || '';
-    if (typed !== target) {
-      triggerReverseErrorFeedback();
-      toast('Type all reversed words accurately before submitting!');
-      return;
-    }
-  }
   closePractice();
 }
 window.onFinishPracticeClick = onFinishPracticeClick;
@@ -8171,19 +8058,17 @@ window.onFinishPracticeClick = onFinishPracticeClick;
 function loadPracLesson(){
   const lesson = currentPracLesson();
   const isTA = pracLang === 'ta';
-  const isReverse = Boolean(lesson && lesson.isReverseTyping);
   const pracScreen = $('screen-practice');
   if (pracScreen) {
-    pracScreen.classList.toggle('reverse-minimal-mode', isReverse);
     const statsRow = pracScreen.querySelector('.drill-stats-row');
-    if (statsRow) statsRow.style.setProperty('display', isReverse ? 'none' : 'flex', 'important');
+    if (statsRow) statsRow.style.setProperty('display', 'flex', 'important');
   }
   if($('pracLessonTitle')){
     const rawTitle = lesson.lesson || (pracIdx >= 0 ? ('Lesson ' + (pracIdx + 1)) : 'Drill');
     $('pracLessonTitle').textContent = rawTitle;
   }
   if($('btnPracFinish')) {
-    $('btnPracFinish').textContent = isReverse ? 'Submit Answer' : 'Finish Practice';
+    $('btnPracFinish').textContent = 'Finish Practice';
   }
   $('pracSub').textContent = lesson.sub || '';
   const extEl = $('pracExText');
@@ -8200,45 +8085,7 @@ function loadPracLesson(){
   if(sw) sw.scrollTop = 0;
   renderPracticeText('');
   updatePracStats('');
-  updateReverseExpectedHint('', lesson.text || '');
-  renderReverseTamilTapPad(isReverse && isTA);
 }
-
-function renderReverseTamilTapPad(show) {
-  const pad = $('revTamilTapPad');
-  if (!pad) return;
-  if (!show) { pad.style.display = 'none'; pad.innerHTML = ''; return; }
-  pad.style.display = 'flex';
-  const ref = (window.KEYMAP_REFERENCE && (window.KEYMAP_REFERENCE[pracLayout] || window.KEYMAP_REFERENCE.tamil99)) || null;
-  const chars = [];
-  if (ref && Array.isArray(ref.rows)) {
-    ref.rows.slice(1).forEach(row => row.forEach(cell => {
-      if (cell.label && /[\u0B80-\u0BFF]/.test(cell.label) && !chars.includes(cell.label)) chars.push(cell.label);
-    }));
-  }
-  pad.innerHTML = chars.slice(0, 32).map(ch =>
-    `<button type="button" class="ghostbtn rev-ta-key" onclick="tapReverseTamilChar('${ch}')" style="min-width:44px;min-height:44px;padding:6px 10px;font-size:16px;font-weight:700;font-family:'Noto Sans Tamil',sans-serif;border-radius:10px;">${ch}</button>`
-  ).join('') + `<button type="button" class="ghostbtn rev-ta-key" onclick="tapReverseTamilChar(' ')" style="min-width:72px;min-height:44px;padding:6px 12px;font-size:12px;font-weight:700;border-radius:10px;">␣ Space</button>`;
-}
-
-function tapReverseTamilChar(ch) {
-  const pi = $('practiceInput');
-  if (!pi) return;
-  const lesson = currentPracLesson();
-  const targetText = (lesson && lesson.text) ? lesson.text : '';
-  const nextVal = pi.value + ch;
-  if (targetText.startsWith(nextVal)) {
-    pi.value = nextVal;
-    lastPIValue = nextVal;
-    lastPISelection = nextVal.length;
-    onPracticeChanged();
-    updateReverseExpectedHint(nextVal, targetText);
-    if (typeof AudioEngine !== 'undefined') AudioEngine.playKey(true);
-  } else {
-    triggerReverseErrorFeedback();
-  }
-}
-window.tapReverseTamilChar = tapReverseTamilChar;
 
 function renderPracticeText(typed){
   const lesson = currentPracLesson();
@@ -8360,32 +8207,6 @@ PI.addEventListener('input', e=>{
 
   const lesson = currentPracLesson();
   const targetText = (lesson && lesson.text) ? lesson.text : '';
-  if (lesson && lesson.isReverseTyping && PI.value.length > oldVal.length) {
-    const curVal = PI.value;
-    let allowed = targetText.startsWith(curVal);
-    if (!allowed && isTA && curVal.length > 0 && curVal.length <= targetText.length) {
-      // Allow intermediate Tamil base consonant while composing a combined vowel-sign syllable
-      const lastTypedCh = curVal[curVal.length - 1];
-      const expectedAtPos = targetText[curVal.length - 1];
-      if (curVal.slice(0, -1) === targetText.slice(0, curVal.length - 1) && lastTypedCh === expectedAtPos) {
-        allowed = true;
-      }
-    }
-    if (!allowed) {
-      PI.value = oldVal;
-      try { PI.setSelectionRange(oldVal.length, oldVal.length); } catch (err) {}
-      if (isTA) { pracComposer.raw = ''; pracComposer.outLen = 0; }
-      onPracticeChanged();
-      triggerReverseErrorFeedback();
-      updateReverseExpectedHint(oldVal, targetText);
-      lastPIValue = oldVal;
-      lastPISelection = oldVal.length;
-      return;
-    }
-  }
-  if (lesson && lesson.isReverseTyping) {
-    updateReverseExpectedHint(PI.value, targetText);
-  }
 
   if(insertedStr.length > 0){
     try {

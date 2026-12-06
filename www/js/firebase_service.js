@@ -289,10 +289,12 @@
               throw new Error('Google Sign-In was cancelled.');
             }
             if (code === 'auth/popup-blocked') {
-              await window.firebase.auth().signInWithRedirect(provider);
-              throw new Error('Redirecting to Google Sign-In...');
+              throw new Error('Pop-up was blocked by your browser. Please allow pop-ups and try Continue with Google again.');
             }
-            throw popupErr;
+            if (code === 'auth/unauthorized-domain') {
+              throw new Error('This domain is not authorized for Google Sign-In. Please contact support.');
+            }
+            throw new Error('Google Sign-In could not be completed. Please try again.');
           }
           if (!authResult || !authResult.user) {
             throw new Error('Google Sign-In did not return a user.');

@@ -312,21 +312,32 @@
       return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    const kmZoom = Math.min(2.4, Math.max(0.8, Number(window._kmZoom || 1.0)));
+    const zoomPct = Math.round(kmZoom * 100);
+    const keyHeight = Math.round(38 * kmZoom);
+    const shiftFont = Math.max(8, Math.round(9.5 * Math.min(kmZoom, 1.5)));
+    const baseFont = Math.max(10, Math.round(13 * Math.min(kmZoom, 1.6)));
+
     let html = `
-      <div style="background:var(--card-bg);border:1.5px solid var(--card-border);border-radius:14px;padding:14px;margin-bottom:14px;box-shadow:0 2px 8px rgba(0,0,0,0.06);">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <div class="km-layout-card" style="background:var(--card-bg);border:1.5px solid var(--card-border);border-radius:14px;padding:12px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,0.06);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
           <div>
             <div style="font-size:13px;font-weight:800;color:var(--primary);text-transform:uppercase;letter-spacing:0.5px;">${escapeHtml(ref.title)}</div>
             <div style="font-size:11px;color:var(--muted);">${escapeHtml(ref.subtitle)}</div>
           </div>
-          <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(37,99,235,0.1);color:#2563eb;">Touch Fingering Guide</span>
+          <div style="display:flex;align-items:center;gap:5px;" aria-label="Keyboard Zoom Controls">
+            <button type="button" id="btnKmZoomOut" onclick="zoomKeyMap(-0.2)" title="Zoom Out" style="padding:4px 10px;border-radius:8px;border:1px solid var(--card-border);background:var(--surface);color:var(--ink);font-size:13px;font-weight:800;cursor:pointer;">−</button>
+            <button type="button" id="btnKmZoomReset" onclick="resetKeyMapZoom()" title="Reset Zoom" style="padding:4px 8px;border-radius:8px;border:1px solid var(--card-border);background:var(--surface);color:var(--primary);font-size:11px;font-weight:800;cursor:pointer;min-width:46px;">${zoomPct}%</button>
+            <button type="button" id="btnKmZoomIn" onclick="zoomKeyMap(0.2)" title="Zoom In" style="padding:4px 10px;border-radius:8px;border:1px solid var(--card-border);background:var(--surface);color:var(--ink);font-size:13px;font-weight:800;cursor:pointer;">+</button>
+          </div>
         </div>
     `;
 
-    // Render Visual Hardware Keyboard Rows
-    html += `<div class="km-keyboard-grid" style="display:flex;flex-direction:column;gap:5px;background:rgba(0,0,0,0.2);padding:10px;border-radius:12px;overflow-x:auto;">`;
+    // Render Visual Hardware Keyboard Rows inside a pan/scroll-safe container
+    html += `<div class="km-pan-wrap" style="width:100%;overflow:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;border-radius:12px;background:rgba(0,0,0,0.2);">`;
+    html += `<div class="km-keyboard-grid" style="display:flex;flex-direction:column;gap:4px;padding:8px;width:${zoomPct}%;min-width:100%;box-sizing:border-box;">`;
     ref.rows.forEach(row => {
-      html += `<div style="display:flex;gap:4px;justify-content:center;">`;
+      html += `<div style="display:flex;gap:3px;justify-content:center;width:100%;">`;
       row.forEach(k => {
         const isMatch = q && (k.key.toLowerCase().includes(q) || k.label.toLowerCase().includes(q) || (k.shift && k.shift.toLowerCase().includes(q)));
         const borderStyle = isMatch
@@ -334,15 +345,15 @@
           : (k.home ? 'border:1.5px solid #2563eb;background:rgba(37,99,235,0.08);' : 'border:1px solid var(--card-border);background:var(--card-bg);');
 
         html += `
-          <div style="flex:1;min-width:32px;max-width:44px;height:44px;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:3px 2px;box-sizing:border-box;font-family:var(--font-mono);${borderStyle}" title="Key: ${escapeHtml(k.key)} (${k.finger})">
-            <span style="font-size:9.5px;color:var(--muted);font-weight:700;">${escapeHtml(k.shift || '')}</span>
-            <span style="font-size:13px;font-weight:800;color:var(--ink);">${escapeHtml(k.label || k.key)}</span>
+          <div style="flex:1 1 0;min-width:0;height:${keyHeight}px;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:2px 1px;box-sizing:border-box;overflow:hidden;font-family:var(--font-mono);${borderStyle}" title="Key: ${escapeHtml(k.key)} (${k.finger})">
+            <span style="font-size:${shiftFont}px;line-height:1.1;color:${isMatch ? '#92400e' : 'var(--muted)'};font-weight:700;white-space:nowrap;">${escapeHtml(k.shift || '')}</span>
+            <span style="font-size:${baseFont}px;line-height:1.1;font-weight:800;color:${isMatch ? '#92400e' : 'var(--ink)'};white-space:nowrap;">${escapeHtml(k.label || k.key)}</span>
           </div>
         `;
       });
       html += `</div>`;
     });
-    html += `</div></div>`;
+    html += `</div></div></div>`;
 
     // Syllables and Combinations Lookup Cards
     html += `
@@ -380,11 +391,24 @@
     container.innerHTML = html;
   }
 
+  function zoomKeyMap(delta) {
+    const cur = Number(window._kmZoom || 1.0);
+    window._kmZoom = Math.min(2.4, Math.max(0.8, Math.round((cur + delta) * 10) / 10));
+    renderKeyMapUI();
+  }
+
+  function resetKeyMapZoom() {
+    window._kmZoom = 1.0;
+    renderKeyMapUI();
+  }
+
   // Export functions globally
   window.KEYMAP_REFERENCE = KEYMAP_REFERENCE;
   window.openKeyMapModal = openKeyMapModal;
   window.closeKeyMapModal = closeKeyMapModal;
   window.switchKeyMapTab = switchKeyMapTab;
   window.onKeyMapSearch = onKeyMapSearch;
+  window.zoomKeyMap = zoomKeyMap;
+  window.resetKeyMapZoom = resetKeyMapZoom;
 
 })(window);

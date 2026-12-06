@@ -875,95 +875,6 @@
     return bank[rowKey] || bank.home;
   }
 
-  // --- REVERSE TYPING DRILLS (REVERSE INDIVIDUAL WORDS, NOT SENTENCE ORDER) ---
-  function reverseGraphemes(str, lang) {
-    if (!str) return '';
-    let parts;
-    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-      try {
-        const seg = new Intl.Segmenter(lang === 'ta' ? 'ta' : 'en', { granularity: 'grapheme' });
-        parts = Array.from(seg.segment(str), s => s.segment);
-      } catch (e) {
-        parts = Array.from(str);
-      }
-    } else {
-      parts = Array.from(str);
-    }
-    return parts.reverse().join('');
-  }
-
-  function reverseWordsInText(str, lang) {
-    if (!str) return '';
-    return str.split('\n').map(line =>
-      line.split(' ').map(word => word ? reverseGraphemes(word, lang) : '').join(' ')
-    ).join('\n');
-  }
-
-  const REVERSE_DRILLS = {
-    en: {
-      isReverseTyping: true,
-      lesson: "Reverse Typing — Word Reversal",
-      sub: "Type each reversed word accurately (e.g. star → rats, sri → irs, apple → elppa)",
-      keyHint: "Word-by-word reversal",
-      fingerGuide: {
-        left: ["Type each reversed word letter by letter"],
-        right: ["Guided mode: only next expected key is accepted"],
-        homeKeys: true
-      },
-      text: [
-        reverseWordsInText("star sri apple stop wolf time", 'en'),
-        reverseWordsInText("typing speed skill practice academy", 'en'),
-        reverseWordsInText("focus rhythm touch finger drill", 'en'),
-        reverseWordsInText("accuracy builds strong typing habit", 'en')
-      ].join('\n')
-    },
-    tamil99: {
-      isReverseTyping: true,
-      lesson: "தலைகீழ் தட்டச்சு (Reverse Typing — Tamil99)",
-      sub: "ஒவ்வொரு சொல்லையும் எழுத்து வாரியாகத் தலைகீழாகத் தட்டச்சு செய்யவும்",
-      keyHint: "தமிழ் தலைகீழ் சொல் பயிற்சி",
-      fingerGuide: {
-        left: ["ஒவ்வொரு சொல்லையும் தலைகீழாகத் தட்டச்சு செய்யவும்"],
-        right: ["சரியான அடுத்த எழுத்து மட்டுமே ஏற்கப்படும்"],
-        homeKeys: true
-      },
-      text: [
-        reverseWordsInText("அகம் இகம் படம் மலர் நன்றி", 'ta'),
-        reverseWordsInText("அன்பு கல்வி பண்பு வெற்றி பயிற்சி", 'ta'),
-        reverseWordsInText("தமிழ் வானம் உலகம் பாடம் அறிவு", 'ta'),
-        reverseWordsInText("தினமும் பயிற்சி செய்க", 'ta'),
-        reverseWordsInText("வெற்றி நிச்சயம்", 'ta')
-      ].join('\n')
-    },
-    typewriter: {
-      isReverseTyping: true,
-      lesson: "தலைகீழ் தட்டச்சு (Reverse Typing — Typewriter)",
-      sub: "ஒவ்வொரு சொல்லையும் இயந்திர தட்டச்சு விசைகளில் தலைகீழாகத் தட்டச்சு செய்யவும்",
-      keyHint: "தமிழ் தட்டச்சு தலைகீழ் பயிற்சி",
-      fingerGuide: {
-        left: ["ஒவ்வொரு சொல்லையும் தலைகீழாகத் தட்டச்சு செய்யவும்"],
-        right: ["சரியான அடுத்த எழுத்து மட்டுமே ஏற்கப்படும்"],
-        homeKeys: true
-      },
-      text: [
-        reverseWordsInText("களம் பதம் பலம் மடம் கனம்", 'ta'),
-        reverseWordsInText("கல்வி பக்தி மலர் தமிழ் பாடம்", 'ta'),
-        reverseWordsInText("முயற்சி உயர்வு தரும்", 'ta'),
-        reverseWordsInText("அறிவே ஆற்றல்", 'ta'),
-        reverseWordsInText("வெற்றி நிச்சயம்", 'ta')
-      ].join('\n')
-    }
-  };
-
-  function getReverseDrill(lang, layout) {
-    const l = lang || ((typeof pracLang !== 'undefined') ? pracLang : 'en');
-    const ly = layout || ((typeof pracLayout !== 'undefined') ? pracLayout : 'tamil99');
-    if (l === 'ta') {
-      return ly === 'typewriter' ? REVERSE_DRILLS.typewriter : REVERSE_DRILLS.tamil99;
-    }
-    return REVERSE_DRILLS.en;
-  }
-
   function checkPracCompletion(typedText) {
     if (pracLessonCompleted) return;
     const lesson = (typeof currentPracLesson === 'function') ? currentPracLesson() : null;
@@ -977,11 +888,7 @@
   // Export functions to window
   window.PRAC = PRAC;
   window.ROW_DRILLS = ROW_DRILLS;
-  window.REVERSE_DRILLS = REVERSE_DRILLS;
   window.getRowDrill = getRowDrill;
-  window.getReverseDrill = getReverseDrill;
-  window.reverseGraphemes = reverseGraphemes;
-  window.reverseWordsInText = reverseWordsInText;
   window.getPracLessons = getPracLessons;
   window.setPracLayout = setPracLayout;
   window.generateAdaptiveReinforcement = generateAdaptiveReinforcement;

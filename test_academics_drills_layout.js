@@ -52,14 +52,13 @@ async function runSuite() {
   console.log('  [PASS] Academics DoTE logo verified');
 
   // =====================================================================
-  // 2. UNTIMED SKILL DRILLS — REVERSE TYPING & KEYBOARD ROW PRACTICE (2x2)
+  // 2. UNTIMED SKILL DRILLS — KEYBOARD ROW PRACTICE (2x2) & NO REVERSE TYPING
   // =====================================================================
-  console.log('\n--- TEST 2: REVERSE TYPING & KEYBOARD ROW PRACTICE MODULES ---');
+  console.log('\n--- TEST 2: KEYBOARD ROW PRACTICE MODULES & REVERSE REMOVAL ---');
   const tabPrac = document.getElementById('tab-practice');
   assert(tabPrac !== null, '#tab-practice exists');
   const pracTextAll = tabPrac.textContent;
-  assert(pracTextAll.includes('Reverse Typing'), 'Reverse Typing card present in Untimed Skill Drills');
-  assert(pracTextAll.includes('Type words and sentences backwards'), 'Reverse Typing description matches specification');
+  assert(!pracTextAll.includes('Reverse Typing'), 'Reverse Typing card completely removed from Untimed Skill Drills');
   assert(pracTextAll.includes('Keyboard Row Practice'), 'Keyboard Row Practice heading present');
   assert(pracTextAll.includes('Home Row'), 'Home Row card present in Untimed Skill Drills');
   assert(pracTextAll.includes('Top Row'), 'Top Row card present in Untimed Skill Drills');
@@ -72,30 +71,17 @@ async function runSuite() {
   const btnTop = document.getElementById('btnStartRowTop');
   const btnBottom = document.getElementById('btnStartRowBottom');
   const btnMixed = document.getElementById('btnStartRowMixed');
-  assert(btnRev && btnHome && btnTop && btnBottom && btnMixed, 'Reverse Typing and all 4 Row Start buttons exist');
+  assert(!btnRev && typeof window.openPracticeReverse === 'undefined' && typeof window.REVERSE_DRILLS === 'undefined', 'Reverse Typing button, function, and drills completely removed');
+  assert(btnHome && btnTop && btnBottom && btnMixed, 'All 4 Row Start buttons exist');
 
-  // Verify Reverse Typing across English, Tamil99, and Tamil Typewriter + grapheme reversal integrity
-  assert(window.reverseGraphemes('தமிழ்', 'ta') === 'ழ்மித', 'Tamil grapheme reversal preserves combining vowel/pulli marks');
-  document.getElementById('tabPracTrackSel').value = 'en';
-  window.onTabPracTrackChange('en');
-  window.openPracticeReverse();
-  assert(document.getElementById('screen-practice').classList.contains('active'), 'Reverse Typing opens #screen-practice');
-  assert(document.getElementById('pracLessonTitle').textContent.includes('Reverse Typing'), 'Header title updated to Reverse Typing');
-  assert(window.currentPracLesson().text.includes('rats'), 'English Reverse Typing drill loaded with word-by-word reversed words (star -> rats)');
-  assert(window.reverseWordsInText('star sri apple', 'en') === 'rats irs elppa', 'reverseWordsInText reverses individual words without scrambling sentence order');
-
-  document.getElementById('tabPracTrackSel').value = 'tamil99';
-  window.onTabPracTrackChange('tamil99');
-  window.openPracticeReverse();
-  assert(document.getElementById('pracLessonTitle').textContent.includes('Tamil99'), 'Tamil99 Reverse Typing drill supported');
-
-  // Verify English row drills launch properly
+  // Verify English row drills launch directly without intermediate selector
   document.getElementById('tabPracTrackSel').value = 'en';
   window.onTabPracTrackChange('en');
   assert(document.getElementById('rowKeysHome').textContent.includes('ASDF'), 'English Home Row key pill rendered');
 
   window.openPracticeRow('home');
   assert(document.getElementById('screen-practice').classList.contains('active'), 'Home Row opens #screen-practice');
+  assert(document.getElementById('pracSelectorCard').style.display === 'none', 'Home Row hides intermediate lesson selector card');
   assert(document.getElementById('pracLessonTitle').textContent.includes('Home Row'), 'Header title updated to Home Row');
   assert(document.getElementById('pracExText').textContent.includes('asdf ;lkj'), 'Home Row content loaded');
 

@@ -127,27 +127,52 @@ async function reqJson(baseUrl, method, p, body, headers = {}) {
     assert.strictEqual(durCheck.has300, false, '5m (300s) test option removed');
     assert.strictEqual(durCheck.checkedVal, '120', 'Default duration is 2m (120s)');
 
-    // Check Reverse minimal UI hides stats, title, progress, subtitle
-    await page.evaluate(() => { window.switchTab('practice'); window.openPracticeReverse(); });
+    // Check Reverse Typing is completely removed & Row Drill opens directly without selector card
+    const revRemoved = await page.evaluate(() => ({
+      btn: !!document.getElementById('btnStartReverseTyping'),
+      fn: typeof window.openPracticeReverse,
+      drills: typeof window.REVERSE_DRILLS
+    }));
+    assert.strictEqual(revRemoved.btn, false, 'Reverse Typing button removed');
+    assert.strictEqual(revRemoved.fn, 'undefined', 'openPracticeReverse removed');
+    assert.strictEqual(revRemoved.drills, 'undefined', 'REVERSE_DRILLS removed');
+
+    await page.evaluate(() => { window.switchTab('practice'); window.openPracticeRow('home'); });
     await page.waitForTimeout(100);
-    const revUi = await page.evaluate(() => {
+    const drillUi = await page.evaluate(() => {
       const cs = (id) => getComputedStyle(document.getElementById(id)).display;
       const statsCs = getComputedStyle(document.querySelector('#screen-practice .drill-stats-row')).display;
       return {
         statsCs,
-        titleCs: cs('pracLessonTitle'),
-        pctCs: cs('pracProgressPct'),
-        subCs: cs('pracSub')
+        selectorCs: cs('pracSelectorCard'),
+        title: document.getElementById('pracLessonTitle').textContent
       };
     });
-    assert.strictEqual(revUi.statsCs, 'none', 'Reverse UI hides stats row');
-    assert.strictEqual(revUi.titleCs, 'none', 'Reverse UI hides exercise name');
-    assert.strictEqual(revUi.pctCs, 'none', 'Reverse UI hides progress %');
-    assert.strictEqual(revUi.subCs, 'none', 'Reverse UI hides drill subtitle');
+    assert.strictEqual(drillUi.statsCs, 'flex', 'Row drill shows stats row');
+    assert.strictEqual(drillUi.selectorCs, 'none', 'Row drill hides intermediate lesson selector card');
 
     // Check Back navigation returns cleanly to Drill Home
     await page.evaluate(() => window.__ttHandleBack(false));
-    assert.strictEqual(await page.evaluate(() => document.querySelector('.tab-content.active').id), 'tab-practice', 'Back from Reverse returns to Drill Home');
+    assert.strictEqual(await page.evaluate(() => document.querySelector('.tab-content.active').id), 'tab-practice', 'Back from Drill returns to Drill Home');
+
+    // Check Key Map Modal Zoom & Portrait Fit
+    await page.evaluate(() => window.openKeyMapModal());
+    await page.waitForTimeout(100);
+    const kmCheck = await page.evaluate(() => {
+      const card = document.querySelector('#modalKeyMap .modalcard');
+      const grid = document.querySelector('#modalKeyMap .km-keyboard-grid');
+      const beforeRect = grid.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      window.zoomKeyMap(0.4);
+      const afterPct = document.getElementById('btnKmZoomReset').textContent;
+      window.resetKeyMapZoom();
+      const resetPct = document.getElementById('btnKmZoomReset').textContent;
+      window.closeKeyMapModal();
+      return { fitsWidth: beforeRect.right <= cardRect.right + 2, afterPct, resetPct };
+    });
+    assert.strictEqual(kmCheck.fitsWidth, true, 'Key map fits within modal without right-edge clipping at 100%');
+    assert.strictEqual(kmCheck.afterPct, '140%', 'Key map zoom in updates to 140%');
+    assert.strictEqual(kmCheck.resetPct, '100%', 'Key map reset zoom restores 100%');
 
     // Check Network-Capture: saveResult + setStudentAvatar send ZERO HTTP payloads
     await page.evaluate(async () => {
