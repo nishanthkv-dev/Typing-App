@@ -679,7 +679,8 @@
     /**
      * Logout
      */
-    async signOut() {
+    async signOut(opts = {}) {
+      const silent = Boolean(opts && opts.silent);
       try {
         if (this.sessionUnsubscribe) {
           try { this.sessionUnsubscribe(); } catch(e){}
@@ -713,7 +714,7 @@
         if (typeof window.populatePassageDropdown === 'function') {
           window.populatePassageDropdown();
         }
-        if (typeof window.toast === 'function') {
+        if (!silent && typeof window.toast === 'function') {
           window.toast('👋 Logged out successfully. Reverted to Free Guest Mode.');
         }
       }

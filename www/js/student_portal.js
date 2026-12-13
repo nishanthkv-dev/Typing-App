@@ -518,6 +518,8 @@
         gBtn.innerHTML = '<span>⏳</span> Signing in with Google...';
       }
       this.clearAuthError();
+      const wasGuestBeforeGoogle = !this.token && (!global.FirebaseService || global.FirebaseService.isGuest !== false);
+      let gRes = null;
       try {
         if (idTokenOverride) {
           const res = await this.api('/api/auth/google', {
@@ -540,7 +542,7 @@
         if (!global.FirebaseService || typeof global.FirebaseService.signInWithGoogle !== 'function') {
           throw new Error('Authentication service is not ready.');
         }
-        const gRes = await global.FirebaseService.signInWithGoogle();
+        gRes = await global.FirebaseService.signInWithGoogle();
         const fbToken = gRes && gRes.idToken ? gRes.idToken : null;
         const googleToken = gRes && gRes.user && gRes.user._googleIdToken ? gRes.user._googleIdToken : null;
         if (!fbToken && !googleToken) {
@@ -553,6 +555,15 @@
         await this.completeAuthAndResume(res);
         return res;
       } catch (err) {
+        const mutatedFirebaseState = Boolean(gRes) || (wasGuestBeforeGoogle && global.FirebaseService && global.FirebaseService.isGuest === false);
+        if (mutatedFirebaseState) {
+          if (global.FirebaseService && typeof global.FirebaseService.signOut === 'function') {
+            await global.FirebaseService.signOut({ silent: true }).catch(() => {});
+          }
+          if (typeof this.syncFirebaseServiceState === 'function') {
+            this.syncFirebaseServiceState(this.student || null, null);
+          }
+        }
         this.showAuthError(err.message || 'Google Sign-In could not be completed.');
         throw err;
       } finally {
