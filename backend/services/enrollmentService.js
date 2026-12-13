@@ -362,6 +362,15 @@ async function verifyStudentPayment({
     purchase.paymentStatus = 'verified';
     purchase.transactionRef = paymentId;
     purchase.verifiedAt = nowIso;
+    if (!purchase.emailNotification) {
+      purchase.emailNotification = {
+        status: 'pending',
+        attempts: 0,
+        lastAttemptAt: null,
+        deliveredAt: null,
+        lastError: null
+      };
+    }
 
     const enrollment = draft.enrollments.find(e => e.purchaseId === purchase.id);
     if (enrollment) {

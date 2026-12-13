@@ -22,7 +22,7 @@ const {
   sanitizeUser
 } = require('./security');
 const { evaluateCouponQuote, createAppError, resolveCourseAlias } = require('./services/couponService');
-const { sendPasswordResetEmail } = require('./services/emailService');
+const { sendPasswordResetEmail, sendPaymentConfirmationEmail } = require('./services/emailService');
 const {
   verifyPhonePeWebhookSignature,
   initiatePhonePePayment,
@@ -165,6 +165,73 @@ function createServer(options = {}) {
       password: config.adminBootstrapPassword,
       name: config.adminBootstrapName
     }).catch(err => logSafe('error', 'bootstrap_admin_failed', { error: err.message }));
+  }
+
+  async function dispatchPaymentConfirmationEmailIfNeeded({ purchaseId, user }) {
+    if (!purchaseId || !user || !user.email) return { sent: false, reason: 'missing_context' };
+    let claimed = null;
+    try {
+      claimed = await db.runTransaction((draft) => {
+        const p = draft.purchases.find(x => x.id === purchaseId);
+        if (!p || p.paymentStatus !== 'verified') return null;
+        if (!p.emailNotification) {
+          p.emailNotification = { status: 'pending', attempts: 0, lastAttemptAt: null, deliveredAt: null, lastError: null };
+        }
+        if (p.emailNotification.status === 'sent') return null;
+        const nowMs = Date.now();
+        if (p.emailNotification.status === 'sending' && p.emailNotification.lastAttemptAt) {
+          const lastMs = new Date(p.emailNotification.lastAttemptAt).getTime();
+          if (Number.isFinite(lastMs) && nowMs - lastMs < 60000) return null;
+        }
+        p.emailNotification.status = 'sending';
+        p.emailNotification.attempts = (p.emailNotification.attempts || 0) + 1;
+        p.emailNotification.lastAttemptAt = new Date(nowMs).toISOString();
+        const enr = draft.enrollments.find(e => e.purchaseId === p.id) || null;
+        return {
+          purchase: { ...p },
+          enrollment: enr ? { ...enr } : null
+        };
+      });
+    } catch (_) {
+      return { sent: false, reason: 'claim_failed' };
+    }
+    if (!claimed) return { sent: false, reason: 'already_sent_or_ineligible' };
+
+    try {
+      const emailRes = await sendPaymentConfirmationEmail({
+        config,
+        student: user,
+        purchase: claimed.purchase,
+        enrollment: claimed.enrollment,
+        emailSendFn: options.emailSendFn || null
+      });
+      await db.runTransaction((draft) => {
+        const p = draft.purchases.find(x => x.id === purchaseId);
+        if (!p) return;
+        if (!p.emailNotification) p.emailNotification = {};
+        if (emailRes && emailRes.sent) {
+          p.emailNotification.status = 'sent';
+          p.emailNotification.deliveryStatus = emailRes.deliveryStatus || 'api_accepted';
+          p.emailNotification.providerMessageId = emailRes.messageId || null;
+          p.emailNotification.deliveredAt = new Date().toISOString();
+          p.emailNotification.lastError = null;
+        } else {
+          p.emailNotification.status = 'failed';
+          p.emailNotification.lastError = (emailRes && emailRes.reason) || 'email_delivery_not_accepted';
+        }
+      });
+      return emailRes;
+    } catch (err) {
+      logSafe('warn', 'payment_confirmation_email_failed', { purchaseId, error: err.message });
+      await db.runTransaction((draft) => {
+        const p = draft.purchases.find(x => x.id === purchaseId);
+        if (!p) return;
+        if (!p.emailNotification) p.emailNotification = {};
+        p.emailNotification.status = 'failed';
+        p.emailNotification.lastError = err.message;
+      }).catch(() => {});
+      return { sent: false, error: err.message };
+    }
   }
 
   async function verifyIncomingFirebaseToken(idToken) {
@@ -893,6 +960,7 @@ function createServer(options = {}) {
           ipAddress,
           config
         });
+        await dispatchPaymentConfirmationEmailIfNeeded({ purchaseId: body.purchaseId, user: student });
         return sendJson(res, 200, result);
       }
 
@@ -954,21 +1022,60 @@ function createServer(options = {}) {
 
       if (method === 'POST' && pathname === '/api/payments/phonepe/webhook') {
         const body = await readJsonBody(req);
-        const rawB64 = String(body.response || '');
-        const xVerify = req.headers['x-verify'] || req.headers['X-VERIFY'] || '';
-        if (!verifyPhonePeWebhookSignature(rawB64, xVerify, config.phonepeSaltKey, config.phonepeSaltIndex || '1')) {
-          throw createAppError('Invalid PhonePe webhook signature.', 401, 'INVALID_PHONEPE_SIGNATURE');
+        let merchantOrderId = null;
+        let code = '';
+        let txnId = null;
+        let webhookAmountPaise = null;
+
+        if (body && body.response) {
+          // PhonePe v1 webhook (base64 payload + X-VERIFY)
+          const rawB64 = String(body.response || '');
+          const xVerify = req.headers['x-verify'] || req.headers['X-VERIFY'] || '';
+          if (!verifyPhonePeWebhookSignature(rawB64, xVerify, config.phonepeSaltKey, config.phonepeSaltIndex || '1')) {
+            throw createAppError('Invalid PhonePe webhook signature.', 401, 'INVALID_PHONEPE_SIGNATURE');
+          }
+          const decoded = JSON.parse(Buffer.from(rawB64, 'base64').toString('utf8'));
+          merchantOrderId = decoded && decoded.data && decoded.data.merchantTransactionId;
+          code = String((decoded && decoded.code) || '').toUpperCase();
+          txnId = decoded && decoded.data && decoded.data.transactionId;
+          webhookAmountPaise = decoded && decoded.data && decoded.data.amount !== undefined ? Number(decoded.data.amount) : null;
+        } else if (body && body.payload && body.payload.merchantOrderId) {
+          // PhonePe v2 webhook: validate Authorization header if configured, and ALWAYS cross-verify via server-to-server order status API
+          const whUser = process.env.PHONEPE_WEBHOOK_USERNAME || '';
+          const whPass = process.env.PHONEPE_WEBHOOK_PASSWORD || '';
+          if (whUser && whPass) {
+            const expectedHash = crypto.createHash('sha256').update(`${whUser}:${whPass}`).digest('hex');
+            const authHeader = String(req.headers.authorization || '').trim();
+            if (authHeader !== expectedHash && authHeader !== `SHA256 ${expectedHash}`) {
+              throw createAppError('Invalid PhonePe v2 webhook authorization.', 401, 'INVALID_PHONEPE_SIGNATURE');
+            }
+          }
+          merchantOrderId = String(body.payload.merchantOrderId);
+          const v2Status = await checkPhonePeOrderStatus({
+            config,
+            merchantOrderId,
+            fetchImpl: options.phonepeFetch || global.fetch
+          });
+          if (v2Status.blocked) {
+            throw createAppError('PhonePe v2 verification unavailable.', 503, 'PHONEPE_VERIFICATION_UNAVAILABLE');
+          }
+          code = v2Status.status === 'PAID' ? 'PAYMENT_SUCCESS' : (v2Status.status === 'PENDING' ? 'PAYMENT_PENDING' : 'PAYMENT_ERROR');
+          txnId = v2Status.gatewayTxnId;
+          webhookAmountPaise = v2Status.amountPaise;
+        } else {
+          throw createAppError('Invalid PhonePe webhook payload.', 400, 'INVALID_PHONEPE_WEBHOOK');
         }
-        const decoded = JSON.parse(Buffer.from(rawB64, 'base64').toString('utf8'));
-        const merchantOrderId = decoded && decoded.data && decoded.data.merchantTransactionId;
-        const code = String((decoded && decoded.code) || '').toUpperCase();
-        const txnId = decoded && decoded.data && decoded.data.transactionId;
+
         const state = db.read();
         const purchase = state.purchases.find(p => p.orderId === merchantOrderId || p.gatewayOrderId === merchantOrderId || p.id === merchantOrderId);
         if (!purchase) {
           return sendJson(res, 404, { error: 'Purchase not found for merchantOrderId' });
         }
         if (code === 'PAYMENT_SUCCESS') {
+          const expectedPaise = roundInr(purchase.finalAmount) * 100;
+          if (webhookAmountPaise !== null && Math.round(Number(webhookAmountPaise)) !== expectedPaise) {
+            throw createAppError('Payment amount mismatch detected in PhonePe webhook.', 400, 'PAYMENT_AMOUNT_MISMATCH');
+          }
           const user = state.users.find(u => u.id === purchase.userId);
           if (user && purchase.paymentStatus !== 'verified') {
             const ppTxnId = txnId || `PP_TXN_${purchase.id}`;
@@ -983,11 +1090,14 @@ function createServer(options = {}) {
               user,
               purchaseId: purchase.id,
               orderId: purchase.orderId,
-              paymentId: txnId || `PP_TXN_${purchase.id}`,
+              paymentId: ppTxnId,
               signature: sig,
               ipAddress,
               config
             });
+          }
+          if (user) {
+            await dispatchPaymentConfirmationEmailIfNeeded({ purchaseId: purchase.id, user });
           }
           return sendJson(res, 200, { ok: true, status: 'PAID' });
         }
@@ -1021,6 +1131,10 @@ function createServer(options = {}) {
           return sendJson(res, 503, { status: purchase.paymentStatus, blocked: true, code: stRes.code });
         }
         if (stRes.status === 'PAID') {
+          const expectedPaise = roundInr(purchase.finalAmount) * 100;
+          if (stRes.amountPaise !== null && Math.round(Number(stRes.amountPaise)) !== expectedPaise) {
+            throw createAppError('PhonePe paid amount does not match order amount.', 400, 'PAYMENT_AMOUNT_MISMATCH');
+          }
           const ppTxnId = stRes.gatewayTxnId || `PP_TXN_${purchase.id}`;
           const sig = require('./security').computePaymentSignature({
             orderId: purchase.orderId,
@@ -1038,6 +1152,7 @@ function createServer(options = {}) {
             ipAddress,
             config
           });
+          await dispatchPaymentConfirmationEmailIfNeeded({ purchaseId: purchase.id, user: student });
           return sendJson(res, 200, { status: 'PAID', ...verified });
         }
         if (stRes.status === 'FAILED') {

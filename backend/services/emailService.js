@@ -1,14 +1,27 @@
 const https = require('https');
 
+const PAYMENT_RECEIPT_BCC = 'nishanthnarayanaoff@gmail.com';
+
+function escHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
- * Transactional email dispatcher for backend password resets.
+ * Transactional email dispatcher for backend notifications and payment receipts.
  * Uses Resend HTTPS API when RESEND_API_KEY is configured.
- * Note: When Firebase Web Auth is active in the client, Firebase's built-in
- * sendPasswordResetEmail() handles email delivery directly.
  */
-function sendViaResend({ apiKey, from, to, subject, html }) {
+function sendViaResend({ apiKey, from, to, bcc, subject, html }) {
   return new Promise((resolve, reject) => {
-    const payload = JSON.stringify({ from, to: [to], subject, html });
+    const bodyObj = { from, to: [to], subject, html };
+    if (bcc) {
+      bodyObj.bcc = Array.isArray(bcc) ? bcc : [bcc];
+    }
+    const payload = JSON.stringify(bodyObj);
     const req = https.request(
       {
         hostname: 'api.resend.com',
@@ -25,7 +38,9 @@ function sendViaResend({ apiKey, from, to, subject, html }) {
         res.on('data', chunk => { body += chunk; });
         res.on('end', () => {
           if (res.statusCode >= 200 && res.statusCode < 300) {
-            resolve({ sent: true, provider: 'resend' });
+            let parsed = null;
+            try { parsed = JSON.parse(body); } catch (_) {}
+            resolve({ sent: true, provider: 'resend', messageId: (parsed && parsed.id) || null, deliveryStatus: 'api_accepted' });
           } else {
             reject(new Error(`Resend API error (${res.statusCode}): ${body}`));
           }
@@ -65,6 +80,76 @@ async function sendPasswordResetEmail({ config, to, resetToken }) {
   });
 }
 
+async function sendPaymentConfirmationEmail({ config, student, purchase, enrollment, emailSendFn = null }) {
+  if (!student || !student.email) {
+    return { sent: false, reason: 'missing_student_email' };
+  }
+  if (!purchase || purchase.paymentStatus !== 'verified') {
+    return { sent: false, reason: 'payment_not_verified' };
+  }
+  if (!emailSendFn && (!config || !config.resendApiKey)) {
+    return { sent: false, reason: 'no_email_provider_configured' };
+  }
+
+  const from = (config && config.emailFrom) || 'no-reply@srikalaimagal.in';
+  const to = String(student.email).trim().toLowerCase();
+  const bcc = PAYMENT_RECEIPT_BCC;
+  const subject = 'Typing Thalaiva – Payment Successful | Your Course Is Activated';
+  const loginUrl = (config && config.appPublicUrl)
+    ? config.appPublicUrl.replace(/\/$/, '')
+    : 'https://typing-thalaiva-backend.onrender.com';
+  const paidAt = purchase.verifiedAt || new Date().toISOString();
+
+  const html = `
+    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#f8fafc;padding:24px;">
+      <div style="background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#ffffff;padding:22px 24px;border-radius:12px 12px 0 0;">
+        <div style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:0.85;">K V N Techno Labs • Sri Kalaimagal Technical Institute</div>
+        <h1 style="margin:6px 0 0;font-size:20px;font-weight:800;">Typing Thalaiva — Payment Receipt</h1>
+      </div>
+      <div style="background:#ffffff;padding:24px;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 12px 12px;">
+        <p style="margin:0 0 14px;font-size:14px;color:#0f172a;">Dear <strong>${escHtml(student.name || 'Student')}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#334155;line-height:1.5;">
+          Your payment has been verified and your course access is now <strong>ACTIVATED</strong>.
+        </p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px;">
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Student Account</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#0f172a;">${escHtml(to)}</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Course Name</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#0f172a;"><strong>${escHtml(purchase.courseTitle)}</strong></td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Amount Paid</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#059669;font-weight:800;">₹${escHtml(purchase.finalAmount)} INR</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Payment Status</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#059669;font-weight:800;">SUCCESSFUL</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">PhonePe Transaction ID</td><td style="padding:8px 10px;border:1px solid #e2e8f0;font-family:monospace;color:#0f172a;">${escHtml(purchase.transactionRef || 'N/A')}</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Order / Payment Ref</td><td style="padding:8px 10px;border:1px solid #e2e8f0;font-family:monospace;color:#0f172a;">${escHtml(purchase.orderId || purchase.id)}</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Enrollment ID</td><td style="padding:8px 10px;border:1px solid #e2e8f0;font-family:monospace;color:#0f172a;">${escHtml(enrollment ? enrollment.id : 'Active')}</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Payment Date &amp; Time</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#0f172a;">${escHtml(paidAt)}</td></tr>
+        </table>
+        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:12px 14px;font-size:13px;color:#1e3a8a;margin-bottom:18px;">
+          <strong>How to Access Your Course:</strong> Open the <strong>Typing Thalaiva</strong> app (or sign in using your Google account <strong>${escHtml(to)}</strong>) and open <strong>Academy → My Enrollments</strong> or select any unlocked DoTE passage in Studio.
+        </div>
+        <p style="margin:0 0 18px;text-align:center;">
+          <a href="${escHtml(loginUrl)}" style="display:inline-block;padding:11px 22px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;">Open Typing Thalaiva Student Portal</a>
+        </p>
+        <div style="border-top:1px solid #e2e8f0;padding-top:14px;font-size:11.5px;color:#64748b;line-height:1.5;">
+          <strong>Support:</strong> Sri Kalaimagal Typewriting Institute, Gummidipoondi • Faculty Helpline: +91 93845 10098<br>
+          This is an automated payment confirmation from Typing Thalaiva.
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (typeof emailSendFn === 'function') {
+    return await emailSendFn({ from, to, bcc, subject, html, purchaseId: purchase.id });
+  }
+  return sendViaResend({
+    apiKey: config.resendApiKey,
+    from,
+    to,
+    bcc,
+    subject,
+    html
+  });
+}
+
 module.exports = {
-  sendPasswordResetEmail
+  PAYMENT_RECEIPT_BCC,
+  sendPasswordResetEmail,
+  sendPaymentConfirmationEmail
 };

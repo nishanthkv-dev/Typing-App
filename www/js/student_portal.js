@@ -148,6 +148,7 @@
     pollTimer: null,
     isCheckingPhonePeStatus: false,
     phonepePollAttempts: 0,
+    isSigningInGoogle: false,
 
     init() {
       try {
@@ -161,6 +162,14 @@
       this.fetchCourses().catch(() => {});
       if (this.token && getApiBase()) {
         this.syncDashboard({ silent: true }).catch(() => {});
+      }
+      if (typeof document !== 'undefined' && !this._visListenerAttached) {
+        this._visListenerAttached = true;
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && this.pendingPhonePePayment && !['PAID', 'FAILED'].includes(this.pendingPhonePePayment.status)) {
+            this.checkPhonePeStatus().catch(() => {});
+          }
+        });
       }
       this.renderInlineCards();
     },
@@ -494,6 +503,14 @@
     },
 
     async handleGoogleAuth(idTokenOverride = null) {
+      if (this.isSigningInGoogle) return;
+      this.isSigningInGoogle = true;
+      const gBtn = typeof document !== 'undefined' ? document.getElementById('btnStuGoogleAuth') : null;
+      const origHtml = gBtn ? gBtn.innerHTML : '';
+      if (gBtn) {
+        gBtn.disabled = true;
+        gBtn.innerHTML = '<span>⏳</span> Signing in with Google...';
+      }
       this.clearAuthError();
       try {
         if (idTokenOverride) {
@@ -526,6 +543,12 @@
       } catch (err) {
         this.showAuthError(err.message || 'Google Sign-In could not be completed.');
         throw err;
+      } finally {
+        this.isSigningInGoogle = false;
+        if (gBtn) {
+          gBtn.disabled = false;
+          gBtn.innerHTML = origHtml || '<span>🔑</span> Continue with Google';
+        }
       }
     },
 
