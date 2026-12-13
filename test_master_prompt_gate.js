@@ -117,7 +117,8 @@ async function reqJson(baseUrl, method, p, body, headers = {}) {
       if (r.url().startsWith('http')) outgoingRequests.push({ url: r.url(), method: r.method(), postData: r.postData() || '' });
     });
 
-    await page.goto('file:///d:/Users/Nishanth/Desktop/mobile%20app/www/index.html', { waitUntil: 'domcontentloaded' });
+    const { pathToFileURL } = require('url');
+    await page.goto(pathToFileURL(path.join(__dirname, 'www', 'index.html')).href, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
 
     // Check 5m duration removed & default is 2m
