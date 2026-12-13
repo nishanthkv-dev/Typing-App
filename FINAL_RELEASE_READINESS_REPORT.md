@@ -2,58 +2,45 @@
 
 **Date:** 2026-12-13  
 **Repository:** `https://github.com/nishanthkv-dev/Typing-App` (`main`)  
-**Verified Code Commit:** `303f37d` (CI hardened in current commit)  
-**Package ID:** `in.srikalaimagal.typingthalaiva` (`1.0.0`, `versionCode: 1`, `minSdk 24`, `compileSdk 36`, `targetSdk 36`)
+**Package ID:** `in.srikalaimagal.typingthalaiva` (`1.0.0`, `versionCode: 1`, `minSdk 24`, `compileSdk 36`, `targetSdk 36`)  
+**Test Device:** Motorola Edge 50 Pro (`ZD222M4BQ7`, Android 16 / SDK 36, `1220x2712`, `arm64-v8a`)
 
 ---
 
-## Release Status Matrix
+## 1. Master Audit & Verification Matrix
 
 | Area | Status | Evidence / Blocker |
-| :--- | :---: | :--- |
-| Automated Regression & Playwright QA (18 suites) | **PASS** | `18/18` passed (`0` failed) in `150.3s` including `run_playwright_qa.js` (`82/82`) and `test_auth_payment_security_audit.js`. |
-| Android Upload Keystore & Certificate | **PASS** | `D:\Users\Nishanth\Music\TypingThalaiva_Release_Keystore\typing-thalaiva-upload.jks` (`SHA1: 73:F6:1D:56:11:19:4D:76:E9:8D:34:A0:89:9D:70:1A:BF:CC:8E:33`, `SHA256: 72:22:4B:BC:0F:9C:22:2D:5C:84:51:58:EB:29:92:31:A2:BF:39:E8:F7:4D:AF:B2:F7:D5:42:8F:AF:6B:E7:ED`). |
-| Signed AAB Build (Run `#71`, `303f37d`) | **PASS** | `jarsigner -verify` (`jar verified.`), `SHA256: F3812ED84E2276EB92FA86662C3F045AC04350480C62CD678695716BAE431CCA`. *(Note: rebuild required once `GOOGLE_SERVICES_JSON` secret is added.)* |
-| Firebase Console & `GOOGLE_SERVICES_JSON` Secret | **BLOCKED** | Upload SHA-1/SHA-256 registration in Firebase Console & `GOOGLE_SERVICES_JSON` in GitHub Secrets require your Google/GitHub action. CI now fails fast on release builds if `GOOGLE_SERVICES_JSON` is missing. |
-| Physical Android Device Testing | **NOT TESTED** | `adb devices -l` returned 0 connected devices. Test helper created at `scripts/run_android_device_smoke_test.ps1`. |
-| Cloud Firestore & Security Rules (`firestore.rules`) | **PASS** | `DB_DRIVER=firestore` intentional; `test_firebase_integration.js` (`44/44`) passed. |
-| PhonePe Payment Security (v2 OAuth, Webhook, Amount Guard) | **PASS** | Verified in `test_auth_payment_security_audit.js` + live Render `/api/payments/phonepe/initiate` (`201 Created`). |
-| Resend Payment Confirmation Email (`BCC: nishanthnarayanaoff@gmail.com`) | **PASS (Mock) / BLOCKED (Live)** | Idempotency, BCC, and failure-retry verified in `test_auth_payment_security_audit.js`; live delivery requires confirming `RESEND_API_KEY` + verified `EMAIL_FROM` on Render. |
-| Render Production Deployment (`7e87892` → latest) | **BLOCKED** | Prepared in `RENDER_DEPLOYMENT_RUNBOOK.md` & `RELEASE_ROLLBACK_PLAN.md`; awaiting your explicit deployment approval. |
-| Google Play Billing Compliance (India) | **BLOCKED** | Policy options documented in `GOOGLE_PLAY_BILLING_COMPLIANCE.md`; awaiting your business decision. |
-| Play Console Internal & Closed Testing Preparation | **PASS** | Listing, Data Safety, and 12-tester / 14-day Closed Testing plan prepared in `PLAY_STORE_INTERNAL_TESTING_GUIDE.md`. |
+| --- | :---: | --- |
+| **Master Regression Suites (`18/18` post-fix)** | **PASS** | `18/18` passed (`0` failed) in `215.8s` after all fixes: `run_senior_qa_tests.js` (49/49), `run_playwright_qa.js` (82/82), `test_auth_payment_security_audit.js`, `test_firebase_integration.js` (44/44), `test_courses_coupons_admin.js` (50/50), `test_phonepe_checkout.js`, `test_otg_keyboard.js`, etc. |
+| **Deep Interactive E2E (`412x915` Chromium)** | **PASS** | `17/17` passed (`e2e_deep_qa.js`): Tamil99/Typewriter/English drills, English & Tamil full flows, real `2,010,013`-byte `%PDF-` scorecard download, History persistence, COA 50M exam, all 3 games (`bubble`, `falling`, `word_typing`), Gov Jobs, Courses Hub, and `/admin/login` (`0` page errors). |
+| **Real Android Device Flows (`ZD222M4BQ7`)** | **PASS (Debug APK)** | Launched cleanly (`TotalTime: 79ms`, `0` crashes, `TOTAL PSS: 98,433 KB`). Verified Home, Drills, Games (`Bubble Challenge` live canvas), Analytics, History, Academy, Profile, live English test (`26` chars, `100%` acc → Result → History), and live Tamil99 transliteration (`hhf hq` → `க்க் கா`). |
+| **Defects Fixed in This Cycle (`5` UI/Android + `1` Dep)** | **FIXED** | Fixed: (1) `MainActivity.java` Android 16 light status/nav bar contrast; (2) `#btnPracKeyMap` width clipping; (3) `#practiceInput` soft-keyboard scroll; (4) Skill Drills `.panelhead` badge clipping; (5) Dual Split `.panelhead` header collision; (6) `npm update websocket-driver`. Re-synced via `npx cap sync android` (`0.412s`). |
+| **Dependency Audit (`npm audit --omit=dev`)** | **MITIGATED (5 High, 0 Critical)** | Updated `websocket-driver` (`6 -> 5` high). Remaining 5 (`@capacitor-firebase/authentication` v6, `firebase` v11 / `@firebase/firestore` / `@grpc/grpc-js`) require breaking major upgrades (`v5.4.1` downgrade or `firebase@13.5.0`); documented exceptions (`backend/server.js` uses `firebase-admin ^14.5.1`). |
+| **Manifest, WebView & Live Backend Security** | **PASS** | `allowBackup="false"`, `webContentsDebuggingEnabled: false`, `androidScheme: "https"`. Live Render `GET /api/health` (`200`), `GET /api/courses` (`200`), `GET /api/admin/students` (`401`), `POST /api/payments/phonepe/initiate` unauth (`401`). Secret scan clean. |
+| **Firebase `google-services.json` & `GOOGLE_SERVICES_JSON` Secret** | **BLOCKED** | `D:\Users\Nishanth\Downloads\google-services.json` is still the old `26-11-2026` (`1,346`-byte) file, and installed `base.apk` lacks `gcm_defaultSenderId` / `google_app_id`. Real-device Google Sign-In & signed Firebase AAB/APK remain blocked until updated JSON is supplied. |
+| **Signed Firebase Release AAB & APK (`buildRelease=true`)** | **BLOCKED** | Waiting for updated `google-services.json` in `GOOGLE_SERVICES_JSON` GitHub Secret before triggering `build-apk.yml` with `buildRelease=true`. *(Previous Run `#71` / `303f37d` AAB lacked Firebase JSON and is superseded.)* |
+| **Google Play Billing Compliance (India)** | **BLOCKED** | Business decision required (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`): External Web-only checkout vs. User Choice Billing (India) vs. Play Billing. |
+| **Render Backend Production Deploy (`7e87892` → latest `main`)** | **BLOCKED** | Runbooks ready; awaiting your explicit production deployment approval. |
+| **Play Store Listing Assets & Closed Testing Gate** | **BLOCKED** | Needs `512x512` icon, `1024x500` feature graphic, store screenshots, hosted Privacy Policy URL, reviewer demo credentials (`PLAY_LISTING.md`), and 12 testers × 14 days Closed Testing (`PLAY_STORE_INTERNAL_TESTING_GUIDE.md`). |
 
 ---
 
-## ACTIONS REQUIRED FROM ME
+## 2. Three Separate Final Readiness Decisions
 
-### 1. Firebase Console *(Blocks Release Google Sign-In)*
-- **Where:** `https://console.firebase.google.com/project/typingthalaiva/settings/general`
-- **Action:** Under Android app `in.srikalaimagal.typingthalaiva`, click **Add fingerprint** and add:
-  - **SHA-1:** `73:F6:1D:56:11:19:4D:76:E9:8D:34:A0:89:9D:70:1A:BF:CC:8E:33`
-  - **SHA-256:** `72:22:4B:BC:0F:9C:22:2D:5C:84:51:58:EB:29:92:31:A2:BF:39:E8:F7:4D:AF:B2:F7:D5:42:8F:AF:6B:E7:ED`
-- **Also verify:** **Authentication → Sign-in method → Google** is Enabled, **Authorized domains** includes `typingthalaiva.firebaseapp.com` and `localhost`, then click **Download `google-services.json`**.
+- **READY FOR INTERNAL TESTING:** **NO (BLOCKED)**  
+  *Remaining blockers:* (1) Download the updated `google-services.json` from Firebase Console and save it in GitHub Repository Secret `GOOGLE_SERVICES_JSON`; (2) run `.github/workflows/build-apk.yml` (`buildRelease=true`) on the latest `main` commit; (3) verify and install `TypingThalaiva-Signed-Release-AAB` / `TypingThalaiva-Signed-Release-APK` on Motorola Edge 50 Pro (`ZD222M4BQ7`) to confirm Android 16 status-bar contrast and native Google Sign-In.
 
-### 2. GitHub Secrets *(Blocks Final Signed AAB Rebuild)*
-- **Where:** `https://github.com/nishanthkv-dev/Typing-App/settings/secrets/actions` → **New repository secret**
-- **Name:** `GOOGLE_SERVICES_JSON`
-- **Value:** Raw JSON or Base64 of your newly downloaded `google-services.json`.
-- **Verify:** Once added, re-run **Build Mobile Debug APK** (`workflow_dispatch` with `buildRelease = true`) to generate the final AAB with Google Services bundled.
+- **READY FOR PLAY STORE SUBMISSION:** **NO (BLOCKED)**  
+  *Remaining blockers:* Internal Testing readiness above, plus (1) India Play Billing compliance implementation/decision (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`), (2) Play Console visual assets (`512x512` icon, `1024x500` feature graphic, screenshots), hosted Privacy Policy URL, and reviewer login instructions (`PLAY_LISTING.md`).
 
-### 3. Android Phone Connection *(Blocks Physical Device QA — Can run parallel with Play Console setup)*
-- **Where:** Your Android phone → **Settings → Developer options → USB debugging (ON)** → plug into PC → tap **Allow USB debugging**.
-- **Verify:** Run `.\scripts\run_android_device_smoke_test.ps1` after `adb devices -l` shows your device.
+- **READY FOR PUBLIC PRODUCTION RELEASE:** **NO (BLOCKED)**  
+  *Remaining blockers:* Play Store Submission readiness above, plus (1) completing the mandatory Google Play personal developer **12-tester / 14-continuous-day Closed Testing** requirement (`PLAY_STORE_INTERNAL_TESTING_GUIDE.md`), and (2) explicit approval to deploy the Render backend from `7e87892` to latest `main`.
 
-### 4. Render Deployment Approval *(Blocks Live Email & Webhook v2)*
-- **Where:** `https://dashboard.render.com` → `typing-thalaiva-backend` → **Environment**
-- **Verify:** Confirm `RESEND_API_KEY`, verified `EMAIL_FROM`, `APP_PUBLIC_URL`, and `PHONEPE_WEBHOOK_USERNAME`/`PASSWORD` exist.
-- **Action:** Reply **"Approve Render deploy"** when ready for me to trigger/verify deployment of the latest `main` commit (rollback target: `7e87892`).
+---
 
-### 5. Play Billing Decision *(Blocks Play Store Submission)*
-- **Options (see `GOOGLE_PLAY_BILLING_COMPLIANCE.md`):**
-  1. **Web-only payments** (remove in-app PhonePe checkout from Play build; keep on website), **OR**
-  2. **User Choice Billing (India)** (enroll in Play Console + integrate Google Play Billing Library alongside PhonePe).
+## 3. Immediate Action Checklist for You
 
-### 6. Google Play Console *(After Final AAB Rebuild)*
-- **Where:** `https://play.google.com/console` → **Typing Thalaiva** → **Testing → Internal testing** (then **Closed testing**: **12 testers / 14 continuous days** before applying for Production).
-- **Also:** After uploading the first `.aab`, copy the **Play App Signing** SHA-1 & SHA-256 from **Setup → App signing** into Firebase Console.
+1. **Firebase Console (`typingthalaiva`):** Confirm upload SHA-1 (`73:F6:1D:56:11:19:4D:76:E9:8D:34:A0:89:9D:70:1A:BF:CC:8E:33`) & SHA-256 (`72:22:4B:BC:0F:9C:22:2D:5C:84:51:58:EB:29:92:31:A2:BF:39:E8:F7:4D:AF:B2:F7:D5:42:8F:AF:6B:E7:ED`), Google Sign-In enabled, and click **Download `google-services.json`**.
+2. **GitHub Repository Secret:** Paste the new `google-services.json` raw JSON into `GOOGLE_SERVICES_JSON` at `https://github.com/nishanthkv-dev/Typing-App/settings/secrets/actions`.
+3. **Trigger Release Build (`buildRelease=true`) & Re-test Phone:** Once the secret is set, run `build-apk.yml` (`buildRelease=true`) to produce the final signed AAB + APK and verify Google Sign-In on `ZD222M4BQ7`.
+4. **Confirm Business & Deploy Decisions:** Confirm India billing choice (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`) and approve Render deploy when ready.

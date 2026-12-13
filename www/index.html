@@ -2105,6 +2105,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
   display: flex !important;
   justify-content: space-between !important;
   align-items: center !important;
+  gap: 8px !important;
   padding: 7px 12px 6px !important;
   font-size: 11px !important;
   font-weight: 700 !important;
@@ -2117,6 +2118,11 @@ body:has(#screen-test.active) .bottom-nav-bar {
   top: 0 !important;
   z-index: 5 !important;
   flex-shrink: 0 !important;
+}
+.testpanels.split .panelhead .sub,
+.testpanels.mode-parallel .panelhead .sub,
+.testpanels.mode-manual .panelhead .sub {
+  text-align: right !important;
 }
 .testpanels.split #passDisplay,
 .testpanels.mode-parallel #passDisplay,
@@ -2420,8 +2426,9 @@ body:has(#screen-test.active) .bottom-nav-bar {
   margin-bottom: 8px;
   display: flex;
   justify-content: space-between;
+  gap: 8px;
 }
-.panelhead .sub { color: var(--primary); }
+.panelhead .sub { color: var(--primary); text-align: right; }
 
 #passDisplay {
   font-family: var(--font-mono);
@@ -4138,7 +4145,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
     <div class="test-cockpit-bar" style="gap:8px;">
       <button class="test-back-btn" onclick="closePractice()" style="flex-shrink:0;">‹ Done</button>
       <div style="font-weight:800;font-size:clamp(13px, 3.6vw, 15px);color:var(--ink);flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Skill Drills Studio</div>
-      <button class="tool-btn" id="btnPracKeyMap" onclick="openKeyMapModal()" title="Keyboard Key Map" style="padding:4px 8px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;border-radius:8px;background:var(--primary-glow);color:var(--primary);border:1px solid var(--primary-border);white-space:nowrap;height:30px;flex-shrink:0;">🗺️ Key Map</button>
+      <button id="btnPracKeyMap" type="button" onclick="openKeyMapModal()" title="Keyboard Key Map" style="padding:4px 10px;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;border-radius:8px;background:var(--primary-glow);color:var(--primary);border:1px solid var(--primary-border);white-space:nowrap;height:30px;width:auto;flex-shrink:0;cursor:pointer;font-family:inherit;">🗺️ Key Map</button>
     </div>
 
     <!-- DOTE PRACTICE PILL BANNER -->
@@ -4205,15 +4212,15 @@ body:has(#screen-test.active) .bottom-nav-bar {
       </div>
 
       <div class="inputcard practice-panel-right" style="margin:0;display:flex;flex-direction:column;">
-        <div class="panelhead" style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 10px 6px;font-size:10.5px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:var(--muted);background:var(--card-bg);border-bottom:1px solid var(--card-border);position:sticky;top:0;z-index:5;flex-shrink:0;">
+        <div class="panelhead" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;row-gap:4px;gap:4px;padding:6px 8px;font-size:10px;font-weight:700;letter-spacing:0.3px;text-transform:uppercase;color:var(--muted);background:var(--card-bg);border-bottom:1px solid var(--card-border);position:sticky;top:0;z-index:5;flex-shrink:0;">
           <span style="white-space:nowrap;">Your Typing</span>
-          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0;">
             <button type="button" id="btnToggleSoftKb" class="otg-badge otg-fallback" onclick="OTGKeyboardService.toggleMobileKeyboardOverride()" title="Force Mobile Soft Keyboard ON/OFF" style="cursor:pointer;border:1px solid var(--card-border);">📱 Soft KB</button>
             <span id="otgDrillBadge" class="otg-badge otg-fallback" onclick="OTGKeyboardService.showInfoModal()" title="OTG Status" style="cursor:pointer;">⌨️ Touch</span>
             <span class="prac-active-lbl" style="font-size:10px;font-weight:600;color:var(--primary);white-space:nowrap;">Active Input</span>
           </div>
         </div>
-        <textarea id="practiceInput" placeholder="Type here..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text"></textarea>
+        <textarea id="practiceInput" placeholder="Type here..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" onfocus="setTimeout(()=>{const el=document.querySelector('.practice-split-container');if(el&&window.innerWidth<=640){el.scrollIntoView({behavior:'smooth',block:'start'});}},280)"></textarea>
       </div>
     </div>
 
