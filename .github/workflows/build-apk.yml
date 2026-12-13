@@ -81,17 +81,26 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           TYPING_API_BASE: ${{ vars.TYPING_API_BASE }}
+          IS_RELEASE_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.buildRelease }}
         run: |
           node -e '
             const fs = require("fs");
             const rawGs = (process.env.GOOGLE_SERVICES_JSON || "").trim();
             if (rawGs) {
               const decoded = rawGs.startsWith("{") ? rawGs : Buffer.from(rawGs, "base64").toString("utf8");
-              JSON.parse(decoded); // Validate JSON without printing credentials
+              const parsed = JSON.parse(decoded); // Validate JSON without printing credentials
+              const pkg = parsed?.client?.[0]?.client_info?.android_client_info?.package_name;
+              if (pkg !== "in.srikalaimagal.typingthalaiva") {
+                console.error(`Invalid google-services.json package_name: ${pkg}`);
+                process.exit(1);
+              }
               fs.writeFileSync("android/app/google-services.json", decoded, "utf8");
               console.log("Configured android/app/google-services.json from repository secret.");
+            } else if (process.env.IS_RELEASE_BUILD === "true" && !fs.existsSync("android/app/google-services.json")) {
+              console.error("ERROR: GOOGLE_SERVICES_JSON repository secret is required for release AAB builds so Google Services Gradle plugin and Google Sign-In are packaged.");
+              process.exit(1);
             } else {
-              console.log("GOOGLE_SERVICES_JSON secret not set; building without google-services.json.");
+              console.log("GOOGLE_SERVICES_JSON secret not set; building debug without google-services.json.");
             }
             const apiBase = (process.env.TYPING_API_BASE || "").trim().replace(/"/g, "");
             if (apiBase) {
