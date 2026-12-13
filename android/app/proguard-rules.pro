@@ -12,6 +12,7 @@
 -keep class io.capawesome.capacitorjs.plugins.firebase.authentication.** { *; }
 -keep class com.google.firebase.** { *; }
 -keep class com.google.android.gms.auth.** { *; }
+-dontwarn com.facebook.**
 
 # MainActivity WebView JavaScript Bridge (OTG Keyboard Detection)
 -keepclassmembers class in.srikalaimagal.typingthalaiva.MainActivity$NativeKeyboardBridge {
