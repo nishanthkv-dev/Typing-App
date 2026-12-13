@@ -555,7 +555,8 @@ async function main() {
     // Check variables.gradle
     const gradle = fs.readFileSync('android/variables.gradle', 'utf8');
     const minSdk24 = gradle.includes('minSdkVersion = 24');
-    const targetSdk34 = gradle.includes('targetSdkVersion = 34') || gradle.includes('targetSdkVersion = 35');
+    const targetMatch = gradle.match(/targetSdkVersion\s*=\s*(\d+)/);
+    const targetSdk34 = targetMatch ? Number(targetMatch[1]) >= 34 : false;
     recordTest('ITEM_13_MIN_SDK', 'minSdkVersion is 24', minSdk24);
     recordTest('ITEM_13_TARGET_SDK', 'targetSdkVersion meets Play Store requirement (34+)', targetSdk34);
 
