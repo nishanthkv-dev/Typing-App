@@ -2,13 +2,18 @@ package in.srikalaimagal.typingthalaiva;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.view.InputDevice;
+import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
@@ -41,6 +46,23 @@ public class MainActivity extends BridgeActivity implements InputManager.InputDe
         if (insetsController != null) {
             insetsController.setAppearanceLightStatusBars(true);
             insetsController.setAppearanceLightNavigationBars(true);
+        }
+
+        // Android 15/16 (targetSdk 36) enforces edge-to-edge layout where WebView resolves
+        // env(safe-area-inset-*) to 0px; pad root content view for unconsumed system/IME/cutout insets.
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            contentView.setBackgroundColor(Color.parseColor("#F8FAFC"));
+            ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+                Insets sysBars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                int bottom = Math.max(sysBars.bottom, imeInsets.bottom);
+                v.setPadding(sysBars.left, sysBars.top, sysBars.right, bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(contentView);
         }
 
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
