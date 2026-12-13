@@ -338,6 +338,12 @@
         this.renderCoursesModalContent();
         return data;
       } catch (err) {
+        if (err && err.status === 401) {
+          this.setToken(null);
+          this.dashboard = null;
+          this.syncFirebaseServiceState(null, null);
+          this.renderInlineCards();
+        }
         if (!silent) notifyToast('⚠️ ' + err.message);
         return null;
       }
@@ -524,7 +530,13 @@
         if (!getApiBase()) {
           throw new Error('Backend API URL is not configured yet. Connect your deployed backend server first.');
         }
-        await this.loadPublicConfig();
+        const isNativeGoogle = Boolean(global.FirebaseService && typeof global.FirebaseService.hasNativeCapacitorGoogleAuth === 'function' && global.FirebaseService.hasNativeCapacitorGoogleAuth());
+        if (isNativeGoogle) {
+          // Warm backend /api/public-config in parallel so native Google account picker opens immediately without waiting on cold start
+          this.loadPublicConfig().catch(() => null);
+        } else {
+          await this.loadPublicConfig();
+        }
         if (!global.FirebaseService || typeof global.FirebaseService.signInWithGoogle !== 'function') {
           throw new Error('Authentication service is not ready.');
         }
@@ -607,6 +619,9 @@
       this.setToken(null);
       this.dashboard = null;
       this.setPendingIntent(null);
+      if (global.FirebaseService && typeof global.FirebaseService.signOut === 'function') {
+        await global.FirebaseService.signOut().catch(() => {});
+      }
       this.syncFirebaseServiceState(null, null);
       this.renderInlineCards();
       this.renderCoursesModalContent();

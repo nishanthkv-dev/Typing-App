@@ -306,6 +306,8 @@
             userProfile._googleIdToken = googleCredentialIdToken;
           }
           authSource = 'capacitor_firebase';
+        } else if (typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+          throw new Error('Native Google Sign-In is unavailable in this build. Install the Firebase-configured Android release build (with google-services.json) or sign in with email and password.');
         } else if (this.isFirebaseAppReady() && window.firebase && window.firebase.auth) {
           // Web / PWA Firebase Auth Google Sign-In
           const provider = new window.firebase.auth.GoogleAuthProvider();
