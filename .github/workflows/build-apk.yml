@@ -166,7 +166,7 @@ jobs:
             fs.writeFileSync(`${process.env.RUNNER_TEMP}/typing-thalaiva-upload.jks`, keystore);
           '
 
-      - name: Build signed Play Store AAB
+      - name: Build signed Play Store AAB & Release APK
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.buildRelease }}
         working-directory: android
         env:
@@ -174,7 +174,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease --no-daemon
+        run: ./gradlew bundleRelease assembleRelease --no-daemon
 
       - name: Upload signed Play Store AAB
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.buildRelease }}
@@ -182,6 +182,15 @@ jobs:
         with:
           name: TypingThalaiva-Signed-Release-AAB
           path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed Release APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.buildRelease }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: TypingThalaiva-Signed-Release-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
