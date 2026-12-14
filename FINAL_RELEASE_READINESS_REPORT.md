@@ -225,3 +225,24 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
 ### 10.5 Final Recommendation
 - **Status:** **READY FOR INTERNAL TESTING** (NOT READY for public Closed/Production Play Store release yet).
 - **Why:** All automated QA (`82/82` Playwright, `18/18` regression, `22/22` E2E), UI/UX mobile audits, debug APK build, and `emulator-5554` local checks pass. Public release remains gated on (1) live native Google Sign-In verification with a real Google account + Play App Signing SHA registration, (2) the India Google Play Billing decision, and (3) authorized `main` merge, CI signed `.aab` generation, and Render backend deployment.
+
+
+---
+
+## 11. Final Release Execution (`main` @ `30d98b6` & CI Run #92, 2026-12-14)
+
+- **Git Merge & Push:**
+  - Original `main`: `a28814f` (backup ref `backup/main-pre-merge`)
+  - Source branch: `integration/play-prep` (`9098c2b`)
+  - Merge commit: `30d98b6` (`origin/main` verified at `30d98b6`)
+- **GitHub Actions Signed Release Build:**
+  - Workflow: `.github/workflows/build-apk.yml` (`workflow_dispatch`, `buildRelease=true`, `main`)
+  - Run #92 (ID `49251077327`): **Success** (`https://github.com/nishanthkv-dev/Typing-App/actions/runs/49251077327`)
+  - `TypingThalaiva-Signed-Release-AAB` (`sha256:d2611e5daefd0e56e65e57b0f8e3673ab2b80227ed9157fefbe43c32aa568ccd`): `https://github.com/nishanthkv-dev/Typing-App/actions/runs/49251077327/artifacts/16734256530`
+  - `TypingThalaiva-Signed-Release-APK` (`sha256:36e8d292f499de485c38620205043d62ba62d03659426352b22fc0dcdd69868e`): `https://github.com/nishanthkv-dev/Typing-App/actions/runs/49251077327/artifacts/16733467553`
+- **Post-Merge QA (`main` @ `30d98b6`):**
+  - Playwright QA: `82/82 PASSED`
+  - Deep E2E QA: `22/22 PASSED`
+  - Master Regression: `17/18 PASSED` (`test_academics_drills_layout.js` failed at line 158: `Scroll wrapper has position: relative`)
+- **Render Deployment:** Paused at Render sign-in (`https://dashboard.render.com/login-next?next=%2F`).
+- **Remaining Blockers:** Render sign-in & deploy, real-device/native Google Sign-In verification, Play App Signing SHA-1/SHA-256 registration in Firebase Console, and India Google Play Billing decision.
