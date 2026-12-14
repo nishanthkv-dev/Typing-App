@@ -1252,7 +1252,7 @@
       }
       const badgeFor = (st) => {
         const s = String(st || '').toLowerCase();
-        if (s === 'paid' || s === 'payment_verified' || s === 'free_enrollment' || s === 'success') {
+        if (s === 'paid' || s === 'verified' || s === 'payment_verified' || s === 'free_enrollment' || s === 'success') {
           return { lbl: 'Paid', bg: 'rgba(16,185,129,0.14)', fg: '#047857' };
         }
         if (s === 'pending' || s === 'payment_pending') {
@@ -1264,8 +1264,8 @@
         return { lbl: 'Failed', bg: 'rgba(239,68,68,0.14)', fg: '#b91c1c' };
       };
       bodyEl.innerHTML = list.map(p => {
-        const b = badgeFor(p.status);
-        const ref = p.gatewayPaymentId || p.gatewayOrderId || p.id || '';
+        const b = badgeFor(p.paymentStatus || p.status);
+        const ref = p.transactionRef || p.gatewayPaymentId || p.orderId || p.gatewayOrderId || p.id || '';
         const maskedRef = ref ? ('••••' + String(ref).slice(-6)) : '—';
         const dt = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—';
         const amt = (p.finalAmount !== undefined ? p.finalAmount : p.amount) || 0;
