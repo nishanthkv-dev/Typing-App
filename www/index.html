@@ -10101,9 +10101,13 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
     </div>
   </div>
   <script>
-    function openGoogleOnboardingModal(user) {
+    function openGoogleOnboardingModal(user, opts = {}) {
       const m = document.getElementById('googleOnboardingModal');
       if (!m) return;
+      const profTab = document.getElementById('tab-profile');
+      if (opts && opts.profileOnly && profTab && !profTab.classList.contains('active')) {
+        return;
+      }
       const u = user || (window.StudentPortal && window.StudentPortal.dashboard && window.StudentPortal.dashboard.user) || (window.FirebaseService && window.FirebaseService.currentUser) || {};
       const nEl = document.getElementById('gOnboardName');
       const pEl = document.getElementById('gOnboardMobile');

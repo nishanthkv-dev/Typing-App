@@ -496,7 +496,7 @@
 
       const needsDetails = res.user && (!String(res.user.phone || '').trim() || !String(res.user.city || '').trim());
       if (needsDetails && !this.pendingIntent && typeof global.openGoogleOnboardingModal === 'function') {
-        global.openGoogleOnboardingModal(res.user);
+        global.openGoogleOnboardingModal(res.user, { profileOnly: true });
       }
 
       if (this.pendingIntent && this.pendingIntent.courseId) {
