@@ -113,17 +113,10 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // RESTRICTED SERVER-ONLY COLLECTIONS
-    // Clients must NEVER read or write coupons, redemptions, admins, resets, logs
+    // RESTRICTED SERVER-ONLY & ADMIN COLLECTIONS
+    // Clients cannot write to admins, auditLogs, passwordResets, or idempotencyKeys
+    // (coupons and couponRedemptions are defined above with least-privilege read rules)
     // -------------------------------------------------------------------------
-    match /coupons/{couponId} {
-      allow read, write: if false;
-    }
-
-    match /couponRedemptions/{redemptionId} {
-      allow read, write: if false;
-    }
-
     match /admins/{adminId} {
       allow read: if isOwner(adminId) || isAdmin();
       allow write: if false;
