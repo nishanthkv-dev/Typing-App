@@ -91,3 +91,11 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
 2. **[P0] Render Backend Deployment Approval:** Deploy `integration/play-prep` (once merged to `main` after approval) so `/privacy-policy`, `/delete-account`, and PhonePe/security fixes go live.
 3. **[P0] India Play Billing Decision:** Choose Web-only companion mode (Option A) vs User Choice Billing + Play Billing Library (Option B) vs Play Billing only (Option C).
 4. **[P1] Play Console Submission & App Signing SHA:** Upload signed `.aab`, register **Play App Signing** SHA-1/SHA-256 in Firebase Console, and complete Data Safety, Content Rating, and 12-tester / 14-day Closed Testing.
+
+---
+
+## 6. Emulator-Only Final Release Preparation (`integration/play-prep` @ `ad190a4`)
+
+- **Google Account Availability on `emulator-5554` (`medium_phone`, Android 16 / SDK 36):** `adb shell dumpsys account` confirmed `GoogleAccountAuthenticatorService` is installed, but **zero `com.google` accounts are signed in**. Per security rules (no personal credentials, no invented accounts), **real Google account selection inside GMS `SignInActivity` remains BLOCKED / NOT TESTED** on the emulator. (Native GMS `SignInActivity` launch, Firebase Auth registration/login/logout/session persistence, and `Delete Account` are verified.)
+- **Signed Release AAB Validation (`Run #87` `app-release.aab`):** `jarsigner -verify` -> **`jar verified.`**; `keytool -printcert -jarfile` confirmed `CN=Typing Thalaiva, OU=K V N Techno Labs, O=Sri Kalaimagal Technical Institute, L=Gummidipoondi, ST=Tamil Nadu, C=IN`, `SHA1: 73:F6:1D:56:11:19:4D:76:E9:8D:34:A0:89:9D:70:1A:BF:CC:8E:33`, `SHA256: 72:22:4B:BC:0F:9C:22:2D:5C:84:51:58:EB:29:92:31:A2:BF:39:E8:F7:4D:AF:B2:F7:D5:42:8F:AF:6B:E7:ED`. *(Note: `integration/play-prep` has local code improvements beyond `eb9c73e`; once merged to `main` after approval, trigger CI `workflow_dispatch` `buildRelease=true` to produce an updated signed `.aab`.)*
+- **India Play Billing Recommendation:** Adopt **Option A (external web-only checkout)** for the fastest Play Store launch with zero Play Billing SDK/24-hour `ExternalTransactions` API integration, or **Option B (India User Choice Billing)** if keeping PhonePe in-app is a business requirement (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`).
