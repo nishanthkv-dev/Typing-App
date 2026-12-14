@@ -66,9 +66,9 @@ async function sendPasswordResetEmail({ config, to, resetToken }) {
       <p style="color:#475569;font-size:14px;line-height:1.5;">
         We received a request to reset your Typing Thalaiva student password. This token expires in <strong>15 minutes</strong>.
       </p>
-      ${resetLink ? `<p><a href="${resetLink}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;">Reset Password</a></p>` : ''}
+      ${resetLink ? `<p><a href="${escHtml(resetLink)}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;">Reset Password</a></p>` : ''}
       <p style="font-size:13px;color:#64748b;">Or enter this reset token in the app:</p>
-      <div style="background:#f8fafc;padding:10px 14px;border-radius:8px;font-family:monospace;font-size:14px;font-weight:bold;color:#0f172a;">${resetToken}</div>
+      <div style="background:#f8fafc;padding:10px 14px;border-radius:8px;font-family:monospace;font-size:14px;font-weight:bold;color:#0f172a;">${escHtml(resetToken)}</div>
     </div>
   `;
   return sendViaResend({

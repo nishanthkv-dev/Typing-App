@@ -28,8 +28,13 @@ function stableEqual(a, b) {
  * Cloud Firestore Persistence Adapter matching the AtomicDatabase contract.
  * Maps relational collections:
  *   students, admins, courses, coupons, couponRedemptions, purchases,
- *   enrollments, examSchedules, examAttempts, notifications, auditLogs,
- *   passwordResets, idempotencyKeys
+ *   enrollments, exams, examSchedules, examAttempts, practiceHistory,
+ *   notifications, auditLogs, passwordResets, idempotencyKeys
+ *
+ * LIMITATION: runTransaction() reads and diffs all collections inside a single
+ * Firestore transaction, which is subject to Firestore's 500-write and 10 MiB
+ * payload limits per transaction. For large production datasets, refactor hot
+ * write paths to scoped document/subcollection transactions.
  */
 class FirestoreDatabase {
   constructor(firestore, { seedDefaultCourses = true } = {}) {
@@ -62,6 +67,7 @@ class FirestoreDatabase {
       couponRedemptions,
       purchases,
       enrollments,
+      exams,
       examSchedules,
       examAttempts,
       practiceHistory,
@@ -77,6 +83,7 @@ class FirestoreDatabase {
       readCollection('couponRedemptions'),
       readCollection('purchases'),
       readCollection('enrollments'),
+      readCollection('exams'),
       readCollection('examSchedules'),
       readCollection('examAttempts'),
       readCollection('practiceHistory'),
@@ -116,6 +123,7 @@ class FirestoreDatabase {
       couponRedemptions,
       purchases,
       enrollments,
+      exams,
       examSchedules,
       examAttempts,
       practiceHistory,
