@@ -64,3 +64,30 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
 3. Run `.\android\gradlew.bat testDebugUnitTest assembleDebug` (and release AAB build) and scan the resulting AAB offline with `gplay preflight --file app-release.aab --listings-dir ./fastlane/metadata/android --fail-on error`.
 4. Run `node test_emu_run87_live.js --local-only` on `emulator-5554` (or omit `--local-only` when testing live Render register/delete).
 5. Complete Play Billing decision (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`), deploy Render backend (`/privacy-policy` & `/delete-account`), and add Play App Signing SHA-1/SHA-256 to Firebase Console.
+
+---
+
+## 5. Integrated Branch Audit (`integration/play-prep` @ `7f6f37b`)
+
+### 5.1 Integration & Post-Merge Verification Evidence
+- **Git State:** `integration/play-prep` merges all 5 specialist branches (`area1/android-native`, `area2/firebase-auth`, `area3/backend-security`, `area4/ui-workflows`, `area5/qa-compliance`) cleanly with zero conflicts; `main` remains untouched at `a28814f`; zero pushes to `origin`.
+- **Test & Build Evidence:**
+  - `node run_master_regression.js`: `17/18` initial (`test_academics_drills_layout.js` failed solely on `\r\n` vs `\n` in `www/index.html`) -> after LF normalization, `test_academics_drills_layout.js` passed (`100%`) -> **18/18 suites passing**.
+  - `node e2e_deep_qa.js`: **22/22 PASSED** (`0` page errors, `%PDF-` `2,010,180` B).
+  - `node test_auth_payment_security_audit.js`: **ALL_AUTH_AND_PAYMENT_SECURITY_AUDIT_TESTS_PASSED**.
+  - `npx cap sync android` + `.\android\gradlew.bat testDebugUnitTest assembleDebug --no-daemon`: **BUILD SUCCESSFUL** (`2m 17s`).
+  - `node test_emu_run87_live.js --local-only` (`emulator-5554`, Android 16 / SDK 36): **4/4 PASSED** (Clean Boot, Send Test Notification with zero `SCHEDULE_EXACT_ALARM`/crash, Privacy Policy Section 5, zero FATAL Logcat errors; remote register/delete skipped via `--local-only`).
+
+### 5.2 Firebase & Android 16 Google Sign-In Audit
+- `android/app/google-services.json` (`project_id: typingthalaiva`, `package_name: in.srikalaimagal.typingthalaiva`) has 3 `type: 1` Android SHA-1 hashes (`5acc...` debug, `73f6...` upload keystore, `29a4...`) and `type: 3` Web OAuth client (`1063058977311-rdj90sp2641te7errsq6shncpvql3fth.apps.googleusercontent.com`) matching `www/js/firebase_config.js` and `GOOGLE_CLIENT_ID`.
+- **Physical Device Procedure (`ZD222M4BQ7`):** Connect over USB (`adb devices -l` -> `device`), uninstall older debug-signed build (`adb -s ZD222M4BQ7 uninstall in.srikalaimagal.typingthalaiva`), install signed release APK (`run87_release\apk\app-release.apk` or CI build from `integration/play-prep`), open **Profile -> Student Sign In -> Continue with Google**, select a Google account, and verify `VERIFIED STUDENT` badge + cold-restart persistence.
+
+### 5.3 Render Backend Deployment Prep & India Play Billing Compliance
+- **Pending Render Changes (`main..HEAD`):** `backend/server.js` (`ROOT_DIR` fix, `crypto` import for PhonePe v2 webhook, `X-Device-Session` fallback enforcement, `deleteAuthUser` + PII scrubbing on `DELETE /api/student/account`), `backend/firebaseAdmin.js` (`deleteAuthUser`), `backend/firestoreDb.js` (`exams` collection fetch), `backend/security.js` (`aud` fail-closed), `Dockerfile` (`jspdf.umd.min.js`). Deployment & rollback follow `RENDER_DEPLOYMENT_RUNBOOK.md` and `RELEASE_ROLLBACK_PLAN.md` (awaiting explicit approval).
+- **India Play Billing Policy:** Under Google Play Payments Policy & CCI-driven India rules, in-app digital courses require either **User Choice Billing (India)** (presenting Google Play Billing alongside PhonePe, 4% service fee reduction on alternative billing, and mandatory 24-hour reporting via Google's Alternative Billing / ExternalTransactions APIs) or **external web-only checkout** without in-app PhonePe links (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`). No PhonePe code was modified.
+
+### 5.4 Prioritized Remaining Blockers
+1. **[P0] Physical Device Google Sign-In (`ZD222M4BQ7`):** Reconnect phone and verify real Google account selection end-to-end.
+2. **[P0] Render Backend Deployment Approval:** Deploy `integration/play-prep` (once merged to `main` after approval) so `/privacy-policy`, `/delete-account`, and PhonePe/security fixes go live.
+3. **[P0] India Play Billing Decision:** Choose Web-only companion mode (Option A) vs User Choice Billing + Play Billing Library (Option B) vs Play Billing only (Option C).
+4. **[P1] Play Console Submission & App Signing SHA:** Upload signed `.aab`, register **Play App Signing** SHA-1/SHA-256 in Firebase Console, and complete Data Safety, Content Rating, and 12-tester / 14-day Closed Testing.
