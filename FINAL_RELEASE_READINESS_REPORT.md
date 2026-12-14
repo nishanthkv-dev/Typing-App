@@ -24,7 +24,8 @@
 | **End-to-End Signed-In Google Account Selection & Token Exchange** | **BLOCKED / NOT TESTED** | Native GMS `SignInActivity` launch & `Fix G-4` rollback verified (`PASS`), **but** full end-to-end Google OAuth account selection requires signing a Google account into `emulator-5554` or reconnecting Motorola `ZD222M4BQ7` with Run `#87` APK installed. |
 | **Google Play Billing Compliance (India)** | **BLOCKED** | Business decision required on Google Play Billing vs India Alternative Billing User Choice vs external-only checkout (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`). |
 | **Render Backend Production Deploy (`7e87892` -> `eb9c73e`)** | **BLOCKED** | Current production commit `7e87892` is live (`dbDriver: firestore`, `firebaseConfigured: true`); newer backend security/Resend/PhonePe v2 changes plus Play-required `/privacy-policy` & `/delete-account` HTML endpoints (`eb9c73e`) await explicit deployment approval. |
-| **Play Store Console Assets & Metadata** | **ASSETS READY (Console Form Pending)** | Fastlane package generated in `fastlane/metadata/android/en-US/` (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/1.txt`, `512x512` `icon.png`, `1024x500` `featureGraphic.png`, and `8` `1080x1920` screenshots). Public HTML `/privacy-policy` & `/delete-account` routes exist in `backend/server.js` (`eb9c73e`, awaiting Render deploy approval). Data Safety form, Content Rating, Play Console reviewer credentials, and optional custom `res/mipmap-*/ic_launcher.png` review (currently Capacitor stock icon) remain (`PLAY_LISTING.md`, `PLAY_STORE_INTERNAL_TESTING_GUIDE.md`). |
+| **Play Store Console Assets & Metadata** | **ASSETS READY (Console Form Pending)** | Fastlane package generated in `fastlane/metadata/android/en-US/` (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/1.txt`, `512x512` `icon.png`, `1024x500` `featureGraphic.png`, and `8` `1080x1920` screenshots), aligned with `PLAY_LISTING.md` and `PLAY_STORE_PRE_PUBLISH_PACK.md`. `validate-repo.mjs` passed. Public HTML `/privacy-policy` & `/delete-account` routes exist in `backend/server.js` (`eb9c73e`, awaiting Render deploy approval). Data Safety form, Content Rating, Play Console reviewer credentials, and optional custom `res/mipmap-*/ic_launcher.png` review (currently Capacitor stock icon) remain (`PLAY_LISTING.md`, `PLAY_STORE_INTERNAL_TESTING_GUIDE.md`). |
+| **Dependency Security Audit (`npm audit --json`, read-only)** | **REVIEWED (11 advisories, 0 auto-fix)** | `11` total advisories (`2` critical: `cross-spawn`, `tar`; `6` high: `@capacitor-firebase/authentication`, `@capacitor/cli`, `firebase`, `@firebase/firestore`, `@firebase/firestore-compat`, `@grpc/grpc-js`; `3` moderate: `glob`, `minimatch`, `rimraf`). CLI/tooling advisories (`@capacitor/cli`, `tar`, `glob`, `minimatch`, `rimraf`) are build-time devDependencies; `firebase`/`@grpc/grpc-js` require semver-major upgrade (`firebase@13.5.0`) and compatibility testing before upgrading. |
 
 ---
 
@@ -53,3 +54,13 @@ adb -s ZD222M4BQ7 install "C:\Users\Nishanth\.gemini\antigravity\brain\6daabe91-
 ```
 
 Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola to verify real Google account selection + backend Firebase ID-token login end-to-end.
+
+---
+
+## 4. Post-Integration Verification Checklist (After Merging Areas 1–5)
+
+1. Run `npx cap sync android` in the integrated branch to sync `www/**` changes into `android/`.
+2. Run `npm run regression` (`18/18` suites) and `node e2e_deep_qa.js` (`22/22` tests).
+3. Run `.\android\gradlew.bat testDebugUnitTest assembleDebug` (and release AAB build) and scan the resulting AAB offline with `gplay preflight --file app-release.aab --listings-dir ./fastlane/metadata/android --fail-on error`.
+4. Run `node test_emu_run87_live.js --local-only` on `emulator-5554` (or omit `--local-only` when testing live Render register/delete).
+5. Complete Play Billing decision (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`), deploy Render backend (`/privacy-policy` & `/delete-account`), and add Play App Signing SHA-1/SHA-256 to Firebase Console.

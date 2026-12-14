@@ -1,12 +1,13 @@
 const assert = require('assert');
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright');
 const { createServer } = require('./backend/server');
 const { computeXVerify } = require('./backend/services/phonepeService');
 
-const tmpDb = path.join(__dirname, 'backend', 'data', `test_gate_${Date.now()}.json`);
+const tmpDb = path.join(os.tmpdir(), `typing_thalaiva_test_gate_${Date.now()}_${process.pid}.json`);
 fs.mkdirSync(path.dirname(tmpDb), { recursive: true });
 
 async function reqJson(baseUrl, method, p, body, headers = {}) {

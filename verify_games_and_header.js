@@ -7,7 +7,9 @@ const outDir = path.resolve(__dirname, 'verified_shots');
 if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
 
 (async () => {
-  const browser = await chromium.launch();
+  let browser;
+  try { browser = await chromium.launch({ headless: true }); }
+  catch (e) { browser = await chromium.launch({ headless: true, channel: 'msedge' }); }
 
   // Test mobile 360x740 (typical mobile viewport)
   const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
