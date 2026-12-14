@@ -15,7 +15,7 @@ Generated from codebase audit (`in.srikalaimagal.typingthalaiva`, Render live `2
 | **Firebase Project** | `typingthalaiva` (Auth + Firestore) |
 | **Release Optimization** | `minifyEnabled true`, `shrinkResources true` (`android/app/build.gradle`) |
 | **Security & Backup** | `android:allowBackup="false"`, `androidScheme: "https"`, `webContentsDebuggingEnabled: false` |
-| **Permissions Declared** | `INTERNET`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `VIBRATE`, `RECEIVE_BOOT_COMPLETED` |
+| **Permissions Declared** | `INTERNET`, `POST_NOTIFICATIONS`, `VIBRATE`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `READ_GSERVICES` *(no `SCHEDULE_EXACT_ALARM`)* |
 
 ---
 
@@ -52,14 +52,14 @@ Generated from codebase audit (`in.srikalaimagal.typingthalaiva`, Render live `2
 - **Account Deletion:** In-app account deletion & Privacy Policy modal are included.
 - **Permissions Justification:**
   - `INTERNET`: Firebase Auth, Firestore sync, PhonePe checkout.
-  - `POST_NOTIFICATIONS` / `SCHEDULE_EXACT_ALARM` / `RECEIVE_BOOT_COMPLETED`: Optional local study reminders.
+  - `POST_NOTIFICATIONS` / `RECEIVE_BOOT_COMPLETED`: Optional local study reminders (`SCHEDULE_EXACT_ALARM` removed in `eb9c73e` / Run `#87`).
   - `VIBRATE`: Haptic/keystroke feedback.
 
 ---
 
 ## 5. Final Pre-Publish Checklist
 
-1. **Signed Release AAB:** Ensure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `GOOGLE_SERVICES_JSON` are set in GitHub Repository Secrets, then run **Build Mobile Debug APK** (`workflow_dispatch`) with `buildRelease = true`.
+1. **Signed Release AAB:** Verified on Run **#87** (`eb9c73e`, `49183369065`, `2m 45s`): `app-release.aab` (`4,959,106` B, `SHA-256: 5D8A76F7163D30DAA47A9011FC5233383A8061288CFFC3D1D223CE9B035556BE`) built with all 5 GitHub Secrets including `GOOGLE_SERVICES_JSON`.
 2. **Firebase SHA-1 / SHA-256:** Add the **Play App Signing** SHA-1 & SHA-256 (from Play Console → Setup → App signing) to Firebase Console → Project Settings → Android App.
 3. **Physical Device Test:** Verify Google Sign-In, PhonePe v2 checkout, Portrait/Landscape KeyMap zoom, and OTG/Soft KB on an Android phone.
-4. **Play Console Submission:** Upload `TypingThalaiva-Signed-Release-AAB`, screenshots, feature graphic, Privacy Policy URL, Data Safety, and Content Rating.
+4. **Play Console Submission:** Upload `TypingThalaiva-Signed-Release-AAB` alongside `fastlane/metadata/android/en-US/` assets (icon, feature graphic, 8 screenshots), Privacy Policy URL (after Render deploy of `eb9c73e`), Data Safety, and Content Rating.

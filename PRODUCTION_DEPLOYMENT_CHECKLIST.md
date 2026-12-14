@@ -47,22 +47,21 @@ Observed local debug keystore (`%USERPROFILE%\.android\debug.keystore`):
 - **Debug SHA-1:** `5A:CC:69:2C:57:78:52:B8:CA:64:12:87:29:48:A3:57:D7:C0:32:EC`
 - **Debug SHA-256:** `24:30:96:EA:A4:F5:8E:36:4C:2E:5B:87:C4:83:59:35:B2:69:DD:35:FA:60:66:AA:80:74:C3:70:7D:A8:7B:E1`
 
-**Manual Action Required:**
-1. Add Debug, Upload/Release, and Google Play App Signing SHA-1 & SHA-256 in **Firebase Console → Project Settings → Android App**.
-2. Re-download `google-services.json` if updated and save it to GitHub Secret `GOOGLE_SERVICES_JSON`.
+**Manual Action Required (Post-Upload):**
+1. Add Google Play App Signing SHA-1 & SHA-256 in **Firebase Console → Project Settings → Android App** after uploading the `.aab` to Play Console. (Debug and Upload certificates are already registered, and `GOOGLE_SERVICES_JSON` is active in GitHub Actions Secrets.)
 
 ---
 
 ## 4. Android SDK & Release Artifact Build
 
-- **Local Windows Host:** Android Studio (`C:\Program Files\Android\Android Studio`) and Java `23.0.1` are present, but Android SDK (`ANDROID_HOME`) is not installed yet (`SDK location not found`).
-  - To build locally: Open **Android Studio → SDK Manager**, install **Android SDK Platform 34/35** & **Build-Tools**, and set `ANDROID_HOME` (or `android/local.properties`, which is gitignored).
-- **GitHub Actions CI (`.github/workflows/build-apk.yml`):** Already configured with Java 17 + Android SDK on `ubuntu-latest`. Run `workflow_dispatch` with `buildRelease = true` after verifying `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `GOOGLE_SERVICES_JSON` in GitHub Secrets.
+- **GitHub Actions CI (`.github/workflows/build-apk.yml`):** Verified with Run **#87** on commit `eb9c73e` (`Success`, `2m 45s`) using `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `GOOGLE_SERVICES_JSON`.
+- **Signed Artifacts Produced (Run #87):**
+  - `app-release.aab` (`4,959,106` B, `SHA256: 5D8A76F7163D30DAA47A9011FC5233383A8061288CFFC3D1D223CE9B035556BE`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`)
+  - `app-release.apk` (`3,954,438` B, `SHA256: 98D8770C5D4543153E952CA2DB16ADE5CDA4BE62823E64F1C7780573928FC859`, upload cert verified)
 
 ---
 
 ## 5. Git Hygiene Check (Verified)
 
-- Modified tracked files: `backend/server.js`, `backend/services/emailService.js`, `backend/services/enrollmentService.js`, `render.yaml`, `www/index.html`, `www/js/student_portal.js`.
-- New test & report files: `test_auth_payment_security_audit.js`, `FINAL_VERIFICATION_REPORT.md`, `AUTHENTICATION_TEST_RESULTS.md`, `PHONEPE_PAYMENT_TEST_RESULTS.md`, `EMAIL_NOTIFICATION_TEST_RESULTS.md`, `SECURITY_TEST_RESULTS.md`, `ANDROID_BUILD_RESULTS.md`, `PRODUCTION_DEPLOYMENT_CHECKLIST.md`.
-- Zero `.env`, `.jks`, `.keystore`, or secret credentials are staged or tracked.
+- Play-Compliance & Portal Updates (`eb9c73e`): `android/app/src/main/AndroidManifest.xml` (removed unused `SCHEDULE_EXACT_ALARM`), `backend/server.js` (`/privacy-policy` & `/delete-account`), `www/index.html`, `www/js/student_portal.js` (`deleteAccount()`), `test_auth_payment_security_audit.js`, plus `fastlane/metadata/android/en-US/` store assets.
+- Zero `.env`, `.jks`, `.keystore`, `google-services.json`, or secret credentials are staged or tracked.

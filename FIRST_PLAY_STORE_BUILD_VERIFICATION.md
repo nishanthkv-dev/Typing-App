@@ -2,7 +2,7 @@
 
 **Package ID:** `in.srikalaimagal.typingthalaiva`  
 **Firebase Project:** `typingthalaiva`  
-**Verified Release Commit:** `303f37d` (`main`)  
+**Verified Release Commit:** `eb9c73e` (`main`, GitHub Actions Run **#87**) *(superseded `303f37d` / Run #71 baseline)*  
 **GitHub Actions Run:** `#71` (`49087498624`) — https://github.com/nishanthkv-dev/Typing-App/actions/runs/49087498624  
 
 ---
@@ -30,7 +30,7 @@ Downloaded and inspected `TypingThalaiva-Signed-Release-AAB.zip` (`4,853,656` by
 | Google Sign-In provider enabled in Firebase Console | **BLOCKED** | Verify in Firebase Console → Authentication → Sign-in method → Google (`Enabled`). |
 | Authorized domains (`typingthalaiva.firebaseapp.com`, `typing-thalaiva-backend.onrender.com`, `localhost`) | **BLOCKED** | Verify in Firebase Console → Authentication → Settings → Authorized domains. |
 | Updated `google-services.json` after SHA registration | **BLOCKED** | Re-download `google-services.json` from Firebase Console after adding Upload SHA-1/SHA-256. |
-| GitHub Secret `GOOGLE_SERVICES_JSON` configured | **FAIL (Missing)** | Observed on GitHub Secrets (`https://github.com/nishanthkv-dev/Typing-App/settings/secrets/actions`): only the 4 `ANDROID_KEYSTORE_*` secrets exist; `GOOGLE_SERVICES_JSON` is not set. Add base64 of the updated `google-services.json`. |
+| GitHub Secret `GOOGLE_SERVICES_JSON` configured | **PASS** | Configured in GitHub Actions Secrets and verified inside Run **#87** (`eb9c73e`) `.aab` & `.apk` (`google_app_id`: `1:1063058977311:android:6f2660b27b0422bacc5b2a`, zero `WILL_BE_OVERRIDDEN` placeholders). |
 
 ---
 
@@ -75,7 +75,7 @@ Downloaded and inspected `TypingThalaiva-Signed-Release-AAB.zip` (`4,853,656` by
 
 ---
 
-## 4. Render Backend Deployment Preparation (`7e87892` → `303f37d`)
+## 4. Render Backend Deployment Preparation (`7e87892` → `eb9c73e`)
 
 **Current Production DB:** Cloud Firestore (`dbDriver: firestore` — intentional; zero MongoDB dependencies).  
 **Live Health:** `GET https://typing-thalaiva-backend.onrender.com/api/health` → `200 OK` (still on `7e87892`, awaiting your deploy approval).
@@ -83,7 +83,7 @@ Downloaded and inspected `TypingThalaiva-Signed-Release-AAB.zip` (`4,853,656` by
 ### Deployment Checklist
 1. Verify all environment variables in Render Dashboard → **Environment**:
    - `NODE_ENV=production`, `DB_DRIVER=firestore`, `FIREBASE_PROJECT_ID=typingthalaiva`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CLIENT_ID`, `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `PHONEPE_ENV`, `PHONEPE_CLIENT_ID`, `PHONEPE_CLIENT_SECRET`, `PHONEPE_CLIENT_VERSION`, `PHONEPE_WEBHOOK_USERNAME`, `PHONEPE_WEBHOOK_PASSWORD`, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_PUBLIC_URL=https://typing-thalaiva-backend.onrender.com`, `ADMIN_ALLOWED_EMAILS`.
-2. When approved, click **Manual Deploy → Deploy latest commit** (`303f37d`) on Render.
+2. When approved, click **Manual Deploy → Deploy latest commit** (`eb9c73e`) on Render.
 3. **Smoke-Test Procedure (after deploy):**
    - `GET /api/health` → `200 OK` (`dbDriver: "firestore"`, `firebaseConfigured: true`).
    - `GET /api/public-config` → `200 OK` (`googleClientId` matches).
@@ -97,4 +97,4 @@ Downloaded and inspected `TypingThalaiva-Signed-Release-AAB.zip` (`4,853,656` by
 ## 5. Google Play Policy & Internal Testing Summary
 
 - **India Payments Policy:** In-app digital course unlocks require **Google Play Billing** or enrollment in **User Choice Billing (India)** before Production submission.
-- **Play Console Internal Testing:** Upload `app-release.aab` (`SHA256: F3812ED84E2276EB92FA86662C3F045AC04350480C62CD678695716BAE431CCA`) to Internal Testing, add tester emails, and share the opt-in link.
+- **Play Console Internal Testing:** Upload Run #87 `app-release.aab` (`SHA-256: 5D8A76F7163D30DAA47A9011FC5233383A8061288CFFC3D1D223CE9B035556BE`, commit `eb9c73e`) alongside generated `fastlane/metadata/android/en-US/` store assets, add tester emails, and share the opt-in link.

@@ -25,4 +25,13 @@
 | 17 | `test_auth_payment_security_audit.js` | **PASS** | 7.2s | Firebase token, PhonePe v2 webhook/amount & Resend email BCC |
 | 18 | `run_playwright_qa.js` (`npm run qa`) | **PASS** | ~70s | 82/82 Playwright layout, fonts, contrast & Android checks |
 
-**Physical Android Device Tests:** **NOT TESTED** (`adb devices -l` returned empty).
+**Physical Android Device Tests:** **NOT TESTED** on Motorola (`ZD222M4BQ7`) for `eb9c73e` (`adb devices -l` empty for physical phone; live Android 16 SDK 36 verification performed on `emulator-5554`).
+
+---
+
+## Latest Verification Run (`2026-12-14`, Commit `eb9c73e` / CI Run `#87`)
+
+- **Master Regression (`run_master_regression.js`):** **18/18 PASS** (`TOTAL_SUITES_PASS: 18/18`, including `82/82` Playwright QA & Play Policy checks in `test_auth_payment_security_audit.js`)
+- **Deep E2E QA (`e2e_deep_qa.js`):** **22/22 PASS**
+- **Capacitor Sync (`npx cap sync android`):** **PASS** (exit `0`, `0.806s`)
+- **CI Workflow Run `#87`:** **PASS** (`49183369065`, `2m 45s`, signed Release APK & AAB verified)

@@ -1,7 +1,7 @@
 # Release Rollback Plan — Typing Thalaiva
 
-## 1. Render Backend Rollback (`303f37d` → `7e87892`)
-If post-deployment smoke tests (`/api/health`, `/api/public-config`, `/api/courses`, `/api/payments/phonepe/initiate`) fail after deploying `303f37d`:
+## 1. Render Backend Rollback (`eb9c73e` → `7e87892`)
+If post-deployment smoke tests (`/api/health`, `/api/public-config`, `/api/courses`, `/privacy-policy`, `/delete-account`, `/api/payments/phonepe/initiate`) fail after deploying `eb9c73e`:
 1. Open **Render Dashboard → `typing-thalaiva-backend` → Deploys**.
 2. Locate the prior live deploy for commit **`7e87892`** (`dep-dcam9mgjo6nc73bsq0pg`).
 3. Click **Rollback** to restore `7e87892` immediately (zero database migration was performed, so Cloud Firestore remains 100% compatible).

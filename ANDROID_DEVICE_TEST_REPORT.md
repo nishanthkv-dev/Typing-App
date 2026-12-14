@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13 / 2026-12-14  
 **Package ID:** `in.srikalaimagal.typingthalaiva` (`versionName: 1.0.0`, `versionCode: 1`, `minSdk: 24`, `compileSdk: 36`, `targetSdk: 36`)  
-**Verified Release Commit & CI Run:** `67f67b5` (`67f67b5687dad4de48d666bafeeb64200680752d`) · GitHub Actions **Run `#83`** (`49146226699`, `workflow_dispatch` `buildRelease=true` — **Success**)  
+**Latest Verified Release Commit & CI Run:** `eb9c73e` (`eb9c73e120d9bb8b01001dbeec8598af5d1ea124`) · GitHub Actions **Run `#87`** (`49183369065`, `workflow_dispatch` `buildRelease=true` — **Success**, `2m 45s`) *(builds on full interactive Run `#83` / `67f67b5` verification)*  
 **Primary Live Android 16 Environment:** Android 16 / SDK 36 Google Play Store AVD `medium_phone` (`emulator-5554`, `1080x2400`, `420dpi`, `x86_64`, `-gpu host`, Google Play `PrebuiltGmsCore` + `Phonesky`) driven interactively via Google Android CLI (`1.1.17205650`) + `adb`  
 **Secondary Physical Device Baseline:** Motorola Edge 50 Pro (`ZD222M4BQ7`, Android 16 / SDK 36, `1220x2712`, `arm64-v8a`) *(physically disconnected during Run `#81`/`#83` checks)*
 
@@ -31,7 +31,22 @@
 
 ---
 
-## 3. Verified Signed Release Artifacts — GitHub Actions Run `#83` (`67f67b5`)
+## 2B. Verified Play-Compliant Release Build & Live Verification — GitHub Actions Run `#87` (`eb9c73e`)
+
+- **Workflow Run:** `#87` (`49183369065`, `Success`, `2m 45s`) — https://github.com/nishanthkv-dev/Typing-App/actions/runs/49183369065
+- **Signed Release AAB:** `app-release.aab` (`4,959,106` B) · `SHA-256: 5D8A76F7163D30DAA47A9011FC5233383A8061288CFFC3D1D223CE9B035556BE` · `jarsigner -verify: jar verified.` · zero `.so` native libraries
+- **Signed Release APK:** `app-release.apk` (`3,954,438` B) · `SHA-256: 98D8770C5D4543153E952CA2DB16ADE5CDA4BE62823E64F1C7780573928FC859` · `apksigner` v2 upload cert (`SHA-1: 73f61d5611194d76e98d34a0899d701abfcc8e33`, `SHA-256: 72224bbc0f9c222d5c845158eb299231a2bf39e8f74dafb2f7d5428faf6be7ed`)
+- **`aapt2` Manifest & Resources:** `in.srikalaimagal.typingthalaiva`, `versionCode=1`, `versionName=1.0.0`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`, **`SCHEDULE_EXACT_ALARM` ABSENT**, Firebase `google_app_id=1:1063058977311:android:6f2660b27b0422bacc5b2a` (zero `WILL_BE_OVERRIDDEN`).
+- **Live Emulator (`emulator-5554`, Android 16 / SDK 36, installed SHA-256 verified matching `98D877...FC859`) — `6/6 PASSED`:**
+  1. Clean Boot & Home Launch (`emu_r87_home.png`, edge-to-edge WindowInsets intact) — **PASS**
+  2. Notification Center -> `Send Test Notification` (`emu_r87_notif_test.png`, Android notification bell posted, zero `SCHEDULE_EXACT_ALARM` / zero crashes) — **PASS**
+  3. Privacy Policy & Data Safety Modal Section 5 (`emu_r87_privacy_policy.png`, in-app & `/delete-account` URL disclosure) — **PASS**
+  4. Live Student Register -> Firebase + Render (`emu_r87_registered.png`, `VERIFIED STUDENT` badge) — **PASS**
+  5. Profile -> `Delete Account` (`StudentPortal.deleteAccount()`, reverted to `GUEST MODE` in `emu_r87_deleted_guest.png`, post-delete `POST /api/auth/login` returned `401`) — **PASS**
+  6. Logcat Check (`run87_logcat.txt`: `FirebaseApp` init ok, `0` `FATAL EXCEPTION` / `SecurityException`) — **PASS**
+- **Physical Device (`ZD222M4BQ7`):** **NOT TESTED** on `eb9c73e` (`adb devices -l` empty for physical phone; real Google account picker flow remains unverified on hardware).
+
+## 3. Verified Signed Release Artifacts — GitHub Actions Run `#83` (`67f67b5`) *(Historical Baseline)*
 
 - **Workflow URL:** `https://github.com/nishanthkv-dev/Typing-App/actions/runs/49146226699` (`Assemble & Publish Mobile APK`: **2m 56s**, `Playwright Layout & Master Prompt Gate`: **51s**)
 - **Firebase Gradle Step:** `:app:processReleaseGoogleServices` **PASS** (`GOOGLE_SERVICES_JSON` GitHub Secret)
