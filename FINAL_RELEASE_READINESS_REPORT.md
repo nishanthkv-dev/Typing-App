@@ -252,3 +252,19 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
   - Deployment ID: `dep-dcfr780m7kps73fbso40`
   - Deployed Commit: `bae840605ca924012aeccec1f7b2f9a02ac729c4` (`bae8406` on `main`)
   - Status: **Live** (`Deploy succeeded` in `58.7s`)
+
+
+---
+
+## 12. Forensic Artifact & Deployment Verification (2026-12-14)
+
+- **GitHub Actions Run #92 Artifacts (Independently Verified):**
+  - `TypingThalaiva-Signed-Release-AAB_1.zip` SHA-256: `D2611E5DAEFD0E56E65E57B0F8E3673AB2B80227ED9157FEFBE43C32AA568CCD` (matches GitHub)
+  - Extracted `app-release.aab` SHA-256: `A3ED1A84C7D6909DCFD8FC0E445D496897F485A36689966E8ED778199FD8A184`
+  - `jarsigner` (AAB): **PASS** (`CN=Typing Thalaiva, OU=K V N Techno Labs, O=Sri Kalaimagal Technical Institute, L=Gummidipoondi, ST=Tamil Nadu, C=IN`)
+  - `TypingThalaiva-Signed-Release-APK_1.zip` SHA-256: `36E8D292F499DE485C38620205043D62BA62D03659426352B22FC0DCDD69868E` (matches GitHub)
+  - Extracted `app-release.apk` SHA-256: `3B21750C7AD9660A00602E3A5490A4EFDB8B4F6815544A2622814267AB4197F6`
+  - `apksigner` (APK): **PASS** (`Verifies`, `v2 scheme: true`, `SHA-1: 73f61d5611194d76e98d34a0899d701abfcc8e33`, `SHA-256: 72224bbc0f9c222d5c845158eb299231a2bf39e8f74dafb2f7d5428faf6be7ed`)
+  - `aapt2 dump badging` (APK): `package: name='in.srikalaimagal.typingthalaiva' versionCode='1' versionName='1.0.0' compileSdkVersion='36' targetSdkVersion='36'`
+- **Render Deployment (`dep-dcfr780m7kps73fbso40` @ `bae8406`):** **PASS** — `git diff --name-only bae8406..1d23d35` shows only `FINAL_RELEASE_READINESS_REPORT.md` and `test_academics_drills_layout.js`; zero backend changes remain undeployed.
+- **Complete 18-Suite Master Regression (`node run_master_regression.js`):** **18/18 PASSED** (`0` failed, `194.0s`).
