@@ -151,3 +151,39 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
   1. **P0 — Physical Device / Internal Testing Google Sign-In:** Test native Google Sign-In with a real Google account on a physical Android device (e.g. Motorola `ZD222M4BQ7`) or via Play Console Internal Testing.
   2. **P0 — India Google Play Billing Compliance:** Decide whether to integrate Google Play Billing (or India's User Choice Billing) for digital course upgrades before public Play Store submission, or keep PhonePe-only for internal testing only.
   3. **P1 — CI Signed Release AAB & Render Deploy:** Merge `integration/play-prep` to `main` (when approved), trigger `buildRelease=true` in GitHub Actions to produce the signed `.aab`, and approve Render backend deployment.
+
+
+---
+
+## 9. Final Forensic QA & Student-Centred Release Report (2026-12-14)
+
+### 9.1 Execution Summary
+- **Branch:** `integration/play-prep`
+- **Starting Commit:** `d945d28`
+- **Estimated vs Actual Duration:** Estimated 12–15 min; actual ~16 min including full 18-suite regression, 22 E2E, `assembleDebug`, and `emulator-5554` verification.
+- **Working-Tree Policy:** Local commit only on `integration/play-prep` (no push to `origin`, no merge to `main`, no Render deploy, no Play Store publish).
+
+### 9.2 Forensic Investigation
+- **Playwright `ITEM_5_LINE_BUTTONS` Root Cause:** `transition: all .15s ease` on `.solidbtn, .ghostbtn` animated `height` (`36px` -> `48px` over `150ms`) when `run_playwright_qa.js` switched immediately from `window.startTest('scrolling')` (after a `getBoundingClientRect()` layout flush) to `window.startTest('line')`, causing the immediate `getBoundingClientRect().height` check to sample mid-transition (`36px`).
+- **Fix Applied (`www/index.html`):** Replaced `transition: all .15s ease` across 12 button/card rules with explicit non-layout transitions (`transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;`), preserving press feedback while eliminating layout-thrashing height animations on older Android WebViews.
+- **Final Verified Test Results:**
+  - `npx cap sync android`: **PASS** (`0.651s`).
+  - `node run_playwright_qa.js`: **82/82 PASSED** (`ITEM_5_LINE_BUTTONS` `48px` / `38px`).
+  - `node run_master_regression.js`: **18/18 suites PASSED** (`0` failed, `234.2s`, including `test_auth_payment_security_audit.js`, `test_phonepe_checkout.js`, `test_firebase_integration.js`, `test_auth_and_access.js`).
+  - `node e2e_deep_qa.js`: **22/22 PASSED**.
+  - `.\gradlew.bat assembleDebug --no-daemon`: **BUILD SUCCESSFUL** (`2m 24s`).
+  - `emulator-5554` (`node test_emu_run87_live.js --local-only`): **4/4 local checks PASSED**, zero `SCHEDULE_EXACT_ALARM` or FATAL logcat errors (`2` remote/live account checks skipped via `--local-only`).
+
+### 9.3 Student-Centred UI/UX Audit Summary
+- **Screens Reviewed:** Dashboard (`Studio`), `Drills`, `Games`, `Analytics`, `History`, `Profile`, `Practice` (English, Tamil99, Tamil Typewriter, Page/Line/Parallel/Manual), `Notification Center`, `Privacy Policy & Data Safety`, and `Admin Login`.
+- **Severity Breakdown:** `0` P0, `0` P1 (resolved in prior commits `8e4992a`/`2a5d8b3` + current non-layout transition fix), `0` P2 regressions; small-screen (`320x568`, `360x640`) and Android 16 emulator screenshots visually confirmed crisp contrast, zero horizontal overflow, visible above-the-fold DoTE + English/Tamil language cards, and comfortable touch targets (`>=36px` general, `48px` Line mode).
+
+### 9.4 Student Usability Assessment
+- A beginner student can immediately see their streak/usage summary, DoTE exam context, and English / Tamil (Tamil99) practice entry points on the first screen, start typing with clear word highlighting and error feedback, view/download PDF scorecards in History, and navigate cleanly via the 7-tab bottom bar without dead ends.
+
+### 9.5 Remaining Blockers & Final Recommendation
+- **Remaining Blockers:**
+  1. **Native Google Sign-In:** **NOT TESTED** on `emulator-5554` (no Google account signed in); requires physical device or Play Console Internal Testing verification.
+  2. **India Google Play Billing Compliance:** User decision required before public Play Store submission (Google Play Billing / User Choice Billing vs internal testing).
+  3. **Signed Release AAB & Render Deploy:** Requires authorized merge of `integration/play-prep` to `main`, CI `buildRelease=true` run, and Render deployment approval.
+- **Final Recommendation:** **Functionally and UX ready for Play Console Internal Testing** once authorized to merge to `main`, build the signed `.aab`, and verify native Google Sign-In on a physical device. **Not yet ready for public Play Store Production** until native Google Sign-In is live-verified and the India Play Billing decision is finalized.
