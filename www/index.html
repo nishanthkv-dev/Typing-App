@@ -918,9 +918,9 @@ body {
     gap: 3px;
   }
   .tool-btn {
-    width: 29px !important;
-    height: 29px !important;
-    font-size: 12.5px !important;
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 14px !important;
   }
   .streak-chip {
     padding: 2px 5px !important;
@@ -948,8 +948,12 @@ body {
   font-weight: 800;
   color: var(--amber);
 }
-.streak-flame { animation: flamePulse 1.8s infinite ease-in-out; }
-@keyframes flamePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.streak-flame { display: inline-block; }
+button, a, select, input, textarea { touch-action: manipulation; }
+.test-back-btn { min-height: 36px; padding: 6px 12px; display: inline-flex; align-items: center; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
 
 .tool-btn {
   width: 36px;

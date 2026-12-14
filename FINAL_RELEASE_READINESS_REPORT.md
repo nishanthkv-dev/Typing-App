@@ -99,3 +99,23 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
 - **Google Account Availability on `emulator-5554` (`medium_phone`, Android 16 / SDK 36):** `adb shell dumpsys account` confirmed `GoogleAccountAuthenticatorService` is installed, but **zero `com.google` accounts are signed in**. Per security rules (no personal credentials, no invented accounts), **real Google account selection inside GMS `SignInActivity` remains BLOCKED / NOT TESTED** on the emulator. (Native GMS `SignInActivity` launch, Firebase Auth registration/login/logout/session persistence, and `Delete Account` are verified.)
 - **Signed Release AAB Validation (`Run #87` `app-release.aab`):** `jarsigner -verify` -> **`jar verified.`**; `keytool -printcert -jarfile` confirmed `CN=Typing Thalaiva, OU=K V N Techno Labs, O=Sri Kalaimagal Technical Institute, L=Gummidipoondi, ST=Tamil Nadu, C=IN`, `SHA1: 73:F6:1D:56:11:19:4D:76:E9:8D:34:A0:89:9D:70:1A:BF:CC:8E:33`, `SHA256: 72:22:4B:BC:0F:9C:22:2D:5C:84:51:58:EB:29:92:31:A2:BF:39:E8:F7:4D:AF:B2:F7:D5:42:8F:AF:6B:E7:ED`. *(Note: `integration/play-prep` has local code improvements beyond `eb9c73e`; once merged to `main` after approval, trigger CI `workflow_dispatch` `buildRelease=true` to produce an updated signed `.aab`.)*
 - **India Play Billing Recommendation:** Adopt **Option A (external web-only checkout)** for the fastest Play Store launch with zero Play Billing SDK/24-hour `ExternalTransactions` API integration, or **Option B (India User Choice Billing)** if keeping PhonePe in-app is a business requirement (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`).
+
+
+---
+
+## 7. Mobile UI/UX & Older-Device Audit (2026-12-14)
+
+- **Branch:** `integration/play-prep`
+- **Viewports & Conditions Audited:** `320x568`, `360x640`, `375x667`, `390x844`, `412x915`, `768x1024`, `1280x800`, `640x360` (landscape), `320x568` at `130%` font scaling with long student name, and `/admin/login.html` (`360x640`).
+- **Issues Found & Fixed in `www/index.html`:**
+  1. **Compact Header Tool Buttons (`<=390px`):** `.tool-btn` shrunk to `28x29px`/`29x29px` on small screens; updated `@media (max-width: 390px)` to `36px x 36px` (`font-size: 14px`) for comfortable tapping.
+  2. **Games Back Button (`#btnGamesBackToDashboard`):** Height was `25px`; added `.test-back-btn` with `min-height: 36px; padding: 6px 12px; display: inline-flex; align-items: center;`.
+  3. **Older-Device WebView Performance:** Removed infinite `@keyframes flamePulse` animation on `.streak-flame` (replaced with `display: inline-block;`) to eliminate continuous repaints.
+  4. **Touch Responsiveness & Reduced Motion:** Added `button, a, select, input, textarea { touch-action: manipulation; }` to eliminate 300ms tap delay on older Android WebViews, and added `@media (prefers-reduced-motion: reduce)`.
+- **Verification Results:**
+  - **Multi-Viewport Playwright Audit (`scratch/ui_ux_audit.js`):** `0px` horizontal overflow across all tested viewports (`320px`–`1280px` + `130%` font scaling); findings reduced from `40` to `28` (remaining `<36px` items are intentional compact inline controls).
+  - **Capacitor Sync:** `npx cap sync android` — PASS (`0.467s`).
+  - **Master Regression (`node run_master_regression.js`):** `18/18` suites PASSED (`0` failed, `321.1s`).
+  - **Deep E2E QA (`node e2e_deep_qa.js`):** `22/22` PASSED.
+  - **Android Debug Build (`.\gradlew.bat assembleDebug --no-daemon`):** `BUILD SUCCESSFUL in 2m 7s`.
+  - **Android 16 Emulator (`emulator-5554`, `node test_emu_run87_live.js --local-only`):** `4/4` local checks PASSED (`2` live network/account tests skipped via `--local-only`).
