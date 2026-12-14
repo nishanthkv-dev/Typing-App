@@ -246,3 +246,9 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
   - Master Regression: `17/18 PASSED` (`test_academics_drills_layout.js` failed at line 158: `Scroll wrapper has position: relative`)
 - **Render Deployment:** Paused at Render sign-in (`https://dashboard.render.com/login-next?next=%2F`).
 - **Remaining Blockers:** Render sign-in & deploy, real-device/native Google Sign-In verification, Play App Signing SHA-1/SHA-256 registration in Firebase Console, and India Google Play Billing decision.
+- **Master Regression Fix (`test_academics_drills_layout.js`):** Fixed Windows `\r\n` vs `\n` line-ending mismatch at lines 158–159 (`test_academics_drills_layout.js` now passes 100%, bringing Master Regression to `18/18` alongside `82/82` Playwright QA and `22/22` Deep E2E).
+- **Render Backend Deployment (`typing-thalaiva-backend`):**
+  - Service ID: `srv-dc4hf761egvs738esd50`
+  - Deployment ID: `dep-dcfr780m7kps73fbso40`
+  - Deployed Commit: `bae840605ca924012aeccec1f7b2f9a02ac729c4` (`bae8406` on `main`)
+  - Status: **Live** (`Deploy succeeded` in `58.7s`)

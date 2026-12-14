@@ -155,8 +155,8 @@ async function runSuite() {
   const pracExText = document.getElementById('pracExText');
   const pracInput = document.getElementById('practiceInput');
   assert(scrollWrap !== null, '#pracScrollWrap container exists');
-  assert(html.includes('#pracScrollWrap {\n  position: relative !important;'), 'Scroll wrapper has position: relative');
-  assert(html.includes('#pracExText {\n  position: relative !important;'), '#pracExText has position: relative and no nested competing scroll');
+  assert(/#pracScrollWrap\s*\{\s*position:\s*relative\s*!important;/.test(html), 'Scroll wrapper has position: relative');
+  assert(/#pracExText\s*\{\s*position:\s*relative\s*!important;/.test(html), '#pracExText has position: relative and no nested competing scroll');
 
   // Simulate scrollWrap dimensions in JSDOM and test early typing keeps scrollTop at 0
   Object.defineProperty(scrollWrap, 'clientHeight', { value: 200, configurable: true });
