@@ -145,7 +145,18 @@
 
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--card-border);padding-top:10px;">' +
           '<div style="font-size:11px;color:var(--muted);max-width:65%;line-height:1.3;">' + (j.skillTestDetails || '') + '</div>' +
-          '<button class="solidbtn" style="padding:6px 14px;font-size:12px;border-radius:8px;font-weight:700;white-space:nowrap;" onclick="window.open(\'' + j.officialPortal + '\', \'_system\')">Official Portal ↗</button>' +
+          (function(rawUrl) {
+            var safe = '';
+            try {
+              var parsed = new URL(String(rawUrl || ''));
+              if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                safe = parsed.href;
+              }
+            } catch (e) {}
+            if (!safe) return '';
+            var escapedUrl = safe.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            return '<button class="solidbtn" style="padding:6px 14px;font-size:12px;border-radius:8px;font-weight:700;white-space:nowrap;" data-portal="' + escapedUrl + '" onclick="if(this.dataset.portal)window.open(this.dataset.portal,\'_system\')">Official Portal ↗</button>';
+          })(j.officialPortal) +
         '</div>' +
       '</div>';
     }

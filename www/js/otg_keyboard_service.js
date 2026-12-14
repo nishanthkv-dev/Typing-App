@@ -260,6 +260,15 @@
     if (modal) modal.style.display = 'none';
   }
 
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function createModalDOM() {
     var div = document.createElement('div');
     div.id = 'otgInfoModal';
@@ -277,7 +286,7 @@
           '<div style="font-size:12px;color:var(--subtext, #64748b);margin-bottom:4px;">Status</div>' +
           '<div id="otgModalStatus" style="font-size:14px;margin-bottom:10px;">Detecting…</div>' +
           '<div style="font-size:12px;color:var(--subtext, #64748b);margin-bottom:4px;">Detected Device</div>' +
-          '<div id="otgModalDevice" style="font-size:14px;font-weight:600;color:var(--text, #0f172a);">' + state.deviceName + '</div>' +
+          '<div id="otgModalDevice" style="font-size:14px;font-weight:600;color:var(--text, #0f172a);">' + escapeHtml(state.deviceName) + '</div>' +
         '</div>' +
         '<div style="font-size:12px;color:var(--subtext, #64748b);line-height:1.5;margin-bottom:18px;">' +
           '<b>Exam Mode Instructions:</b> Connect any standard 104-key or compact USB keyboard via an OTG adapter. The on-screen soft keyboard is automatically suppressed during examinations for maximum screen visibility.' +

@@ -348,7 +348,7 @@ const NotificationService = {
    */
   async notifyTestResult(marks, maxMarks, netWpm, accuracy) {
     if (!this.settings.resultAlerts) return;
-    const isPassing = marks >= (maxMarks === 50 ? 25 : 45);
+    const isPassing = marks >= +(maxMarks * 0.6).toFixed(1);
     const title = isPassing ? '🏆 DoTE Exam Practice Passed!' : '🎯 Practice Test Completed';
     const body = `Net Speed: ${netWpm} WPM | Accuracy: ${accuracy}% | Score: ${marks}/${maxMarks} marks.`;
     await this.send({
