@@ -67,9 +67,16 @@ function evaluateCouponQuote({ db, userId, courseId, couponCode, now = new Date(
     throw createAppError(`Minimum purchase of ₹${minPurchase} is required for coupon "${normalizedCode}".`, 400, 'COUPON_MIN_PURCHASE');
   }
 
-  const activeRedemptions = db.couponRedemptions.filter(
-    r => r.couponId === coupon.id && r.status !== 'released'
-  );
+  const RESERVATION_TTL_MS = 20 * 60 * 1000;
+  const nowMs = now instanceof Date ? now.getTime() : Date.now();
+  const activeRedemptions = db.couponRedemptions.filter((r) => {
+    if (r.couponId !== coupon.id || r.status === 'released') return false;
+    if (r.status === 'reserved') {
+      const ts = r.redeemedAt ? Date.parse(r.redeemedAt) : 0;
+      if (ts && (nowMs - ts) > RESERVATION_TTL_MS) return false;
+    }
+    return true;
+  });
 
   if (coupon.maxRedemptions !== null && coupon.maxRedemptions !== undefined && Number(coupon.maxRedemptions) >= 0) {
     if (activeRedemptions.length >= Number(coupon.maxRedemptions)) {

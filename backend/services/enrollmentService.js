@@ -148,6 +148,21 @@ async function createCheckoutOrEnroll({
       .filter(e => e.userId === user.id && e.courseId === course.id && e.status !== 'cancelled')
       .sort((a, b) => a.attemptNumber - b.attemptNumber);
 
+    // Auto-release stale (>20 min) or already failed/cancelled payment_pending attempts
+    const STALE_PENDING_MS = 20 * 60 * 1000;
+    const nowMs = Date.now();
+    for (const enr of existingForCourse) {
+      if (enr.status === 'payment_pending') {
+        const pur = draft.purchases.find(p => p.id === enr.purchaseId);
+        const createdMs = enr.createdAt ? Date.parse(enr.createdAt) : 0;
+        const isStale = createdMs && (nowMs - createdMs) > STALE_PENDING_MS;
+        const isDeadPurchase = pur && (pur.paymentStatus === 'failed' || pur.paymentStatus === 'cancelled');
+        if (isStale || isDeadPurchase) {
+          releaseFailedOrCancelledPurchase(draft, enr.purchaseId, isDeadPurchase ? pur.paymentStatus : 'cancelled');
+        }
+      }
+    }
+
     const activeAttempt = existingForCourse.find(e => ACTIVE_ATTEMPT_STATUSES.has(e.status));
     if (activeAttempt) {
       throw createAppError(
@@ -463,6 +478,40 @@ function upsertExamSchedule(draft, enrollment) {
   return record;
 }
 
+function releaseFailedOrCancelledPurchase(draft, purchaseId, reason = 'failed') {
+  const purchase = draft.purchases.find(p => p.id === purchaseId);
+  if (!purchase || purchase.paymentStatus === 'verified' || purchase.paymentStatus === 'free_enrollment') {
+    return false;
+  }
+  const nowIso = new Date().toISOString();
+  const nextStatus = reason === 'cancelled' ? 'cancelled' : 'failed';
+  purchase.paymentStatus = nextStatus;
+  purchase.status = nextStatus;
+  purchase.updatedAt = nowIso;
+
+  const enrollment = draft.enrollments.find(e => e.purchaseId === purchase.id);
+  if (enrollment && !ACCESS_GRANTED_STATUSES.has(enrollment.status)) {
+    enrollment.status = 'cancelled';
+    enrollment.paymentStatus = nextStatus;
+    enrollment.updatedAt = nowIso;
+    upsertExamAttempt(draft, enrollment);
+  }
+
+  const redemption = draft.couponRedemptions.find(r => r.purchaseId === purchase.id && r.status === 'reserved');
+  if (redemption) {
+    redemption.status = 'released';
+    redemption.releasedAt = nowIso;
+    const coupon = (draft.coupons || []).find(c => c.id === redemption.couponId);
+    if (coupon) {
+      coupon.redemptionCount = draft.couponRedemptions.filter(
+        r => r.couponId === coupon.id && r.status !== 'released'
+      ).length;
+      coupon.updatedAt = nowIso;
+    }
+  }
+  return true;
+}
+
 module.exports = {
   ACCESS_GRANTED_STATUSES,
   ACTIVE_ATTEMPT_STATUSES,
@@ -472,6 +521,7 @@ module.exports = {
   enrichEnrollment,
   createCheckoutOrEnroll,
   verifyStudentPayment,
+  releaseFailedOrCancelledPurchase,
   resolveCourseAlias,
   computePaymentSignature,
   upsertExamAttempt,

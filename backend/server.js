@@ -38,6 +38,7 @@ const {
   enrichEnrollment,
   createCheckoutOrEnroll,
   verifyStudentPayment,
+  releaseFailedOrCancelledPurchase,
   upsertExamAttempt,
   upsertExamSchedule
 } = require('./services/enrollmentService');
@@ -1129,6 +1130,9 @@ function createServer(options = {}) {
           phonepe: initRes
         };
         if (initRes.blocked || !initRes.ok || !initRes.redirectUrl) {
+          await db.runTransaction((draft) => {
+            releaseFailedOrCancelledPurchase(draft, checkout.purchase.id, 'failed');
+          });
           return sendJson(res, initRes.blocked ? 503 : 502, {
             ...response,
             error: initRes.error || 'PhonePe did not return a checkout URL.',
@@ -1223,11 +1227,15 @@ function createServer(options = {}) {
           return sendJson(res, 200, { ok: true, status: 'PAID' });
         }
         await db.runTransaction((draft) => {
-          const p = draft.purchases.find(x => x.id === purchase.id);
-          if (p && p.paymentStatus !== 'verified') {
-            p.paymentStatus = (code === 'PAYMENT_PENDING') ? 'pending' : 'failed';
-            p.status = p.paymentStatus;
-            p.updatedAt = new Date().toISOString();
+          if (code === 'PAYMENT_PENDING') {
+            const p = draft.purchases.find(x => x.id === purchase.id);
+            if (p && p.paymentStatus !== 'verified') {
+              p.paymentStatus = 'pending';
+              p.status = 'pending';
+              p.updatedAt = new Date().toISOString();
+            }
+          } else {
+            releaseFailedOrCancelledPurchase(draft, purchase.id, 'failed');
           }
         });
         return sendJson(res, 200, { ok: true, status: code || 'FAILED' });
@@ -1278,15 +1286,56 @@ function createServer(options = {}) {
         }
         if (stRes.status === 'FAILED') {
           await db.runTransaction((draft) => {
-            const p = draft.purchases.find(x => x.id === purchase.id);
-            if (p && p.paymentStatus !== 'verified') {
-              p.paymentStatus = 'failed';
-              p.status = 'failed';
-              p.updatedAt = new Date().toISOString();
-            }
+            releaseFailedOrCancelledPurchase(draft, purchase.id, 'failed');
           });
         }
         return sendJson(res, 200, { status: stRes.status, purchase });
+      }
+
+      const ppCancelMatch = pathname.match(/^\/api\/payments\/phonepe\/cancel\/([^/]+)$/);
+      if (method === 'POST' && ppCancelMatch) {
+        const student = await requireStudent(req);
+        const merchantOrderId = decodeURIComponent(ppCancelMatch[1]);
+        const state = db.read();
+        const purchase = state.purchases.find(p => (p.orderId === merchantOrderId || p.gatewayOrderId === merchantOrderId || p.id === merchantOrderId) && p.userId === student.id);
+        if (!purchase) throw createAppError('Order not found.', 404, 'ORDER_NOT_FOUND');
+        if (purchase.paymentStatus === 'verified') {
+          return sendJson(res, 200, { status: 'PAID', purchase });
+        }
+        const stRes = await checkPhonePeOrderStatus({
+          config,
+          merchantOrderId: purchase.orderId || purchase.gatewayOrderId || merchantOrderId,
+          fetchImpl: options.phonepeFetch || global.fetch
+        }).catch(() => ({ blocked: true }));
+        if (!stRes.blocked && stRes.status === 'PAID') {
+          const expectedPaise = roundInr(purchase.finalAmount) * 100;
+          if (stRes.amountPaise !== null && Math.round(Number(stRes.amountPaise)) !== expectedPaise) {
+            throw createAppError('PhonePe paid amount does not match order amount.', 400, 'PAYMENT_AMOUNT_MISMATCH');
+          }
+          const ppTxnId = stRes.gatewayTxnId || `PP_TXN_${purchase.id}`;
+          const sig = require('./security').computePaymentSignature({
+            orderId: purchase.orderId,
+            paymentId: ppTxnId,
+            amount: purchase.finalAmount,
+            secret: config.paymentWebhookSecret
+          });
+          const verified = await verifyStudentPayment({
+            db,
+            user: student,
+            purchaseId: purchase.id,
+            orderId: purchase.orderId,
+            paymentId: ppTxnId,
+            signature: sig,
+            ipAddress,
+            config
+          });
+          await dispatchPaymentConfirmationEmailIfNeeded({ purchaseId: purchase.id, user: student });
+          return sendJson(res, 200, { status: 'PAID', ...verified });
+        }
+        await db.runTransaction((draft) => {
+          releaseFailedOrCancelledPurchase(draft, purchase.id, 'cancelled');
+        });
+        return sendJson(res, 200, { ok: true, status: 'CANCELLED', couponReleased: Boolean(purchase.couponCode) });
       }
 
       if (method === 'GET' && pathname === '/api/student/dashboard') {

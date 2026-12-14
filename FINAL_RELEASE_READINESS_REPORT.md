@@ -268,3 +268,24 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
   - `aapt2 dump badging` (APK): `package: name='in.srikalaimagal.typingthalaiva' versionCode='1' versionName='1.0.0' compileSdkVersion='36' targetSdkVersion='36'`
 - **Render Deployment (`dep-dcfr780m7kps73fbso40` @ `bae8406`):** **PASS** — `git diff --name-only bae8406..1d23d35` shows only `FINAL_RELEASE_READINESS_REPORT.md` and `test_academics_drills_layout.js`; zero backend changes remain undeployed.
 - **Complete 18-Suite Master Regression (`node run_master_regression.js`):** **18/18 PASSED** (`0` failed, `194.0s`).
+
+
+---
+
+## 13. Profile UI Fix & Payment/Coupon Lifecycle Audit (2026-12-14)
+
+- **Estimated vs Actual Duration:** Estimated 12–15 min; actual ~9 min.
+- **Profile Modal Root Cause & Fix (`www/index.html`):**
+  - `#googleOnboardingModal` used non-existent `.modal-overlay` / `.modal-card` classes, causing it to render inline at the bottom of the Profile screen overlapping the bottom nav bar.
+  - Switched to `.modalbg` (`position: fixed; inset: 0; z-index: 10010`) + `.modalcard` (`max-height: 85dvh; overflow-y: auto`), added `.show` class toggling for Android hardware Back support, backdrop/Cancel closing, and ordered fields (`gOnboardName`, `gOnboardMobile`, `gOnboardCity`, `btnGoogleOnboardCancel`, `btnGoogleOnboardSave`).
+- **Payment & Coupon Lifecycle Root Cause & Fix:**
+  - Previously, `FAILED` / `CANCELLED` PhonePe responses updated `purchase.paymentStatus` to `'failed'`, but left `enrollment.status = 'payment_pending'` (`409 ALREADY_ENROLLED` on retry) and left `couponRedemption.status = 'reserved'` (blocking coupon reuse after failed/cancelled payments).
+  - Added `releaseFailedOrCancelledPurchase(draft, purchaseId, reason)` in `backend/services/enrollmentService.js` (marking purchase `failed`/`cancelled`, enrollment `cancelled`, and releasing `reserved` coupon redemptions + recalculating `redemptionCount`), wired into initiation failure, webhook failure, status failure, stale (>20 min) `payment_pending` auto-cleanup, and new `POST /api/payments/phonepe/cancel/:merchantOrderId`.
+  - Updated `backend/services/couponService.js` so stale `reserved` redemptions (>20 min) do not block new quotes.
+  - Updated `www/js/student_portal.js` (`retryPhonePeCheckout()` + `renderCheckoutModal()`) with clear Retry / Cancel & Retry actions preserving the applied coupon.
+- **Verification Results:**
+  - `npx cap sync android`: **PASS** (`0.314s`)
+  - `node run_master_regression.js`: **18/18 PASSED** (`0` failed, `149.5s`, including `test_phonepe_checkout.js`, `test_courses_coupons_admin.js`, `test_auth_payment_security_audit.js`, `run_playwright_qa.js`)
+  - `node e2e_deep_qa.js`: **22/22 PASSED**
+  - `test_coupon_lifecycle_and_modal.js`: **4/4 PASSED** (Backend coupon success, duplicate webhook idempotency, reuse rejection, fail release, cancel release & retry; Modal centered & ordered at `320x568`, `360x640`, `1280x800`).
+- **Production Deployment Required:** **YES** — push `main` and deploy `typing-thalaiva-backend` on Render (and rebuild APK/AAB) once approved so production receives these payment/coupon & modal fixes.

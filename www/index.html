@@ -10009,28 +10009,31 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
   <script src="js/gov_jobs_data.js"></script>
   <script src="js/gov_jobs_ui.js"></script>
   <!-- POST-GOOGLE SIGN-IN STUDENT DETAILS MODAL -->
-  <div id="googleOnboardingModal" class="modal-overlay" style="display:none;z-index:99995;" role="dialog" aria-modal="true" aria-labelledby="gOnboardTitle">
-    <div class="modal-card" style="max-width:420px;width:92%;padding:20px;border-radius:18px;">
+  <div id="googleOnboardingModal" class="modalbg" style="display:none;z-index:10010;overflow-y:auto;padding:16px;" role="dialog" aria-modal="true" aria-labelledby="gOnboardTitle" onclick="if(event.target===this) closeGoogleOnboardingModal()">
+    <div class="modalcard" style="max-width:420px;width:100%;max-height:85dvh;overflow-y:auto;padding:20px;border-radius:18px;margin:auto;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
         <h3 id="gOnboardTitle" style="margin:0;font-size:17px;font-weight:900;color:var(--ink);">👋 Confirm Your Student Details</h3>
-        <button type="button" class="ghostbtn" style="padding:4px 10px;min-height:36px;" onclick="closeGoogleOnboardingModal()" aria-label="Close">✕</button>
+        <button type="button" class="ghostbtn" style="padding:4px 10px;min-height:36px;width:auto;" onclick="closeGoogleOnboardingModal()" aria-label="Close">✕</button>
       </div>
       <p style="font-size:12.5px;color:var(--muted);margin:0 0 14px;">Confirm your name and add your mobile number and city so your scorecards and course records stay updated.</p>
       <form onsubmit="submitGoogleOnboarding(event)">
         <div class="form-field">
           <div class="form-label">Full Name</div>
-          <input type="text" id="gOnboardName" class="custom-select-wrap select" style="width:100%;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" maxlength="60" required>
+          <input type="text" id="gOnboardName" class="custom-select-wrap select" style="width:100%;box-sizing:border-box;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" maxlength="60" required>
         </div>
         <div class="form-field">
           <div class="form-label">Mobile Contact Number</div>
-          <input type="tel" id="gOnboardMobile" class="custom-select-wrap select" style="width:100%;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" placeholder="Enter 10-digit mobile number" maxlength="15" inputmode="tel" required>
+          <input type="tel" id="gOnboardMobile" class="custom-select-wrap select" style="width:100%;box-sizing:border-box;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" placeholder="Enter 10-digit mobile number" maxlength="15" inputmode="tel" required>
         </div>
         <div class="form-field">
           <div class="form-label">City</div>
-          <input type="text" id="gOnboardCity" class="custom-select-wrap select" style="width:100%;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" placeholder="Enter your city (e.g. Chennai)" maxlength="60" required>
+          <input type="text" id="gOnboardCity" class="custom-select-wrap select" style="width:100%;box-sizing:border-box;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" placeholder="Enter your city (e.g. Chennai)" maxlength="60" required>
         </div>
         <div id="gOnboardErr" style="display:none;color:#dc2626;font-size:12px;font-weight:700;margin-bottom:8px;"></div>
-        <button type="submit" id="btnGoogleOnboardSave" class="solidbtn" style="width:100%;margin-top:6px;">Save &amp; Continue</button>
+        <div style="display:flex;gap:10px;margin-top:8px;">
+          <button type="button" id="btnGoogleOnboardCancel" class="ghostbtn" style="flex:1;min-height:42px;" onclick="closeGoogleOnboardingModal()">Cancel</button>
+          <button type="submit" id="btnGoogleOnboardSave" class="solidbtn" style="flex:2;min-height:42px;">Save &amp; Continue</button>
+        </div>
       </form>
     </div>
   </div>
@@ -10047,11 +10050,15 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
       if (nEl) nEl.value = u.name || ($('profName') && $('profName').value) || '';
       if (pEl) pEl.value = u.phone || ($('profMobile') && $('profMobile').value) || '';
       if (cEl) cEl.value = u.city || ($('profCity') && $('profCity').value) || '';
+      m.classList.add('show');
       m.style.display = 'flex';
     }
     function closeGoogleOnboardingModal() {
       const m = document.getElementById('googleOnboardingModal');
-      if (m) m.style.display = 'none';
+      if (m) {
+        m.classList.remove('show');
+        m.style.display = 'none';
+      }
     }
     async function submitGoogleOnboarding(e) {
       if (e) e.preventDefault();

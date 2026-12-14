@@ -972,6 +972,36 @@
       }
     },
 
+    async retryPhonePeCheckout() {
+      const pending = this.pendingPhonePePayment;
+      const savedCourseId = (this.checkoutState && this.checkoutState.courseId) || (pending && pending.courseId);
+      const savedCoupon = (this.checkoutState && this.checkoutState.quote && this.checkoutState.quote.couponApplied)
+        ? this.checkoutState.quote.couponCode
+        : '';
+      this.stopPhonePeStatusPolling();
+      if (pending && pending.merchantOrderId && pending.status !== 'PAID') {
+        try {
+          const cancelRes = await this.api(`/api/payments/phonepe/cancel/${encodeURIComponent(pending.merchantOrderId)}`, {
+            method: 'POST',
+            body: '{}'
+          });
+          if (cancelRes && cancelRes.status === 'PAID') {
+            this.persistPendingPhonePePayment(null);
+            await this.syncDashboard({ silent: true });
+            notifyToast('✅ Payment was already confirmed by PhonePe! Course unlocked.');
+            this.closeCheckoutModal();
+            this.openCoursesHub('enrollments');
+            return;
+          }
+        } catch (_) {}
+      }
+      this.persistPendingPhonePePayment(null);
+      if (this.checkoutState) this.checkoutState.pendingPhonePePayment = null;
+      if (savedCourseId) {
+        await this.openCheckout(savedCourseId, { couponCode: savedCoupon });
+      }
+    },
+
     renderCheckoutModal() {
       const body = document.getElementById('courseCheckoutBody');
       if (!body || !this.checkoutState) return;
@@ -979,9 +1009,11 @@
       const pendingPhonePePayment = this.checkoutState.pendingPhonePePayment;
 
       if (pendingPhonePePayment) {
+        const isTerminalFail = ['FAILED', 'CANCELLED'].includes(pendingPhonePePayment.status);
+        const isPaid = pendingPhonePePayment.status === 'PAID';
         body.innerHTML = `
           <div style="background:var(--bg-main);border:1px solid var(--card-border);border-radius:14px;padding:14px;margin-bottom:12px;">
-            <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">PhonePe Payment ${esc(pendingPhonePePayment.status || 'Pending')}</div>
+            <div style="font-size:12px;font-weight:800;color:${isTerminalFail ? '#dc2626' : isPaid ? '#10b981' : 'var(--primary)'};text-transform:uppercase;">PhonePe Payment ${esc(pendingPhonePePayment.status || 'Pending')}</div>
             <h4 style="margin:6px 0;font-size:15px;font-weight:900;color:var(--ink);">${esc(course.title)}</h4>
             <div style="font-size:12px;color:var(--muted);">Order ID: <b>${esc(pendingPhonePePayment.orderId || pendingPhonePePayment.merchantOrderId)}</b></div>
             <div style="font-size:18px;font-weight:900;color:var(--ink);margin-top:8px;">Payable: ₹${esc(pendingPhonePePayment.amount)}</div>
@@ -989,13 +1021,16 @@
           <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:12px;">
             ${esc(pendingPhonePePayment.statusMessage || 'Complete payment in PhonePe. We will check the status automatically.')}
           </div>
-          ${isSafePhonePeRedirect(pendingPhonePePayment.redirectUrl) && !['PAID', 'FAILED'].includes(pendingPhonePePayment.status)
+          ${isSafePhonePeRedirect(pendingPhonePePayment.redirectUrl) && !isPaid && !isTerminalFail
             ? `<a class="solidbtn" href="${esc(pendingPhonePePayment.redirectUrl)}" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none;width:100%;box-sizing:border-box;margin-bottom:8px;">Open PhonePe Checkout</a>`
             : ''}
-          ${!['PAID', 'FAILED'].includes(pendingPhonePePayment.status)
+          ${!isPaid && !isTerminalFail
             ? `<button type="button" class="ghostbtn" style="width:100%;margin-bottom:8px;" onclick="StudentPortal.checkPhonePeStatus()">Check Payment Status</button>`
             : ''}
-          <button type="button" class="solidbtn" style="width:100%;" onclick="StudentPortal.closeCheckoutModal(); StudentPortal.openCoursesHub('enrollments');">📋 View My Enrollments</button>
+          ${!isPaid
+            ? `<button type="button" class="${isTerminalFail ? 'solidbtn' : 'ghostbtn'}" style="width:100%;margin-bottom:8px;" onclick="StudentPortal.retryPhonePeCheckout()">🔄 ${isTerminalFail ? 'Retry Payment' : 'Cancel & Retry Payment'}</button>`
+            : ''}
+          <button type="button" class="${isPaid ? 'solidbtn' : 'ghostbtn'}" style="width:100%;" onclick="StudentPortal.closeCheckoutModal(); StudentPortal.openCoursesHub('enrollments');">📋 View My Enrollments</button>
         `;
         return;
       }
