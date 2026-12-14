@@ -1,7 +1,10 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { URL } = require('url');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
 const { getConfig } = require('./config');
 const { AtomicDatabase } = require('./db');
 const { FirestoreDatabase } = require('./firestoreDb');
@@ -113,17 +116,23 @@ function paginateList(items, searchParams, defaultLimit = 50) {
 }
 
 function serveStaticFile(res, filePath, contentType) {
-  if (!fs.existsSync(filePath)) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not Found');
-    return;
+  try {
+    if (!fs.existsSync(filePath)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+      return;
+    }
+    const buf = fs.readFileSync(filePath);
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Cache-Control': 'no-cache'
+    });
+    res.end(buf);
+  } catch (err) {
+    logSafe('error', 'static_file_serve_failed', { filePath, error: err.message });
+    res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Internal Server Error');
   }
-  const buf = fs.readFileSync(filePath);
-  res.writeHead(200, {
-    'Content-Type': contentType,
-    'Cache-Control': 'no-cache'
-  });
-  res.end(buf);
 }
 
 function sendHtmlPage(res, title, bodyHtml) {
@@ -316,12 +325,12 @@ function createServer(options = {}) {
         throw createAppError('Account not registered or inactive.', 401, 'ACCOUNT_INACTIVE');
       }
       const reqDeviceSession = req.headers['x-device-session'];
-      if (checkSingleDevice && user.role === 'student' && reqDeviceSession) {
-        if (!user.activeSessionId || reqDeviceSession !== user.activeSessionId) {
+      if (checkSingleDevice && user.role === 'student' && user.activeSessionId) {
+        if (!reqDeviceSession || reqDeviceSession !== user.activeSessionId) {
           throw createAppError(
             'Your account has been logged in on another device. Please sign in again to continue.',
             401,
-            'SESSION_REVOKED'
+            'DEVICE_SESSION_REVOKED'
           );
         }
       }
@@ -966,11 +975,46 @@ function createServer(options = {}) {
 
       if (method === 'DELETE' && pathname === '/api/student/account') {
         const student = await requireStudent(req);
+        if (typeof firebaseAdmin.deleteAuthUser === 'function' && student.firebaseUid) {
+          try {
+            await firebaseAdmin.deleteAuthUser(student.firebaseUid);
+          } catch (err) {
+            logSafe('warn', 'firebase_auth_delete_failed', { userId: student.id, error: err.message });
+          }
+        }
         await db.runTransaction((draft) => {
+          const scrubPiiFields = (rec) => {
+            if (!rec || rec.userId !== student.id) return;
+            if ('userName' in rec) rec.userName = 'Deleted Student';
+            if ('userEmail' in rec) rec.userEmail = '';
+            if ('email' in rec) rec.email = '';
+            if ('userPhone' in rec) rec.userPhone = '';
+            if ('studentName' in rec) rec.studentName = 'Deleted Student';
+            if ('studentEmail' in rec) rec.studentEmail = '';
+            if ('studentPhone' in rec) rec.studentPhone = '';
+            if ('studentRegNumber' in rec) rec.studentRegNumber = '';
+            rec.anonymized = true;
+          };
+
           draft.users = draft.users.filter(u => u.id !== student.id);
           draft.notifications = draft.notifications.filter(n => n.userId !== student.id);
+          if (Array.isArray(draft.passwordResets)) {
+            draft.passwordResets = draft.passwordResets.filter(r => r.userId !== student.id && r.email !== student.email);
+          }
+          (draft.purchases || []).forEach(scrubPiiFields);
+          (draft.enrollments || []).forEach(scrubPiiFields);
+          (draft.examSchedules || []).forEach(scrubPiiFields);
+          (draft.examAttempts || []).forEach(scrubPiiFields);
+          (draft.couponRedemptions || []).forEach(scrubPiiFields);
+          if (Array.isArray(draft.auditLogs)) {
+            for (const log of draft.auditLogs) {
+              if (log.actorId === student.id) {
+                log.actorEmail = '[deleted]';
+              }
+            }
+          }
           addAuditLog(draft, {
-            actor: student,
+            actor: { id: 'deleted', role: 'student', email: '[deleted]' },
             action: 'STUDENT_ACCOUNT_DELETED',
             entityType: 'user',
             entityId: student.id,
@@ -1120,7 +1164,10 @@ function createServer(options = {}) {
           if (whUser && whPass) {
             const expectedHash = crypto.createHash('sha256').update(`${whUser}:${whPass}`).digest('hex');
             const authHeader = String(req.headers.authorization || '').trim();
-            if (authHeader !== expectedHash && authHeader !== `SHA256 ${expectedHash}`) {
+            const suppliedHash = authHeader.startsWith('SHA256 ') ? authHeader.slice(7).trim() : authHeader;
+            const a = Buffer.from(suppliedHash);
+            const b = Buffer.from(expectedHash);
+            if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
               throw createAppError('Invalid PhonePe v2 webhook authorization.', 401, 'INVALID_PHONEPE_SIGNATURE');
             }
           }

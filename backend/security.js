@@ -164,7 +164,7 @@ async function verifyGoogleIdToken(idToken, { expectedClientId = '', verifyGoogl
   if (!isVerified) {
     throw new Error('Google email address must be verified.');
   }
-  if (expectedClientId && claims.aud && claims.aud !== expectedClientId) {
+  if (expectedClientId && (!claims.aud || claims.aud !== expectedClientId)) {
     throw new Error('Google token audience mismatch.');
   }
   return {
