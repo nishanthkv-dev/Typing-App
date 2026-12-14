@@ -119,3 +119,12 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
   - **Deep E2E QA (`node e2e_deep_qa.js`):** `22/22` PASSED.
   - **Android Debug Build (`.\gradlew.bat assembleDebug --no-daemon`):** `BUILD SUCCESSFUL in 2m 7s`.
   - **Android 16 Emulator (`emulator-5554`, `node test_emu_run87_live.js --local-only`):** `4/4` local checks PASSED (`2` live network/account tests skipped via `--local-only`).
+- **Second-Pass Audit Classification (28 -> 18 findings):**
+  1. **Genuine UI/UX & Accessibility Issues (Fixed):**
+     - `#btnSettingsAccordion` (`.accordion-toggle` was `29px` tall): updated `min-height: 36px; padding: 8px 0;` — now `>=36px` and no longer flagged.
+     - `.ghostbtn` (`Backup JSON`, `Export CSV`, `Restore Reports`, `Privacy Policy & Data` were `31px` tall): added `min-height: 36px;` to `.solidbtn, .ghostbtn` — now `36px` tall.
+  2. **False Positives / Acceptable Behavior (18 remaining):**
+     - `games` tab `navClipped: 7`: bottom navigation bar is intentionally hidden in full-screen Games mode.
+     - `320x568_font130` `overflowX: 0`: informational log confirming zero horizontal overflow at `130%` font scale.
+     - `412x915` `.tool-btn` (`32x32px`): compact header icons on `>390px` viewports (`36x36px` applied on `<=390px`).
+- **Second-Pass Verification:** `npx cap sync android` (`0.861s`), `ui_ux_audit.js` (`18` findings, `0px` horizontal overflow), `node e2e_deep_qa.js` (`22/22 PASSED`).
