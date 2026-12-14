@@ -420,6 +420,16 @@ function createServer(options = {}) {
     const ipAddress = getClientIp(req);
 
     // -----------------------------------------------------------------------
+    // WEBSITE STUDENT PORTAL & SHARED BRAND ASSETS
+    // -----------------------------------------------------------------------
+    if (method === 'GET' && (pathname === '/' || pathname === '/courses' || pathname === '/checkout')) {
+      return serveStaticFile(res, path.join(__dirname, 'web_portal.html'), 'text/html; charset=utf-8');
+    }
+    if (method === 'GET' && (pathname === '/img/logo-light.png' || pathname === '/img/logo-dark.png')) {
+      return serveStaticFile(res, path.join(ROOT_DIR, 'www', 'img', path.basename(pathname)), 'image/png');
+    }
+
+    // -----------------------------------------------------------------------
     // SEPARATE WEB ADMIN PORTAL PAGES (/admin, /admin/login, /admin/dashboard)
     // -----------------------------------------------------------------------
     if (method === 'GET' && (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin/dashboard')) {
@@ -1096,6 +1106,9 @@ function createServer(options = {}) {
       }
 
       if (method === 'POST' && pathname === '/api/payments/phonepe/initiate') {
+        if (process.env.ALLOW_ANDROID_CHECKOUT !== 'true' && (String(req.headers['x-tt-platform'] || '').toLowerCase() === 'android' || String(req.headers.origin || '').toLowerCase().startsWith('capacitor://'))) {
+          throw createAppError('Course purchases are only available on the official website.', 403, 'CONSUMPTION_ONLY_PLATFORM');
+        }
         const student = await requireStudent(req);
         const body = await readJsonBody(req);
         const idempotencyKey = body.idempotencyKey || req.headers['x-idempotency-key'] || generateId('pp_idem');

@@ -166,12 +166,71 @@
       if (typeof document !== 'undefined' && !this._visListenerAttached) {
         this._visListenerAttached = true;
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible' && this.pendingPhonePePayment && !['PAID', 'FAILED'].includes(this.pendingPhonePePayment.status)) {
-            this.checkPhonePeStatus().catch(() => {});
+          if (document.visibilityState === 'visible') {
+            if (this.pendingPhonePePayment && !['PAID', 'FAILED'].includes(this.pendingPhonePePayment.status)) {
+              this.checkPhonePeStatus().catch(() => {});
+            } else if (this.token && getApiBase()) {
+              this.refreshCourses({ silent: true }).catch(() => {});
+            }
           }
         });
       }
+      if (global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.App && !this._capAppListenerAttached) {
+        this._capAppListenerAttached = true;
+        try {
+          global.Capacitor.Plugins.App.addListener('appStateChange', (state) => {
+            if (state && state.isActive && this.token && getApiBase()) {
+              this.refreshCourses({ silent: true }).catch(() => {});
+            }
+          });
+        } catch (_) {}
+      }
       this.renderInlineCards();
+    },
+
+    isConsumptionOnly() {
+      if (typeof global.isConsumptionOnlyAndroid === 'function') return global.isConsumptionOnlyAndroid();
+      if (global.TT_CONSUMPTION_ONLY === true) return true;
+      if (global.Capacitor && typeof global.Capacitor.isNativePlatform === 'function' && global.Capacitor.isNativePlatform()) return true;
+      return isCapacitorWebViewOrigin(global.location);
+    },
+
+    async refreshCourses({ silent = false } = {}) {
+      const now = Date.now();
+      if (silent && this._lastCourseSyncAt && (now - this._lastCourseSyncAt) < 10000) {
+        return this.dashboard;
+      }
+      if (!getApiBase()) {
+        if (!silent) notifyToast('⚠️ Course sync is unavailable offline.');
+        return null;
+      }
+      if (!silent) notifyToast('🔄 Refreshing enrolled courses...');
+      try {
+        if (global.FirebaseService && global.FirebaseService.isFirebaseAppReady() && global.firebase && global.firebase.auth && global.firebase.auth().currentUser) {
+          const idToken = await global.firebase.auth().currentUser.getIdToken(true);
+          if (idToken && !this.token) {
+            const authRes = await this.api('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken }) });
+            if (authRes && authRes.token) {
+              this.setToken(authRes.token);
+              this.syncFirebaseServiceState(authRes.user, authRes.entitlement, authRes.sessionId);
+            }
+          }
+        }
+        if (!this.token) {
+          if (!silent) notifyToast('Sign in with your student account to synchronize courses.');
+          return null;
+        }
+        const dash = await this.syncDashboard({ silent });
+        this._lastCourseSyncAt = Date.now();
+        if (!silent) {
+          const count = dash && Array.isArray(dash.activeEnrollments) ? dash.activeEnrollments.length : 0;
+          notifyToast(`✅ Courses synchronized (${count} active).`);
+        }
+        return dash;
+      } catch (err) {
+        if (!silent) notifyToast('⚠️ ' + (err.message || 'Could not synchronize courses.'));
+        return null;
+      }
     },
 
     getApiBase() {
@@ -246,6 +305,7 @@
       }
       const headers = {
         'Content-Type': 'application/json',
+        ...(this.isConsumptionOnly() ? { 'X-TT-Platform': 'android' } : {}),
         ...(opts.headers || {})
       };
       if (this.token) {
@@ -701,6 +761,11 @@
     },
 
     async openCheckout(courseId, { couponCode = '', attemptType = 'initial' } = {}) {
+      if (this.isConsumptionOnly()) {
+        notifyToast('This course is not currently available in your enrolled courses. Sign in to synchronize your access.');
+        await this.refreshCourses({ silent: true });
+        return;
+      }
       // Preserve intent if user is not signed in yet!
       if (!this.isAuthenticated()) {
         this.openAuthModal('login', { courseId, couponCode, attemptType });
@@ -1123,6 +1188,35 @@
 
       if (tab === 'catalog') {
         const allEnr = d ? d.allEnrollments : [];
+        const consumptionOnly = this.isConsumptionOnly();
+        if (consumptionOnly) {
+          container.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;">
+              <div style="font-size:12px;color:var(--muted);">Enrolled &amp; available learning modules synced from your student account.</div>
+              <button type="button" class="ghostbtn" style="padding:6px 12px;font-size:12px;white-space:nowrap;" onclick="StudentPortal.refreshCourses()">🔄 Refresh Courses</button>
+            </div>
+          ` + this.courses.map(c => {
+            const matching = allEnr.filter(e => e.courseId === c.id && e.status !== 'cancelled');
+            const activeEnr = matching.find(e => !['completed', 'rebooking_eligible'].includes(e.status));
+            const statusHtml = activeEnr
+              ? this.statusBadgeHtml(activeEnr.status)
+              : `<span style="font-size:11px;font-weight:700;color:var(--muted);">Not Enrolled</span>`;
+            return `
+              <div style="background:var(--bg-main);border:1px solid var(--card-border);border-radius:14px;padding:14px;margin-bottom:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+                  <div>
+                    <span style="font-size:9.5px;font-weight:800;background:var(--primary-light);color:var(--primary);padding:2px 8px;border-radius:9999px;">${esc(c.badge || c.code)}</span>
+                    <h4 style="margin:6px 0 4px;font-size:14.5px;font-weight:900;color:var(--ink);">${esc(c.title)}</h4>
+                    <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.45;">${esc(c.description)}</p>
+                  </div>
+                  <div>${statusHtml}</div>
+                </div>
+                ${!activeEnr ? `<div style="margin-top:8px;font-size:11px;color:var(--muted);">This course is not currently available in your enrolled courses. Sign in with your registered student account to synchronize your access.</div>` : ''}
+              </div>
+            `;
+          }).join('');
+          return;
+        }
         container.innerHTML = this.courses.map(c => {
           const matching = allEnr.filter(e => e.courseId === c.id && e.status !== 'cancelled');
           const activeEnr = matching.find(e => !['completed', 'rebooking_eligible'].includes(e.status));
