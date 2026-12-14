@@ -5024,7 +5024,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
       <p>Digital course upgrades are processed in compliance with Google Play Billing policies. We do not store or collect financial payment card numbers or banking passwords.</p>
 
       <h4 style="font-size:13.5px;color:var(--ink);margin:12px 0 4px;">5. Account Deletion &amp; Data Retention</h4>
-      <p>In compliance with Google Play Store User Data policies, students can permanently delete their account and purge all cloud records at any time directly inside the app via <b>Profile → Delete Account &amp; Purge Data</b>.</p>
+      <p>In compliance with Google Play Store User Data policies, students can permanently delete their account and purge all cloud records at any time directly inside the app via <b>Profile → Delete Account</b> or online at <b>https://typing-thalaiva-backend.onrender.com/delete-account</b>.</p>
 
       <h4 style="font-size:13.5px;color:var(--ink);margin:12px 0 4px;">6. Contact Us</h4>
       <p>For inquiries regarding privacy, DoTE syllabus, or data safety, contact: <b>privacy@srikalaimagal.in</b> / <b>kvntechnolabs@gmail.com</b>.</p>
@@ -9818,7 +9818,9 @@ function closePrivacyPolicyModal() {
 
 async function handleDeleteAccountConfirmation() {
   if (confirm('⚠️ Permanently delete your student account and all cloud records?\n\nThis action cannot be undone. In compliance with Google Play Store User Data policy, your profile and associated session credentials will be permanently erased.')) {
-    if (window.FirebaseService) {
+    if (window.StudentPortal && typeof window.StudentPortal.deleteAccount === 'function') {
+      await window.StudentPortal.deleteAccount();
+    } else if (window.FirebaseService) {
       await window.FirebaseService.deleteAccount();
     }
   }

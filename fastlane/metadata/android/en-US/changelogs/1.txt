@@ -1,0 +1,5 @@
+Initial internal testing release (v1.0.0):
+- English QWERTY, Tamil99, and Tamil Typewriter layouts
+- Skill Drills Studio, Interactive Key Maps, and USB-OTG keyboard support
+- COA practice tests, Typing Arcade games, and offline PDF scorecards
+- Android 16 edge-to-edge layout & Firebase Google Sign-In integration

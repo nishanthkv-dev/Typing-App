@@ -240,6 +240,20 @@ async function reqJson(baseUrl, method, p, body, headers = {}) {
     await reqJson(baseUrl, 'POST', '/api/payments/phonepe/webhook', { event: 'checkout.order.completed', payload: { merchantOrderId: initC.data.merchantOrderId } });
     assert.strictEqual(sentEmails.length, 2, 'No duplicate email after successful retry');
 
+    console.log('--- 4. GOOGLE PLAY POLICY COMPLIANCE CHECKS ---');
+    const manifestXml = fs.readFileSync(path.join(__dirname, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+    assert(!manifestXml.includes('SCHEDULE_EXACT_ALARM'), 'Restricted SCHEDULE_EXACT_ALARM permission removed from AndroidManifest.xml');
+
+    const privRes = await fetch(`${baseUrl}/privacy-policy`);
+    assert.strictEqual(privRes.status, 200, 'GET /privacy-policy returns 200');
+    const privHtml = await privRes.text();
+    assert(privHtml.includes('Privacy Policy') && privHtml.includes('/delete-account'), 'Privacy policy page includes disclosure and account deletion link');
+
+    const delRes = await fetch(`${baseUrl}/delete-account`);
+    assert.strictEqual(delRes.status, 200, 'GET /delete-account returns 200');
+    const delHtml = await delRes.text();
+    assert(delHtml.includes('/api/student/account') && delHtml.includes('Delete Account'), 'Account deletion page provides in-app steps and web deletion endpoint');
+
     console.log('ALL_AUTH_AND_PAYMENT_SECURITY_AUDIT_TESTS_PASSED');
   } finally {
     await new Promise(r => app.server.close(r));

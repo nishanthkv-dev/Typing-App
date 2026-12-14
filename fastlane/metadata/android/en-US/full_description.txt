@@ -1,0 +1,10 @@
+Typing Thalaiva is an independent educational typing practice application developed by K V N Techno Labs for learners practicing Tamil and English typewriting and COA (Computer on Office Automation) skills.
+
+Features included in this release:
+- English QWERTY, Tamil99, and Mechanical Typewriter layouts with WPM and accuracy calculation
+- Direct lesson and row drills (Home, Top, Bottom, Mixed) and Word Practice
+- Interactive Keyboard Key Maps with Portrait Zoom and Landscape layout fit
+- USB-OTG physical keyboard support and Mobile Soft Keyboard toggle
+- COA practice quizzes, arcade drills, and offline PDF scorecard generation
+
+Disclaimer: Typing Thalaiva is an independent practice tool and is not an official government application.

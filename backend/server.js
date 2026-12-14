@@ -126,6 +126,14 @@ function serveStaticFile(res, filePath, contentType) {
   res.end(buf);
 }
 
+function sendHtmlPage(res, title, bodyHtml) {
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'public, max-age=300'
+  });
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — Typing Thalaiva</title><style>body{font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:740px;margin:0 auto;padding:28px 18px 60px;color:#0f172a;background:#f8fafc}header{margin-bottom:24px;padding-bottom:14px;border-bottom:1px solid #cbd5e1}h1{margin:0 0 6px;font-size:24px;color:#1e3a8a}h2{margin:24px 0 8px;font-size:18px;color:#1e293b}p,li{color:#334155}section{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:18px 20px;margin-bottom:16px}a{color:#2563eb}.btn{background:#dc2626;color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer}input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;margin:6px 0 12px;font-size:15px}.msg{margin-top:10px;font-weight:600}</style></head><body><header><h1>Typing Thalaiva</h1><p style="margin:0;color:#64748b">K V N Techno Labs &bull; Sri Kalaimagal Typewriting Institute</p></header>${bodyHtml}</body></html>`);
+}
+
 function createServer(options = {}) {
   const config = getConfig(options);
   const firebaseAdmin = options.firebaseAdmin || createFirebaseAdminManager(config, {
@@ -422,6 +430,72 @@ function createServer(options = {}) {
     }
     if (method === 'GET' && pathname === '/libs/jspdf.umd.min.js') {
       return serveStaticFile(res, path.join(ROOT_DIR, 'www', 'libs', 'jspdf.umd.min.js'), 'application/javascript; charset=utf-8');
+    }
+    if (method === 'GET' && (pathname === '/privacy-policy' || pathname === '/privacy')) {
+      return sendHtmlPage(res, 'Privacy Policy & Data Safety', `
+        <section>
+          <h2>Privacy Policy &amp; Data Safety</h2>
+          <p><strong>Last Updated:</strong> December 2026</p>
+          <h3>1. Free Access &amp; Guest Privacy</h3>
+          <p>Typing Thalaiva allows students to practice model passages in Guest Mode without registering or logging in. In guest mode, typing history stays local on your device and no personal identifying information is collected by our servers.</p>
+          <h3>2. Account Creation &amp; Authentication</h3>
+          <p>When a student creates an account or signs in via Google Sign-In / Firebase Authentication, we collect your Display Name, Email Address, optional mobile/institute fields, and Firebase UID solely to sync course enrollments, exam schedules, and receipts.</p>
+          <h3>3. Single-Device Security Policy</h3>
+          <p>To prevent unauthorized credential sharing and protect institute examination materials, each student account is restricted to one active device session at a time.</p>
+          <h3>4. Payments &amp; Billing</h3>
+          <p>Course checkout metadata and purchase confirmation receipts are stored securely to verify entitlements. We never store raw payment card numbers, UPI PINs, or banking passwords.</p>
+          <h3>5. Account Deletion &amp; Data Retention</h3>
+          <p>You can permanently delete your account and associated server data inside the app via <strong>Profile &rarr; Delete Account</strong> or request deletion online at <a href="/delete-account">Account Deletion Portal</a>.</p>
+          <h3>6. Contact Us</h3>
+          <p>For privacy or data safety requests: <a href="mailto:privacy@srikalaimagal.in">privacy@srikalaimagal.in</a> / <a href="mailto:kvntechnolabs@gmail.com">kvntechnolabs@gmail.com</a>.</p>
+        </section>
+      `);
+    }
+    if (method === 'GET' && pathname === '/delete-account') {
+      return sendHtmlPage(res, 'Delete Account & Data', `
+        <section>
+          <h2>Request Permanent Account Deletion</h2>
+          <p>Typing Thalaiva lets you erase your student account, Firebase profile, notification records, and backend enrollment metadata permanently.</p>
+          <h3>Option A — Inside the Android App</h3>
+          <ol><li>Open <strong>Typing Thalaiva</strong> on Android.</li><li>Go to the <strong>Profile</strong> tab.</li><li>Scroll to <strong>Account &amp; Access Tier</strong> and tap <strong>Delete Account</strong>, then confirm.</li></ol>
+          <h3>Option B — Request Deletion Without the App</h3>
+          <p>Email <a href="mailto:privacy@srikalaimagal.in">privacy@srikalaimagal.in</a> (or <a href="mailto:kvntechnolabs@gmail.com">kvntechnolabs@gmail.com</a>) from your registered Google/student email address with subject <code>Account Deletion Request - Typing Thalaiva</code>. Requests are processed within 7 business days.</p>
+          <p>If you created your account with Email &amp; Password, you may also delete it immediately below:</p>
+          <form id="delForm">
+            <label>Registered Student Email<input type="email" id="delEmail" required placeholder="student@example.com"></label>
+            <label>Password<input type="password" id="delPwd" required placeholder="Enter password"></label>
+            <button class="btn" type="submit">Permanently Delete My Account</button>
+            <div class="msg" id="delMsg"></div>
+          </form>
+        </section>
+        <script>
+          document.getElementById('delForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            var msg = document.getElementById('delMsg');
+            msg.style.color = '#334155';
+            msg.textContent = 'Verifying credentials...';
+            try {
+              var loginRes = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: document.getElementById('delEmail').value, password: document.getElementById('delPwd').value })
+              });
+              var loginData = await loginRes.json();
+              if (!loginRes.ok || !loginData.token) throw new Error(loginData.error || 'Authentication failed.');
+              var delRes = await fetch('/api/student/account', {
+                method: 'DELETE',
+                headers: { 'Authorization': 'Bearer ' + loginData.token }
+              });
+              if (!delRes.ok) throw new Error('Account deletion failed.');
+              msg.style.color = '#059669';
+              msg.textContent = 'Your server account and associated records have been permanently deleted.';
+            } catch (err) {
+              msg.style.color = '#dc2626';
+              msg.textContent = err.message || 'Unable to delete account.';
+            }
+          });
+        </script>
+      `);
     }
     if (method === 'GET' && pathname === '/api/payments/phonepe/redirect') {
       res.writeHead(200, {

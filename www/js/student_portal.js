@@ -639,6 +639,25 @@
       notifyToast('Signed out cleanly.');
     },
 
+    async deleteAccount() {
+      if (this.token && getApiBase()) {
+        try {
+          await this.api('/api/student/account', { method: 'DELETE' });
+        } catch (err) {
+          console.warn('[StudentPortal] Backend account delete note:', err?.message || err);
+        }
+      }
+      this.setToken(null);
+      this.dashboard = null;
+      this.setPendingIntent(null);
+      if (global.FirebaseService && typeof global.FirebaseService.deleteAccount === 'function') {
+        await global.FirebaseService.deleteAccount();
+      }
+      this.syncFirebaseServiceState(null, null);
+      this.renderInlineCards();
+      this.renderCoursesModalContent();
+    },
+
     // =========================================================================
     // COURSE CATALOG, COUPON CHECKOUT & ENROLLMENT
     // =========================================================================
