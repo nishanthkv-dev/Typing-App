@@ -131,3 +131,23 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
 - **Final Visual UI/UX Review (`2026-12-14`):**
   - Visually inspected Android 16 emulator screenshots (`emu_r87_notif_center.png`, `emu_r87_privacy_policy.png`) and small-screen (`320x568`, `360x640`) captures (`320x568_practice.png`, `320x568_profile.png`, `360x640_admin_login.png`).
   - Confirmed crisp typography, high contrast, zero clipping/overflow, and comfortable touch targets across all inspected screens. No further code changes required.
+
+
+---
+
+## 8. Final Integrated Release Audit (`integration/play-prep` @ `3c5dabb`)
+
+- **Git & Branch Integration:** All 5 specialist branches (`area1/android-native`, `area2/firebase-auth`, `area3/backend-security`, `area4/ui-workflows`, `area5/qa-compliance`) and subsequent UI/UX fixes (`8e4992a`, `2a5d8b3`, `3c5dabb`) are cleanly merged on `integration/play-prep` with no merge conflicts. `main` remains untouched at `a28814f`.
+- **Automated Test Evidence (2026-12-14):**
+  - `node run_master_regression.js`: **17/18 suites PASSED** (`test_auth_payment_security_audit.js`, `test_phonepe_checkout.js`, `test_firebase_integration.js`, `test_auth_and_access.js`, etc. all PASS). `run_playwright_qa.js` scored **81/82** (`ITEM_5_LINE_BUTTONS` failed: Line mode button height `36px` vs expected `~48px`).
+  - `node e2e_deep_qa.js`: **22/22 PASSED** (Tamil99, Tamil Typewriter, English Senior, COA 50-Mark Exam, 3 games, PDF scorecard, Admin login, Google Sign-In/logout/403-rollback/delete-account mocks).
+- **Emulator & Firebase Status:**
+  - `app-debug.apk` built (`BUILD SUCCESSFUL`) and verified on Android 16 `emulator-5554` (`test_emu_run87_live.js --local-only`: `4/4` local checks PASSED, zero `SCHEDULE_EXACT_ALARM` or FATAL logcat errors).
+  - **Untested Limitation:** Native Google Sign-In account selection & Firebase ID token exchange remain **NOT TESTED** on the emulator because no Google account is signed in on `emulator-5554`.
+- **Release Signing & Play Store Readiness:**
+  - `compileSdkVersion 36`, `targetSdkVersion 36`, `minSdkVersion 24`, `versionCode 1`, `versionName "1.0.0"`, `applicationId "in.srikalaimagal.typingthalaiva"`.
+  - Play Store listing (`PLAY_LISTING.md`), Privacy Policy & Data Safety modal, and in-app + web Account Deletion (`/api/student/account` + Firebase) are implemented and verified.
+- **Prioritized Blockers & Next Required User Decisions:**
+  1. **P0 — Physical Device / Internal Testing Google Sign-In:** Test native Google Sign-In with a real Google account on a physical Android device (e.g. Motorola `ZD222M4BQ7`) or via Play Console Internal Testing.
+  2. **P0 — India Google Play Billing Compliance:** Decide whether to integrate Google Play Billing (or India's User Choice Billing) for digital course upgrades before public Play Store submission, or keep PhonePe-only for internal testing only.
+  3. **P1 — CI Signed Release AAB & Render Deploy:** Merge `integration/play-prep` to `main` (when approved), trigger `buildRelease=true` in GitHub Actions to produce the signed `.aab`, and approve Render backend deployment.
