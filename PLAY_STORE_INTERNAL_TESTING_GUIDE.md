@@ -35,7 +35,7 @@
   - **Financial Info (if PhonePe in-app is retained):** Purchase history / order reference — *Course enrollment*.
   - **App Activity:** In-app course enrollments, quiz/exam status — *App functionality*.
   - **Account Deletion:** Supported in-app and via backend API.
-- **Permissions Declared (`AndroidManifest.xml`):** `INTERNET`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `VIBRATE`, `RECEIVE_BOOT_COMPLETED`.
+- **Permissions Declared (`AndroidManifest.xml` / merged Run `#87`):** `INTERNET`, `POST_NOTIFICATIONS`, `VIBRATE`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `READ_GSERVICES` *(restricted `SCHEDULE_EXACT_ALARM` removed)*.
 - **App Access Instructions for Reviewers:** Provide a dedicated demo student email/password (or Google test account) in Play Console → App content → App access so reviewers can test authenticated Dashboard & Course screens.
 
 ---
@@ -43,7 +43,7 @@
 ## 3. Internal Testing & Closed Testing Plan (New Personal Developer Account)
 
 Per Google Play Console requirements for **Personal developer accounts created on or after Nov 13, 2023**:
-1. **Internal Testing:** Upload the rebuilt signed `app-release.aab` (with `GOOGLE_SERVICES_JSON` included), create a tester list, and share the opt-in URL.
+1. **Internal Testing:** Upload Run `#87` signed `app-release.aab` (`SHA-256: 5D8A76F7163D30DAA47A9011FC5233383A8061288CFFC3D1D223CE9B035556BE`, with `GOOGLE_SERVICES_JSON` included), create a tester list, and share the opt-in URL.
 2. **Mandatory Closed Testing Gate Before Production:**
    - **Minimum Testers:** **12 opted-in testers** on the **Closed testing** track.
    - **Minimum Duration:** **14 continuous days** of active opt-in and real app usage/feedback.
