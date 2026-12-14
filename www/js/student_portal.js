@@ -423,6 +423,22 @@
       this.closeAuthModal();
       notifyToast(`✅ Signed in as ${res.user.name}`);
 
+      // Sync Name, Mobile & City into local profile fields automatically
+      try {
+        const pn = document.getElementById('profName');
+        const pm = document.getElementById('profMobile');
+        const pc = document.getElementById('profCity');
+        if (pn && res.user && res.user.name) pn.value = res.user.name;
+        if (pm && res.user && res.user.phone) pm.value = res.user.phone;
+        if (pc && res.user && res.user.city) pc.value = res.user.city;
+        if (typeof global.saveProfile === 'function') global.saveProfile();
+      } catch (_) {}
+
+      const needsDetails = res.user && (!String(res.user.phone || '').trim() || !String(res.user.city || '').trim());
+      if (needsDetails && !this.pendingIntent && typeof global.openGoogleOnboardingModal === 'function') {
+        global.openGoogleOnboardingModal(res.user);
+      }
+
       if (this.pendingIntent && this.pendingIntent.courseId) {
         const intent = this.pendingIntent;
         this.setPendingIntent(null);
