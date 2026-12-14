@@ -118,22 +118,73 @@ public class MainActivity extends BridgeActivity implements InputManager.InputDe
         notifyWebOfKeyboardStatus();
     }
 
+    static boolean isPhysicalAlphabeticKeyboard(boolean isVirtual, int sources, int keyboardType) {
+        return !isVirtual
+            && (sources & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
+            && keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+    }
+
+    static boolean isHardwareQwertyConfig(int keyboardConfig) {
+        return keyboardConfig == Configuration.KEYBOARD_QWERTY;
+    }
+
+    static String normalizeKeyboardName(String rawName) {
+        if (rawName == null) {
+            return "Standard Physical Keyboard";
+        }
+        String trimmed = rawName.trim();
+        return trimmed.isEmpty() ? "Standard Physical Keyboard" : trimmed;
+    }
+
+    static String quoteJsString(String value) {
+        String safe = value == null ? "" : value;
+        StringBuilder sb = new StringBuilder(safe.length() + 2);
+        sb.append('"');
+        for (int i = 0; i < safe.length(); i++) {
+            char c = safe.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\\\"); break;
+                case '"': sb.append("\\\""); break;
+                case '\b': sb.append("\\b"); break;
+                case '\f': sb.append("\\f"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                case '\u2028': sb.append("\\u2028"); break;
+                case '\u2029': sb.append("\\u2029"); break;
+                case '<': sb.append("\\u003c"); break;
+                case '>': sb.append("\\u003e"); break;
+                default:
+                    if (c < 0x20) {
+                        sb.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                    break;
+            }
+        }
+        sb.append('"');
+        return sb.toString();
+    }
+
+    static String buildKeyboardStatusJs(boolean connected, String deviceName) {
+        String quotedName = quoteJsString(normalizeKeyboardName(deviceName));
+        return "if(window.onOTGKeyboardStateChanged){ window.onOTGKeyboardStateChanged(" + connected + ", " + quotedName + "); }"
+            + "window.dispatchEvent(new CustomEvent('otg-keyboard-status', { detail: { connected: " + connected + ", deviceName: " + quotedName + " } }));";
+    }
+
     public boolean checkPhysicalKeyboardConnected() {
         if (inputManager != null) {
             int[] deviceIds = inputManager.getInputDeviceIds();
             for (int id : deviceIds) {
                 InputDevice device = inputManager.getInputDevice(id);
-                if (device != null && !device.isVirtual()) {
-                    int sources = device.getSources();
-                    if ((sources & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD 
-                        && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                        return true;
-                    }
+                if (device != null && isPhysicalAlphabeticKeyboard(device.isVirtual(), device.getSources(), device.getKeyboardType())) {
+                    return true;
                 }
             }
         }
         Configuration config = getResources().getConfiguration();
-        return config.keyboard != Configuration.KEYBOARD_NOKEYS;
+        return isHardwareQwertyConfig(config.keyboard);
     }
 
     public String getPhysicalKeyboardName() {
@@ -141,12 +192,8 @@ public class MainActivity extends BridgeActivity implements InputManager.InputDe
             int[] deviceIds = inputManager.getInputDeviceIds();
             for (int id : deviceIds) {
                 InputDevice device = inputManager.getInputDevice(id);
-                if (device != null && !device.isVirtual()) {
-                    int sources = device.getSources();
-                    if ((sources & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD 
-                        && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                        return device.getName();
-                    }
+                if (device != null && isPhysicalAlphabeticKeyboard(device.isVirtual(), device.getSources(), device.getKeyboardType())) {
+                    return normalizeKeyboardName(device.getName());
                 }
             }
         }
@@ -177,12 +224,8 @@ public class MainActivity extends BridgeActivity implements InputManager.InputDe
     private void notifyWebOfKeyboardStatus() {
         if (bridge == null || bridge.getWebView() == null) return;
         final boolean connected = checkPhysicalKeyboardConnected();
-        final String name = getPhysicalKeyboardName().replace("'", "\\'");
+        final String js = buildKeyboardStatusJs(connected, getPhysicalKeyboardName());
 
-        bridge.getWebView().post(() -> {
-            String js = "if(window.onOTGKeyboardStateChanged){ window.onOTGKeyboardStateChanged(" + connected + ", '" + name + "'); }" +
-                        "window.dispatchEvent(new CustomEvent('otg-keyboard-status', { detail: { connected: " + connected + ", deviceName: '" + name + "' } }));";
-            bridge.getWebView().evaluateJavascript(js, null);
-        });
+        bridge.getWebView().post(() -> bridge.getWebView().evaluateJavascript(js, null));
     }
 }
