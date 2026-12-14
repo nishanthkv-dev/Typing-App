@@ -29,9 +29,13 @@
 
 ---
 
-## Latest Verification Run (`2026-12-14`, Commit `eb9c73e` / CI Run `#87`)
+## Latest Verification Run (`2026-12-14`, Commit `eb9c73e` / CI Run `#87` + Area 5 QA Port)
 
-- **Master Regression (`run_master_regression.js`):** **18/18 PASS** (`TOTAL_SUITES_PASS: 18/18`, including `82/82` Playwright QA & Play Policy checks in `test_auth_payment_security_audit.js`)
-- **Deep E2E QA (`e2e_deep_qa.js`):** **22/22 PASS**
-- **Capacitor Sync (`npx cap sync android`):** **PASS** (exit `0`, `0.806s`)
+- **Master Regression (`npm run regression` / `node run_master_regression.js`):** **18/18 PASS** (`__dirname`-relative runner ported to repo root; includes `test_master_prompt_gate.js` using `os.tmpdir()` and `run_playwright_qa.js` `82/82` with `msedge` fallback)
+- **Deep E2E QA (`node e2e_deep_qa.js`):** **22/22 PASS** (`__dirname`-relative runner ported to repo root)
+- **Emulator Live Script (`test_emu_run87_live.js` + `emu_helper.js`):** Ported to repo root with `os.tmpdir()` output (`--out-dir` override) and `--local-only` / `--skip-remote-mutation` safety flag
+- **Play Listing Repo Validator (`validate-repo.mjs`):** **PASS** (22 required files, 20 references, 6 fixtures, 48 fixture files scanned for secret material)
+- **Read-Only `npm audit --json`:** **11 vulnerabilities** (2 critical: `cross-spawn`, `tar`; 6 high: `@capacitor-firebase/authentication`, `@capacitor/cli`, `firebase`, `@firebase/firestore`, `@firebase/firestore-compat`, `@grpc/grpc-js`; 3 moderate: `glob`, `minimatch`, `rimraf`). No `npm audit fix` applied (`@capacitor/cli` & `firebase` fixes are semver-major; `tar`/`glob`/`minimatch`/`rimraf` are CLI devDependencies).
+- **Local `backend/data/` Hygiene Note:** `git ls-files backend/data/` is clean (0 tracked files). An untracked, gitignored `test_gate_1795701743706.json` (`4,602` B) exists in the primary workspace `backend/data/` from an earlier run and can be removed locally if desired; `test_master_prompt_gate.js` now writes to `os.tmpdir()`.
+- **Capacitor Sync (`npx cap sync android`):** **PASS** (exit `0`, `0.806s` on `eb9c73e`)
 - **CI Workflow Run `#87`:** **PASS** (`49183369065`, `2m 45s`, signed Release APK & AAB verified)

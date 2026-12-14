@@ -124,6 +124,26 @@ function createFirebaseAdminManager(config = {}, overrides = {}) {
     return true;
   }
 
+  async function deleteAuthUser(uid) {
+    if (!uid || !isConfigured()) {
+      return { deleted: false, reason: 'not_configured_or_empty' };
+    }
+    const auth = getAuth();
+    if (!auth) {
+      return { deleted: false, reason: 'not_configured_or_empty' };
+    }
+    try {
+      await auth.deleteUser(uid);
+      return { deleted: true };
+    } catch (err) {
+      const code = err && (err.code || (err.errorInfo && err.errorInfo.code));
+      if (code === 'auth/user-not-found') {
+        return { deleted: false, reason: 'user_not_found' };
+      }
+      throw err;
+    }
+  }
+
   return {
     init,
     isConfigured,
@@ -132,7 +152,8 @@ function createFirebaseAdminManager(config = {}, overrides = {}) {
     getAuth,
     getFirestore,
     verifyFirebaseIdToken,
-    setUserClaims
+    setUserClaims,
+    deleteAuthUser
   };
 }
 

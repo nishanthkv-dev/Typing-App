@@ -76,6 +76,8 @@ jobs:
           node test_firebase_integration.js
           echo "=== 15. PhonePe Student Checkout & Status Polling Suite ==="
           node test_phonepe_checkout.js
+          echo "=== 16. Auth & Payment Security Audit Suite ==="
+          node test_auth_payment_security_audit.js
 
       - name: Configure Mobile Firebase & API Base (Optional Secrets/Vars)
         env:
@@ -105,11 +107,13 @@ jobs:
             const apiBase = (process.env.TYPING_API_BASE || "").trim().replace(/"/g, "");
             if (apiBase) {
               const html = fs.readFileSync("www/index.html", "utf8");
-              fs.writeFileSync(
-                "www/index.html",
-                html.replace("<meta name=\"tt-api-base\" content=\"\">", `<meta name="tt-api-base" content="${apiBase}">`),
-                "utf8"
-              );
+              const metaRe = /<meta\s+name="tt-api-base"\s+content="[^"]*">/i;
+              if (!metaRe.test(html)) {
+                console.error("ERROR: <meta name=\"tt-api-base\" content=\"...\"> tag not found in www/index.html.");
+                process.exit(1);
+              }
+              const updatedHtml = html.replace(metaRe, () => `<meta name="tt-api-base" content="${apiBase}">`);
+              fs.writeFileSync("www/index.html", updatedHtml, "utf8");
               console.log("Configured tt-api-base meta tag from repository variable.");
             }
           '

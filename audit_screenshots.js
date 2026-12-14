@@ -7,7 +7,9 @@ const outDir = path.resolve(__dirname, 'audit_shots');
 if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
 
 (async () => {
-  const browser = await chromium.launch();
+  let browser;
+  try { browser = await chromium.launch({ headless: true }); }
+  catch (e) { browser = await chromium.launch({ headless: true, channel: 'msedge' }); }
   
   // Test both mobile (360x740) and desktop (1280x800)
   const viewports = [

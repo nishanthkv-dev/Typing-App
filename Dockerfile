@@ -6,10 +6,11 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-# Copy backend API, separate Web Admin Portal, and Firebase compat libraries served to /libs/firebase
+# Copy backend API, separate Web Admin Portal, Firebase compat libraries, and jsPDF served under /libs
 COPY backend ./backend
 COPY admin ./admin
 COPY www/libs/firebase ./www/libs/firebase
+COPY www/libs/jspdf.umd.min.js ./www/libs/jspdf.umd.min.js
 
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0

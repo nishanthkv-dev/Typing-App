@@ -392,24 +392,17 @@
           const studentRef = db.collection('students').doc(userProfile.uid);
           const now = new Date().toISOString();
 
+          // Only write safe profile/session fields allowed by firestore.rules.
+          // Do not overwrite protected keys (uid, email, role, entitlement, status).
+          // The students/{uid}/sessions/{sessionId} subcollection is managed strictly by backend Admin SDK.
           await studentRef.set({
-            uid: userProfile.uid,
             name: userProfile.name,
-            email: userProfile.email,
             photoURL: userProfile.photoURL,
             lastLogin: now,
             activeSessionId: sessionId,
             deviceInfo: deviceInfo,
             sessionUpdatedAt: now
           }, { merge: true });
-
-          // Also record in session history subcollection
-          await studentRef.collection('sessions').doc(sessionId).set({
-            sessionId: sessionId,
-            deviceInfo: deviceInfo,
-            createdAt: now,
-            status: 'active'
-          });
         } catch (e) {
           console.warn('[FirebaseService] syncSessionToBackend warning:', e);
         }
@@ -566,18 +559,8 @@
       this.entitlement = newEntitlement;
       this.persistLocalSession();
 
-      // Sync to Firestore if authenticated
-      if (this.currentUser && this.currentUser.uid && window.firebase && window.firebase.firestore) {
-        try {
-          const db = window.firebase.firestore();
-          await db.collection('students').doc(this.currentUser.uid).set({
-            entitlement: newEntitlement,
-            updatedAt: now.toISOString()
-          }, { merge: true });
-        } catch(e) {
-          console.warn('[FirebaseService] activateCoursePackage sync error:', e);
-        }
-      }
+      // NOTE: Client-side Firestore writes to 'entitlement' are forbidden by firestore.rules.
+      // Authoritative entitlements are persisted strictly by the verified backend Admin SDK.
 
       // Update UI
       if (typeof window.populatePassageDropdown === 'function') {
@@ -725,27 +708,31 @@
      */
     async deleteAccount() {
       try {
-        const uid = this.currentUser ? this.currentUser.uid : null;
         if (this.sessionUnsubscribe) {
           try { this.sessionUnsubscribe(); } catch(e){}
           this.sessionUnsubscribe = null;
         }
 
-        // Delete from Firestore
-        if (uid && window.firebase && window.firebase.firestore) {
-          try {
-            const db = window.firebase.firestore();
-            await db.collection('students').doc(uid).delete();
-          } catch (e) {
-            console.warn('[FirebaseService] Firestore record delete note:', e);
+        // NOTE: Client-side Firestore deletion of students/{uid} is forbidden by firestore.rules.
+        // Cloud account data deletion is handled by the verified backend API (DELETE /api/student/account).
+
+        // Delete from native Capacitor Firebase Auth plugin if active
+        if (this.hasNativeCapacitorGoogleAuth()) {
+          const plugin = window.Capacitor.Plugins.FirebaseAuthentication;
+          if (plugin && typeof plugin.deleteUser === 'function') {
+            try {
+              await plugin.deleteUser();
+            } catch (e) {
+              console.warn('[FirebaseService] Native auth user delete note:', e);
+            }
           }
         }
 
-        // Delete from Firebase Auth
-        if (window.firebase && window.firebase.auth && window.firebase.auth().currentUser) {
+        // Delete from Web Firebase Auth if signed in
+        if (typeof window !== 'undefined' && window.firebase && window.firebase.auth && window.firebase.auth().currentUser) {
           try {
             await window.firebase.auth().currentUser.delete();
-          } catch(e) {
+          } catch (e) {
             console.warn('[FirebaseService] Auth user delete note:', e);
           }
         }

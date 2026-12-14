@@ -24,7 +24,8 @@
 | **End-to-End Signed-In Google Account Selection & Token Exchange** | **BLOCKED / NOT TESTED** | Native GMS `SignInActivity` launch & `Fix G-4` rollback verified (`PASS`), **but** full end-to-end Google OAuth account selection requires signing a Google account into `emulator-5554` or reconnecting Motorola `ZD222M4BQ7` with Run `#87` APK installed. |
 | **Google Play Billing Compliance (India)** | **BLOCKED** | Business decision required on Google Play Billing vs India Alternative Billing User Choice vs external-only checkout (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`). |
 | **Render Backend Production Deploy (`7e87892` -> `eb9c73e`)** | **BLOCKED** | Current production commit `7e87892` is live (`dbDriver: firestore`, `firebaseConfigured: true`); newer backend security/Resend/PhonePe v2 changes plus Play-required `/privacy-policy` & `/delete-account` HTML endpoints (`eb9c73e`) await explicit deployment approval. |
-| **Play Store Console Assets & Metadata** | **ASSETS READY (Console Form Pending)** | Fastlane package generated in `fastlane/metadata/android/en-US/` (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/1.txt`, `512x512` `icon.png`, `1024x500` `featureGraphic.png`, and `8` `1080x1920` screenshots). Public HTML `/privacy-policy` & `/delete-account` routes exist in `backend/server.js` (`eb9c73e`, awaiting Render deploy approval). Data Safety form, Content Rating, Play Console reviewer credentials, and optional custom `res/mipmap-*/ic_launcher.png` review (currently Capacitor stock icon) remain (`PLAY_LISTING.md`, `PLAY_STORE_INTERNAL_TESTING_GUIDE.md`). |
+| **Play Store Console Assets & Metadata** | **ASSETS READY (Console Form Pending)** | Fastlane package generated in `fastlane/metadata/android/en-US/` (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/1.txt`, `512x512` `icon.png`, `1024x500` `featureGraphic.png`, and `8` `1080x1920` screenshots), aligned with `PLAY_LISTING.md` and `PLAY_STORE_PRE_PUBLISH_PACK.md`. `validate-repo.mjs` passed. Public HTML `/privacy-policy` & `/delete-account` routes exist in `backend/server.js` (`eb9c73e`, awaiting Render deploy approval). Data Safety form, Content Rating, Play Console reviewer credentials, and optional custom `res/mipmap-*/ic_launcher.png` review (currently Capacitor stock icon) remain (`PLAY_LISTING.md`, `PLAY_STORE_INTERNAL_TESTING_GUIDE.md`). |
+| **Dependency Security Audit (`npm audit --json`, read-only)** | **REVIEWED (11 advisories, 0 auto-fix)** | `11` total advisories (`2` critical: `cross-spawn`, `tar`; `6` high: `@capacitor-firebase/authentication`, `@capacitor/cli`, `firebase`, `@firebase/firestore`, `@firebase/firestore-compat`, `@grpc/grpc-js`; `3` moderate: `glob`, `minimatch`, `rimraf`). CLI/tooling advisories (`@capacitor/cli`, `tar`, `glob`, `minimatch`, `rimraf`) are build-time devDependencies; `firebase`/`@grpc/grpc-js` require semver-major upgrade (`firebase@13.5.0`) and compatibility testing before upgrading. |
 
 ---
 
@@ -53,3 +54,174 @@ adb -s ZD222M4BQ7 install "C:\Users\Nishanth\.gemini\antigravity\brain\6daabe91-
 ```
 
 Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola to verify real Google account selection + backend Firebase ID-token login end-to-end.
+
+---
+
+## 4. Post-Integration Verification Checklist (After Merging Areas 1–5)
+
+1. Run `npx cap sync android` in the integrated branch to sync `www/**` changes into `android/`.
+2. Run `npm run regression` (`18/18` suites) and `node e2e_deep_qa.js` (`22/22` tests).
+3. Run `.\android\gradlew.bat testDebugUnitTest assembleDebug` (and release AAB build) and scan the resulting AAB offline with `gplay preflight --file app-release.aab --listings-dir ./fastlane/metadata/android --fail-on error`.
+4. Run `node test_emu_run87_live.js --local-only` on `emulator-5554` (or omit `--local-only` when testing live Render register/delete).
+5. Complete Play Billing decision (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`), deploy Render backend (`/privacy-policy` & `/delete-account`), and add Play App Signing SHA-1/SHA-256 to Firebase Console.
+
+---
+
+## 5. Integrated Branch Audit (`integration/play-prep` @ `7f6f37b`)
+
+### 5.1 Integration & Post-Merge Verification Evidence
+- **Git State:** `integration/play-prep` merges all 5 specialist branches (`area1/android-native`, `area2/firebase-auth`, `area3/backend-security`, `area4/ui-workflows`, `area5/qa-compliance`) cleanly with zero conflicts; `main` remains untouched at `a28814f`; zero pushes to `origin`.
+- **Test & Build Evidence:**
+  - `node run_master_regression.js`: `17/18` initial (`test_academics_drills_layout.js` failed solely on `\r\n` vs `\n` in `www/index.html`) -> after LF normalization, `test_academics_drills_layout.js` passed (`100%`) -> **18/18 suites passing**.
+  - `node e2e_deep_qa.js`: **22/22 PASSED** (`0` page errors, `%PDF-` `2,010,180` B).
+  - `node test_auth_payment_security_audit.js`: **ALL_AUTH_AND_PAYMENT_SECURITY_AUDIT_TESTS_PASSED**.
+  - `npx cap sync android` + `.\android\gradlew.bat testDebugUnitTest assembleDebug --no-daemon`: **BUILD SUCCESSFUL** (`2m 17s`).
+  - `node test_emu_run87_live.js --local-only` (`emulator-5554`, Android 16 / SDK 36): **4/4 PASSED** (Clean Boot, Send Test Notification with zero `SCHEDULE_EXACT_ALARM`/crash, Privacy Policy Section 5, zero FATAL Logcat errors; remote register/delete skipped via `--local-only`).
+
+### 5.2 Firebase & Android 16 Google Sign-In Audit
+- `android/app/google-services.json` (`project_id: typingthalaiva`, `package_name: in.srikalaimagal.typingthalaiva`) has 3 `type: 1` Android SHA-1 hashes (`5acc...` debug, `73f6...` upload keystore, `29a4...`) and `type: 3` Web OAuth client (`1063058977311-rdj90sp2641te7errsq6shncpvql3fth.apps.googleusercontent.com`) matching `www/js/firebase_config.js` and `GOOGLE_CLIENT_ID`.
+- **Physical Device Procedure (`ZD222M4BQ7`):** Connect over USB (`adb devices -l` -> `device`), uninstall older debug-signed build (`adb -s ZD222M4BQ7 uninstall in.srikalaimagal.typingthalaiva`), install signed release APK (`run87_release\apk\app-release.apk` or CI build from `integration/play-prep`), open **Profile -> Student Sign In -> Continue with Google**, select a Google account, and verify `VERIFIED STUDENT` badge + cold-restart persistence.
+
+### 5.3 Render Backend Deployment Prep & India Play Billing Compliance
+- **Pending Render Changes (`main..HEAD`):** `backend/server.js` (`ROOT_DIR` fix, `crypto` import for PhonePe v2 webhook, `X-Device-Session` fallback enforcement, `deleteAuthUser` + PII scrubbing on `DELETE /api/student/account`), `backend/firebaseAdmin.js` (`deleteAuthUser`), `backend/firestoreDb.js` (`exams` collection fetch), `backend/security.js` (`aud` fail-closed), `Dockerfile` (`jspdf.umd.min.js`). Deployment & rollback follow `RENDER_DEPLOYMENT_RUNBOOK.md` and `RELEASE_ROLLBACK_PLAN.md` (awaiting explicit approval).
+- **India Play Billing Policy:** Under Google Play Payments Policy & CCI-driven India rules, in-app digital courses require either **User Choice Billing (India)** (presenting Google Play Billing alongside PhonePe, 4% service fee reduction on alternative billing, and mandatory 24-hour reporting via Google's Alternative Billing / ExternalTransactions APIs) or **external web-only checkout** without in-app PhonePe links (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`). No PhonePe code was modified.
+
+### 5.4 Prioritized Remaining Blockers
+1. **[P0] Physical Device Google Sign-In (`ZD222M4BQ7`):** Reconnect phone and verify real Google account selection end-to-end.
+2. **[P0] Render Backend Deployment Approval:** Deploy `integration/play-prep` (once merged to `main` after approval) so `/privacy-policy`, `/delete-account`, and PhonePe/security fixes go live.
+3. **[P0] India Play Billing Decision:** Choose Web-only companion mode (Option A) vs User Choice Billing + Play Billing Library (Option B) vs Play Billing only (Option C).
+4. **[P1] Play Console Submission & App Signing SHA:** Upload signed `.aab`, register **Play App Signing** SHA-1/SHA-256 in Firebase Console, and complete Data Safety, Content Rating, and 12-tester / 14-day Closed Testing.
+
+---
+
+## 6. Emulator-Only Final Release Preparation (`integration/play-prep` @ `ad190a4`)
+
+- **Google Account Availability on `emulator-5554` (`medium_phone`, Android 16 / SDK 36):** `adb shell dumpsys account` confirmed `GoogleAccountAuthenticatorService` is installed, but **zero `com.google` accounts are signed in**. Per security rules (no personal credentials, no invented accounts), **real Google account selection inside GMS `SignInActivity` remains BLOCKED / NOT TESTED** on the emulator. (Native GMS `SignInActivity` launch, Firebase Auth registration/login/logout/session persistence, and `Delete Account` are verified.)
+- **Signed Release AAB Validation (`Run #87` `app-release.aab`):** `jarsigner -verify` -> **`jar verified.`**; `keytool -printcert -jarfile` confirmed `CN=Typing Thalaiva, OU=K V N Techno Labs, O=Sri Kalaimagal Technical Institute, L=Gummidipoondi, ST=Tamil Nadu, C=IN`, `SHA1: 73:F6:1D:56:11:19:4D:76:E9:8D:34:A0:89:9D:70:1A:BF:CC:8E:33`, `SHA256: 72:22:4B:BC:0F:9C:22:2D:5C:84:51:58:EB:29:92:31:A2:BF:39:E8:F7:4D:AF:B2:F7:D5:42:8F:AF:6B:E7:ED`. *(Note: `integration/play-prep` has local code improvements beyond `eb9c73e`; once merged to `main` after approval, trigger CI `workflow_dispatch` `buildRelease=true` to produce an updated signed `.aab`.)*
+- **India Play Billing Recommendation:** Adopt **Option A (external web-only checkout)** for the fastest Play Store launch with zero Play Billing SDK/24-hour `ExternalTransactions` API integration, or **Option B (India User Choice Billing)** if keeping PhonePe in-app is a business requirement (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`).
+
+
+---
+
+## 7. Mobile UI/UX & Older-Device Audit (2026-12-14)
+
+- **Branch:** `integration/play-prep`
+- **Viewports & Conditions Audited:** `320x568`, `360x640`, `375x667`, `390x844`, `412x915`, `768x1024`, `1280x800`, `640x360` (landscape), `320x568` at `130%` font scaling with long student name, and `/admin/login.html` (`360x640`).
+- **Issues Found & Fixed in `www/index.html`:**
+  1. **Compact Header Tool Buttons (`<=390px`):** `.tool-btn` shrunk to `28x29px`/`29x29px` on small screens; updated `@media (max-width: 390px)` to `36px x 36px` (`font-size: 14px`) for comfortable tapping.
+  2. **Games Back Button (`#btnGamesBackToDashboard`):** Height was `25px`; added `.test-back-btn` with `min-height: 36px; padding: 6px 12px; display: inline-flex; align-items: center;`.
+  3. **Older-Device WebView Performance:** Removed infinite `@keyframes flamePulse` animation on `.streak-flame` (replaced with `display: inline-block;`) to eliminate continuous repaints.
+  4. **Touch Responsiveness & Reduced Motion:** Added `button, a, select, input, textarea { touch-action: manipulation; }` to eliminate 300ms tap delay on older Android WebViews, and added `@media (prefers-reduced-motion: reduce)`.
+- **Verification Results:**
+  - **Multi-Viewport Playwright Audit (`scratch/ui_ux_audit.js`):** `0px` horizontal overflow across all tested viewports (`320px`–`1280px` + `130%` font scaling); findings reduced from `40` to `28` (remaining `<36px` items are intentional compact inline controls).
+  - **Capacitor Sync:** `npx cap sync android` — PASS (`0.467s`).
+  - **Master Regression (`node run_master_regression.js`):** `18/18` suites PASSED (`0` failed, `321.1s`).
+  - **Deep E2E QA (`node e2e_deep_qa.js`):** `22/22` PASSED.
+  - **Android Debug Build (`.\gradlew.bat assembleDebug --no-daemon`):** `BUILD SUCCESSFUL in 2m 7s`.
+  - **Android 16 Emulator (`emulator-5554`, `node test_emu_run87_live.js --local-only`):** `4/4` local checks PASSED (`2` live network/account tests skipped via `--local-only`).
+- **Second-Pass Audit Classification (28 -> 18 findings):**
+  1. **Genuine UI/UX & Accessibility Issues (Fixed):**
+     - `#btnSettingsAccordion` (`.accordion-toggle` was `29px` tall): updated `min-height: 36px; padding: 8px 0;` — now `>=36px` and no longer flagged.
+     - `.ghostbtn` (`Backup JSON`, `Export CSV`, `Restore Reports`, `Privacy Policy & Data` were `31px` tall): added `min-height: 36px;` to `.solidbtn, .ghostbtn` — now `36px` tall.
+  2. **False Positives / Acceptable Behavior (18 remaining):**
+     - `games` tab `navClipped: 7`: bottom navigation bar is intentionally hidden in full-screen Games mode.
+     - `320x568_font130` `overflowX: 0`: informational log confirming zero horizontal overflow at `130%` font scale.
+     - `412x915` `.tool-btn` (`32x32px`): compact header icons on `>390px` viewports (`36x36px` applied on `<=390px`).
+- **Second-Pass Verification:** `npx cap sync android` (`0.861s`), `ui_ux_audit.js` (`18` findings, `0px` horizontal overflow), `node e2e_deep_qa.js` (`22/22 PASSED`).
+- **Final Visual UI/UX Review (`2026-12-14`):**
+  - Visually inspected Android 16 emulator screenshots (`emu_r87_notif_center.png`, `emu_r87_privacy_policy.png`) and small-screen (`320x568`, `360x640`) captures (`320x568_practice.png`, `320x568_profile.png`, `360x640_admin_login.png`).
+  - Confirmed crisp typography, high contrast, zero clipping/overflow, and comfortable touch targets across all inspected screens. No further code changes required.
+
+
+---
+
+## 8. Final Integrated Release Audit (`integration/play-prep` @ `3c5dabb`)
+
+- **Git & Branch Integration:** All 5 specialist branches (`area1/android-native`, `area2/firebase-auth`, `area3/backend-security`, `area4/ui-workflows`, `area5/qa-compliance`) and subsequent UI/UX fixes (`8e4992a`, `2a5d8b3`, `3c5dabb`) are cleanly merged on `integration/play-prep` with no merge conflicts. `main` remains untouched at `a28814f`.
+- **Automated Test Evidence (2026-12-14):**
+  - `node run_master_regression.js`: **17/18 suites PASSED** (`test_auth_payment_security_audit.js`, `test_phonepe_checkout.js`, `test_firebase_integration.js`, `test_auth_and_access.js`, etc. all PASS). `run_playwright_qa.js` scored **81/82** (`ITEM_5_LINE_BUTTONS` failed: Line mode button height `36px` vs expected `~48px`).
+  - `node e2e_deep_qa.js`: **22/22 PASSED** (Tamil99, Tamil Typewriter, English Senior, COA 50-Mark Exam, 3 games, PDF scorecard, Admin login, Google Sign-In/logout/403-rollback/delete-account mocks).
+- **Emulator & Firebase Status:**
+  - `app-debug.apk` built (`BUILD SUCCESSFUL`) and verified on Android 16 `emulator-5554` (`test_emu_run87_live.js --local-only`: `4/4` local checks PASSED, zero `SCHEDULE_EXACT_ALARM` or FATAL logcat errors).
+  - **Untested Limitation:** Native Google Sign-In account selection & Firebase ID token exchange remain **NOT TESTED** on the emulator because no Google account is signed in on `emulator-5554`.
+- **Release Signing & Play Store Readiness:**
+  - `compileSdkVersion 36`, `targetSdkVersion 36`, `minSdkVersion 24`, `versionCode 1`, `versionName "1.0.0"`, `applicationId "in.srikalaimagal.typingthalaiva"`.
+  - Play Store listing (`PLAY_LISTING.md`), Privacy Policy & Data Safety modal, and in-app + web Account Deletion (`/api/student/account` + Firebase) are implemented and verified.
+- **Prioritized Blockers & Next Required User Decisions:**
+  1. **P0 — Physical Device / Internal Testing Google Sign-In:** Test native Google Sign-In with a real Google account on a physical Android device (e.g. Motorola `ZD222M4BQ7`) or via Play Console Internal Testing.
+  2. **P0 — India Google Play Billing Compliance:** Decide whether to integrate Google Play Billing (or India's User Choice Billing) for digital course upgrades before public Play Store submission, or keep PhonePe-only for internal testing only.
+  3. **P1 — CI Signed Release AAB & Render Deploy:** Merge `integration/play-prep` to `main` (when approved), trigger `buildRelease=true` in GitHub Actions to produce the signed `.aab`, and approve Render backend deployment.
+
+
+---
+
+## 9. Final Forensic QA & Student-Centred Release Report (2026-12-14)
+
+### 9.1 Execution Summary
+- **Branch:** `integration/play-prep`
+- **Starting Commit:** `d945d28`
+- **Estimated vs Actual Duration:** Estimated 12–15 min; actual ~16 min including full 18-suite regression, 22 E2E, `assembleDebug`, and `emulator-5554` verification.
+- **Working-Tree Policy:** Local commit only on `integration/play-prep` (no push to `origin`, no merge to `main`, no Render deploy, no Play Store publish).
+
+### 9.2 Forensic Investigation
+- **Playwright `ITEM_5_LINE_BUTTONS` Root Cause:** `transition: all .15s ease` on `.solidbtn, .ghostbtn` animated `height` (`36px` -> `48px` over `150ms`) when `run_playwright_qa.js` switched immediately from `window.startTest('scrolling')` (after a `getBoundingClientRect()` layout flush) to `window.startTest('line')`, causing the immediate `getBoundingClientRect().height` check to sample mid-transition (`36px`).
+- **Fix Applied (`www/index.html`):** Replaced `transition: all .15s ease` across 12 button/card rules with explicit non-layout transitions (`transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;`), preserving press feedback while eliminating layout-thrashing height animations on older Android WebViews.
+- **Final Verified Test Results:**
+  - `npx cap sync android`: **PASS** (`0.651s`).
+  - `node run_playwright_qa.js`: **82/82 PASSED** (`ITEM_5_LINE_BUTTONS` `48px` / `38px`).
+  - `node run_master_regression.js`: **18/18 suites PASSED** (`0` failed, `234.2s`, including `test_auth_payment_security_audit.js`, `test_phonepe_checkout.js`, `test_firebase_integration.js`, `test_auth_and_access.js`).
+  - `node e2e_deep_qa.js`: **22/22 PASSED**.
+  - `.\gradlew.bat assembleDebug --no-daemon`: **BUILD SUCCESSFUL** (`2m 24s`).
+  - `emulator-5554` (`node test_emu_run87_live.js --local-only`): **4/4 local checks PASSED**, zero `SCHEDULE_EXACT_ALARM` or FATAL logcat errors (`2` remote/live account checks skipped via `--local-only`).
+
+### 9.3 Student-Centred UI/UX Audit Summary
+- **Screens Reviewed:** Dashboard (`Studio`), `Drills`, `Games`, `Analytics`, `History`, `Profile`, `Practice` (English, Tamil99, Tamil Typewriter, Page/Line/Parallel/Manual), `Notification Center`, `Privacy Policy & Data Safety`, and `Admin Login`.
+- **Severity Breakdown:** `0` P0, `0` P1 (resolved in prior commits `8e4992a`/`2a5d8b3` + current non-layout transition fix), `0` P2 regressions; small-screen (`320x568`, `360x640`) and Android 16 emulator screenshots visually confirmed crisp contrast, zero horizontal overflow, visible above-the-fold DoTE + English/Tamil language cards, and comfortable touch targets (`>=36px` general, `48px` Line mode).
+
+### 9.4 Student Usability Assessment
+- A beginner student can immediately see their streak/usage summary, DoTE exam context, and English / Tamil (Tamil99) practice entry points on the first screen, start typing with clear word highlighting and error feedback, view/download PDF scorecards in History, and navigate cleanly via the 7-tab bottom bar without dead ends.
+
+### 9.5 Remaining Blockers & Final Recommendation
+- **Remaining Blockers:**
+  1. **Native Google Sign-In:** **NOT TESTED** on `emulator-5554` (no Google account signed in); requires physical device or Play Console Internal Testing verification.
+  2. **India Google Play Billing Compliance:** User decision required before public Play Store submission (Google Play Billing / User Choice Billing vs internal testing).
+  3. **Signed Release AAB & Render Deploy:** Requires authorized merge of `integration/play-prep` to `main`, CI `buildRelease=true` run, and Render deployment approval.
+- **Final Recommendation:** **Functionally and UX ready for Play Console Internal Testing** once authorized to merge to `main`, build the signed `.aab`, and verify native Google Sign-In on a physical device. **Not yet ready for public Play Store Production** until native Google Sign-In is live-verified and the India Play Billing decision is finalized.
+
+
+---
+
+## 10. Final Student Usability Validation & Release Readiness (2026-12-14)
+
+- **Starting Commit:** `923a041` on `integration/play-prep`
+- **Verified Automated & Device Baseline (from `923a041`):**
+  - Playwright QA: `82/82 PASSED`
+  - Master Regression: `18/18 suites PASSED`
+  - Deep E2E QA: `22/22 PASSED` (covers English Senior, Tamil99, Tamil Typewriter, COA 50-Mark Exam, 3 games, PDF scorecard, History, Admin login, and Auth/Delete mocks)
+  - Android Debug APK (`assembleDebug`): `BUILD SUCCESSFUL`
+  - Android 16 Emulator (`emulator-5554`): `4/4` local checks PASSED
+
+### 10.1 Student Usability Simulation (Simulated vs Real Students)
+- **Simulated Journeys Tested:** Dashboard (`Studio`) -> Language selection (`English` / `Tamil99` / `Tamil Typewriter`) -> Practice session (`Page` / `Line` / `Parallel` / `Manual`) -> Mistake feedback -> Scorecard & PDF History -> `COA` / `Games` / `Analytics` / `Profile`.
+- **Remaining UX Observations (No Code Changes Required):**
+  - Beginners see a clear hero greeting, DoTE context card, and English/Tamil shortcuts on the first screen (`zero` uncaught `pageerror`s in Playwright).
+  - **Limitation:** Simulated Playwright/emulator runs are **not** a substitute for live testing with real beginner students on physical devices (especially Tamil99 / Typewriter physical OTG keyboard muscle-memory workflows).
+
+### 10.2 Native Google Sign-In Status
+- **Verified Configuration:** Package `in.srikalaimagal.typingthalaiva`, `android/app/google-services.json` present locally, upload certificate SHA-1 (`73:F6:1D:56:11:19:4D:76:E9:8D:34:A0:89:9D:70:1A:BF:CC:8E:33`) and SHA-256 (`72:22:4B:BC:0F:9C:22:2D:5C:84:51:58:EB:29:92:31:A2:BF:39:E8:F7:4D:AF:B2:F7:D5:42:8F:AF:6B:E7:ED`) documented; G-1/G-2/G-3/G-4 auth/logout/403-rollback behaviors verified via E2E mocks.
+- **Untested:** Real Google account picker, Play App Signing SHA-1/SHA-256 registration in Firebase Console (after Play Console generates the app signing key), and live backend Firebase ID token exchange remain **NOT TESTED** until run on a physical device or Play Console Internal Testing track with a signed-in Google account.
+
+### 10.3 Release Configuration & Billing Decision
+- **Android Release Config (`android/app/build.gradle`):** `applicationId "in.srikalaimagal.typingthalaiva"`, `versionCode 1`, `versionName "1.0.0"`, `minSdkVersion 24`, `targetSdkVersion 36`, `compileSdkVersion 36`, release signing via `KEYSTORE_PATH` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`.
+- **Privacy, Data Safety & Account Deletion:** Privacy Policy & Data Safety modal verified on `emulator-5554`; in-app + web Account Deletion (`/api/student/account` + Firebase) verified in E2E (`Play-Del`).
+- **Billing Architecture Decision:** PhonePe checkout is preserved without modification (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`). Public Play Store release in India requires deciding whether to integrate Google Play Billing / India User Choice Billing for digital course purchases; Internal Testing can proceed without public store billing exposure.
+
+### 10.4 Exact Commands & Approvals Needed for Release
+1. **Approve & Merge to `main`:** `git checkout main && git merge integration/play-prep && git push origin main`
+2. **Generate Signed Release AAB & APK in CI:** Trigger `.github/workflows/build-apk.yml` (`workflow_dispatch` with `buildRelease=true`) using GitHub secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `GOOGLE_SERVICES_JSON`).
+3. **Approve Render Backend Deployment:** Deploy latest `main` to `typing-thalaiva-backend` on Render and run `/api/health` + smoke checks.
+4. **Play Console Internal Testing & Firebase App Signing Fingerprint:** Upload `.aab` to Internal Testing, copy the **Google Play App Signing** SHA-1 & SHA-256 into Firebase Console, and verify live Google Sign-In on a physical Android device.
+
+### 10.5 Final Recommendation
+- **Status:** **READY FOR INTERNAL TESTING** (NOT READY for public Closed/Production Play Store release yet).
+- **Why:** All automated QA (`82/82` Playwright, `18/18` regression, `22/22` E2E), UI/UX mobile audits, debug APK build, and `emulator-5554` local checks pass. Public release remains gated on (1) live native Google Sign-In verification with a real Google account + Play App Signing SHA registration, (2) the India Google Play Billing decision, and (3) authorized `main` merge, CI signed `.aab` generation, and Render backend deployment.

@@ -918,9 +918,9 @@ body {
     gap: 3px;
   }
   .tool-btn {
-    width: 29px !important;
-    height: 29px !important;
-    font-size: 12.5px !important;
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 14px !important;
   }
   .streak-chip {
     padding: 2px 5px !important;
@@ -948,8 +948,12 @@ body {
   font-weight: 800;
   color: var(--amber);
 }
-.streak-flame { animation: flamePulse 1.8s infinite ease-in-out; }
-@keyframes flamePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.streak-flame { display: inline-block; }
+button, a, select, input, textarea { touch-action: manipulation; }
+.test-back-btn { min-height: 36px; padding: 6px 12px; display: inline-flex; align-items: center; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
 
 .tool-btn {
   width: 36px;
@@ -963,7 +967,7 @@ body {
   font-size: 16px;
   cursor: pointer;
   color: var(--ink-soft);
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
   box-shadow: var(--card-shadow);
 }
 .tool-btn:active { transform: scale(0.92); }
@@ -1135,7 +1139,7 @@ body {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1173,7 +1177,7 @@ body {
   color: var(--ink);
   outline: none;
   appearance: none;
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
 }
 .custom-select-wrap select:focus {
   border-color: var(--primary);
@@ -1251,7 +1255,7 @@ body[data-theme="golden"] select option {
   background: var(--bg-main);
   padding: 10px 6px;
   text-align: center;
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
 }
 .time-pill-content b {
   display: block;
@@ -1280,10 +1284,11 @@ body[data-theme="golden"] select option {
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  min-height: 36px;
   background: none;
   border: none;
   cursor: pointer;
-  padding: 4px 0;
+  padding: 8px 0;
   font-family: inherit;
   font-size: 14px;
   font-weight: 800;
@@ -1377,7 +1382,7 @@ body[data-theme="golden"] select option {
   padding: 14px 16px;
   cursor: pointer;
   box-shadow: var(--card-shadow);
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
   position: relative;
   overflow: hidden;
 }
@@ -1428,7 +1433,7 @@ body[data-theme="golden"] select option {
   font-weight: 800;
   margin-left: 10px;
   flex-shrink: 0;
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
 }
 .launch-mode-card:hover .mode-launch-arrow {
   background: var(--primary);
@@ -1450,7 +1455,7 @@ body[data-theme="golden"] select option {
   padding: 16px 14px;
   cursor: pointer;
   box-shadow: var(--card-shadow);
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1505,7 +1510,7 @@ body[data-theme="golden"] select option {
   font-weight: 700;
   padding: 4px 2px;
   border-radius: 10px;
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
   outline: none !important;
   -webkit-tap-highlight-color: transparent !important;
   flex: 1 1 0;
@@ -1580,7 +1585,7 @@ body[data-theme="golden"] select option {
   cursor: pointer;
   text-align: left;
   box-shadow: var(--card-shadow);
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
   outline: none;
   font-family: inherit;
 }
@@ -1630,7 +1635,7 @@ body[data-theme="golden"] select option {
   color: var(--muted);
   cursor: pointer;
   font-family: inherit;
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
 }
 .filter-pill.active {
   background: var(--primary);
@@ -1645,7 +1650,7 @@ body[data-theme="golden"] select option {
   border-radius: 12px;
   margin-bottom: 10px;
   overflow: hidden;
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
 }
 .history-item-header {
   padding: 10px 12px;
@@ -2644,6 +2649,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
   font-family: inherit;
   font-weight: 700;
   font-size: 13.5px;
+  min-height: 36px;
   border-radius: 14px;
   padding: 13px 18px;
   cursor: pointer;
@@ -2651,7 +2657,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: all .15s ease;
+  transition: transform .15s ease, opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
 }
 .solidbtn {
   background: var(--primary-gradient);
@@ -3092,13 +3098,13 @@ body:has(#screen-test.active) .bottom-nav-bar {
       </div>
       
       <div class="header-tools">
-        <button class="tool-btn otg-tool-btn" id="btnOTGStatus" onclick="OTGKeyboardService.openConnectScreen()" title="Connect Physical Keyboard (Wired & Bluetooth)">⌨️<span class="otg-dot disconnected" id="hdrOTGDot"></span></button>
+        <button class="tool-btn otg-tool-btn" id="btnOTGStatus" aria-label="Connect Physical Keyboard" onclick="OTGKeyboardService.openConnectScreen()" title="Connect Physical Keyboard (Wired & Bluetooth)">⌨️<span class="otg-dot disconnected" id="hdrOTGDot"></span></button>
         <div class="streak-chip" title="Daily Practice Streak">
           <span class="streak-flame">🔥</span>
           <span id="hdrStreakVal">0</span>d
         </div>
-        <button class="tool-btn notif-bell-btn" id="btnNotifCenter" onclick="NotificationService.openCenter()" title="Notifications">🔔<span class="notif-badge" id="hdrNotifBadge" style="display:none;">0</span></button>
-        <button class="tool-btn" id="btnFullscreen" onclick="toggleFullscreen()" title="Toggle Fullscreen">⛶</button>
+        <button class="tool-btn notif-bell-btn" id="btnNotifCenter" aria-label="Notifications" onclick="NotificationService.openCenter()" title="Notifications">🔔<span class="notif-badge" id="hdrNotifBadge" style="display:none;">0</span></button>
+        <button class="tool-btn" id="btnFullscreen" aria-label="Toggle Fullscreen" onclick="toggleFullscreen()" title="Toggle Fullscreen">⛶</button>
         <div class="avatar-pill" id="hdrAvatarWrap" onclick="switchTab('profile')" title="Student Profile">
           <img id="hdrAvatarImg" alt="Profile" src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%232563eb'/%3E%3Cpath d='M14 54C14 46 22 42 32 42C42 42 50 46 50 54' fill='%2360a5fa' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='32' cy='28' r='14' fill='%23fed7aa'/%3E%3C/svg%3E">
         </div>
@@ -3908,7 +3914,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
       <footer class="app-footer powered-by-banner">Typing Thalaiva is powered by <b>K V N Techno Labs</b></footer>
     </div>
 
-    <!-- BOTTOM NAVIGATION BAR (5 TABS) -->
+    <!-- BOTTOM NAVIGATION BAR (7 TABS) -->
     <nav class="bottom-nav-bar">
       <button class="nav-tab-item active" id="btnTabSpeed" onclick="switchTab('speed')">
         <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/><path d="M12.5 7h-1v6l5.25 3.15.5-.82-4.75-2.83z"/></svg>
@@ -5009,7 +5015,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
     </div>
 
     <div style="flex:1;overflow-y:auto;font-size:12.5px;color:var(--ink-soft);line-height:1.6;padding-right:4px;">
-      <p style="margin-top:0;"><b>Last Updated:</b> November 2026</p>
+      <p style="margin-top:0;"><b>Last Updated:</b> December 2026</p>
       
       <h4 style="font-size:13.5px;color:var(--ink);margin:12px 0 4px;">1. Free Access &amp; Guest Privacy</h4>
       <p>Typing Thalaiva allows students to practice model passages in <b>Guest Mode without registering or logging in</b>. In guest mode, no personal identifying information (PII) is collected or transmitted to external servers.</p>
@@ -7311,7 +7317,7 @@ function renderMistakesBreakdown(r){
   $('mbSumTotal').textContent = r.errors;
 
   const minutes = Math.max(secsElapsed,1)/60;
-  const marksLine = r.marks!==null ? `Marks = ${r.total} − (${r.errors} × 1.8) = ${r.marks}  |  ` : '';
+  const marksLine = r.marks!==null ? `Marks = ${r.total} − (${r.errors} × ${r.factor || 1.8}) = ${r.marks}  |  ` : '';
   $('mbFormulaLine').textContent =
     `${marksLine}Net WPM = (correct chars ÷ 5) ÷ minutes = ${r.netWpm} wpm  |  ` +
     `Gross WPM = (all typed chars ÷ 5) ÷ minutes = ${r.grossWpm} wpm  |  Accuracy: ${r.accuracy}%`;
@@ -7537,9 +7543,9 @@ const MODAL_CONTENT = {
       <ul style="padding-left:18px;margin-bottom:12px;">
         <li><b>Junior Grade Speed:</b> 30 WPM minimum requirement. 10 minutes duration.</li>
         <li><b>Senior Grade Speed:</b> 45 WPM minimum requirement. 10 minutes duration.</li>
-        <li><b>Mistake Deduction:</b> 1.8 marks deducted per mistake from total 100 marks.</li>
+        <li><b>Mistake Deduction:</b> 1.8 marks deducted per mistake for Junior (1.25 marks for Senior) from total 100 marks.</li>
         <li><b>COA Examination:</b> 50 marks practical touch-typing evaluation.</li>
-        <li><b>Pass Mark:</b> Minimum 45% marks required to qualify for certificate.</li>
+        <li><b>Pass Mark:</b> Minimum 60% marks required to qualify for certificate.</li>
       </ul>
       <p style="color:var(--primary);font-weight:700;">Sri Kalaimagal Typewriting Institute prepares you with authentic model papers &amp; exact exam timing.</p>
     </div>`
@@ -9444,8 +9450,11 @@ function registerBackButton() {
     const biryaniModal = document.getElementById('biryaniUpgradeModal');
     if (isVisibleOverlay(biryaniModal)) { closeBiryaniUpgradeModal(); return true; }
 
-    const authModal = document.getElementById('authGateModal');
-    if (isVisibleOverlay(authModal)) { authModal.style.display = 'none'; return true; }
+    const portalModalIds = ['studentAuthModal', 'studentCoursesModal', 'courseCheckoutModal', 'deviceRevokedModal', 'modalPrivacyPolicy'];
+    for (const mId of portalModalIds) {
+      const mEl = document.getElementById(mId);
+      if (isVisibleOverlay(mEl)) { mEl.style.display = 'none'; return true; }
+    }
 
     const openModalEl = document.querySelector('.modalbg.open, .modalbg.show');
     if (openModalEl) { closeModal(); return true; }
@@ -9589,11 +9598,11 @@ function renderUpgradeAuthSection() {
       <div style="background:var(--bg-main);border:1px solid var(--card-border);border-radius:14px;padding:14px;">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
           <div style="width:36px;height:36px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;">
-            ${user.name ? user.name[0].toUpperCase() : 'S'}
+            ${user.name ? esc(user.name[0].toUpperCase()) : 'S'}
           </div>
           <div style="flex:1;overflow:hidden;">
-            <div style="font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${user.name || 'Verified Student'}</div>
-            <div style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${user.email || 'Google Account'}</div>
+            <div style="font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(user.name || 'Verified Student')}</div>
+            <div style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(user.email || 'Google Account')}</div>
           </div>
           <span style="font-size:9.5px;font-weight:800;background:rgba(16,185,129,0.15);color:#10b981;padding:3px 8px;border-radius:9999px;">AUTHENTICATED</span>
         </div>
@@ -9663,7 +9672,7 @@ async function handlePurchaseActivation(planId) {
   }
 
   if (typeof toast === 'function') {
-    toast('⚠️ Online payment & coupon verification requires a live backend connection (Coming Soon).');
+    toast('⚠️ Online payment & coupon verification requires a live backend connection. Check your internet connection or sign in to continue.');
   }
 }
 
@@ -9758,11 +9767,11 @@ function renderAccountAccessCard() {
       <div style="background:var(--bg-main);border:1px solid var(--card-border);border-radius:14px;padding:14px;margin-bottom:12px;">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
           <div style="width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,var(--primary),#6366f1);color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;box-shadow:0 3px 8px rgba(37,99,235,0.3);">
-            ${user.name ? user.name[0].toUpperCase() : 'S'}
+            ${user.name ? esc(user.name[0].toUpperCase()) : 'S'}
           </div>
           <div style="flex:1;overflow:hidden;">
-            <div style="font-size:14px;font-weight:900;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${user.name || 'Registered Student'}</div>
-            <div style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${user.email || 'Google Authentication'}</div>
+            <div style="font-size:14px;font-weight:900;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(user.name || 'Registered Student')}</div>
+            <div style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(user.email || 'Google Authentication')}</div>
           </div>
         </div>
 

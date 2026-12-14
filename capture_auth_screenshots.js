@@ -2,7 +2,9 @@ const { chromium } = require('playwright');
 const path = require('path');
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  let browser;
+  try { browser = await chromium.launch({ headless: true }); }
+  catch (e) { browser = await chromium.launch({ headless: true, channel: 'msedge' }); }
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 }, // iPhone 12/13/14 mobile viewport
     deviceScaleFactor: 2

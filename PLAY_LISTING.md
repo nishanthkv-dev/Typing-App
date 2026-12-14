@@ -23,9 +23,9 @@
 - **App Name (15 / 30 chars):** `Typing Thalaiva` (`VERIFIED`: `capacitor.config.json`)
 - **Category:** `Education` (`STRONGLY INFERRED`: typing tutor & COA exam practice)
 - **App vs. Game Classification:** `App` (`VERIFIED`: primary purpose is typing education & exam prep; arcade drills are secondary)
-- **Short Description (74 / 80 chars):**
-  `Practice Tamil & English typing with Tamil99, Typewriter, OTG & COA drills`
-- **Full Description (687 / 4,000 chars):**
+- **Short Description (75 / 80 chars):**
+  `Practice Tamil & English typing with Tamil99, Typewriter, OTG & COA drills.`
+- **Full Description (741 / 4,000 chars, LF-normalized; matches `fastlane/metadata/android/en-US/full_description.txt`):**
   > Typing Thalaiva is an independent educational typing practice application developed by K V N Techno Labs for learners practicing Tamil and English typewriting and COA (Computer on Office Automation) skills.
   >
   > Features included in this release:
@@ -33,7 +33,7 @@
   > - Direct lesson and row drills (Home, Top, Bottom, Mixed) and Word Practice
   > - Interactive Keyboard Key Maps with Portrait Zoom and Landscape layout fit
   > - USB-OTG physical keyboard support and Mobile Soft Keyboard toggle
-  > - COA practice quizzes and offline PDF scorecard generation
+  > - COA practice quizzes, arcade drills, and offline PDF scorecard generation
   >
   > Disclaimer: Typing Thalaiva is an independent practice tool and is not an official government application.
 

@@ -1,6 +1,6 @@
 # Typing Thalaiva — Google Play Store Pre-Publishing Pack
 
-Generated from codebase audit (`in.srikalaimagal.typingthalaiva`, Render live `200 OK`, `82/82` Playwright QA, `16/16` local suites).
+Generated from codebase audit (`in.srikalaimagal.typingthalaiva`, Render live `200 OK`, `82/82` Playwright QA, `18/18` local regression suites, `22/22` deep E2E).
 
 ---
 
@@ -21,19 +21,21 @@ Generated from codebase audit (`in.srikalaimagal.typingthalaiva`, Render live `2
 
 ## 2. Play Store Listing Copy (Ready to Paste)
 
-- **App Name (30 chars max):** `Typing Thalaiva`
+- **App Name (15 / 30 chars):** `Typing Thalaiva`
 - **Category:** Education
-- **Short Description (80 chars max):**
-  `Master Tamil & English DoTE Typewriting with OTG Keyboard, Drills & Mock Exams.`
-- **Full Description:**
-  > **Typing Thalaiva** is a complete Tamil & English typewriting preparation app designed for **DoTE (Department of Technical Education) Junior & Senior Typewriting Examinations** and government skill tests.
+- **Short Description (75 / 80 chars, matches `fastlane/metadata/android/en-US/short_description.txt`):**
+  `Practice Tamil & English typing with Tamil99, Typewriter, OTG & COA drills.`
+- **Full Description (741 / 4,000 chars, matches `fastlane/metadata/android/en-US/full_description.txt`):**
+  > Typing Thalaiva is an independent educational typing practice application developed by K V N Techno Labs for learners practicing Tamil and English typewriting and COA (Computer on Office Automation) skills.
   >
-  > **Key Features:**
-  > - **Tamil & English Exam Engine:** Supports Tamil99, Tamil Typewriter (Mechanical), and English QWERTY with DoTE-aligned accuracy, Net/Gross WPM, and mark calculation.
-  > - **Skill Drills Studio:** Direct Row Drills (Home, Top, Bottom, Mixed) and Word Practice for both English and Tamil.
-  > - **Interactive Keyboard Key Maps:** Full Tamil99, Typewriter, and QWERTY visual layouts with Portrait Zoom (`+ / − / 100%`) and Landscape full-width fit.
-  > - **USB-OTG Physical Keyboard + Mobile Soft Keyboard:** Plug in a USB keyboard via OTG for real exam practice, or toggle Mobile Soft Keyboard anytime.
-  > - **Arcade Typing Games & Analytics:** Bubble Words, Falling Words, personal best tracking, and offline PDF scorecard export.
+  > Features included in this release:
+  > - English QWERTY, Tamil99, and Mechanical Typewriter layouts with WPM and accuracy calculation
+  > - Direct lesson and row drills (Home, Top, Bottom, Mixed) and Word Practice
+  > - Interactive Keyboard Key Maps with Portrait Zoom and Landscape layout fit
+  > - USB-OTG physical keyboard support and Mobile Soft Keyboard toggle
+  > - COA practice quizzes, arcade drills, and offline PDF scorecard generation
+  >
+  > Disclaimer: Typing Thalaiva is an independent practice tool and is not an official government application.
 
 ---
 
