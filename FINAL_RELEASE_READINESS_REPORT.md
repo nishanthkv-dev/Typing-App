@@ -187,3 +187,41 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
   2. **India Google Play Billing Compliance:** User decision required before public Play Store submission (Google Play Billing / User Choice Billing vs internal testing).
   3. **Signed Release AAB & Render Deploy:** Requires authorized merge of `integration/play-prep` to `main`, CI `buildRelease=true` run, and Render deployment approval.
 - **Final Recommendation:** **Functionally and UX ready for Play Console Internal Testing** once authorized to merge to `main`, build the signed `.aab`, and verify native Google Sign-In on a physical device. **Not yet ready for public Play Store Production** until native Google Sign-In is live-verified and the India Play Billing decision is finalized.
+
+
+---
+
+## 10. Final Student Usability Validation & Release Readiness (2026-12-14)
+
+- **Starting Commit:** `923a041` on `integration/play-prep`
+- **Verified Automated & Device Baseline (from `923a041`):**
+  - Playwright QA: `82/82 PASSED`
+  - Master Regression: `18/18 suites PASSED`
+  - Deep E2E QA: `22/22 PASSED` (covers English Senior, Tamil99, Tamil Typewriter, COA 50-Mark Exam, 3 games, PDF scorecard, History, Admin login, and Auth/Delete mocks)
+  - Android Debug APK (`assembleDebug`): `BUILD SUCCESSFUL`
+  - Android 16 Emulator (`emulator-5554`): `4/4` local checks PASSED
+
+### 10.1 Student Usability Simulation (Simulated vs Real Students)
+- **Simulated Journeys Tested:** Dashboard (`Studio`) -> Language selection (`English` / `Tamil99` / `Tamil Typewriter`) -> Practice session (`Page` / `Line` / `Parallel` / `Manual`) -> Mistake feedback -> Scorecard & PDF History -> `COA` / `Games` / `Analytics` / `Profile`.
+- **Remaining UX Observations (No Code Changes Required):**
+  - Beginners see a clear hero greeting, DoTE context card, and English/Tamil shortcuts on the first screen (`zero` uncaught `pageerror`s in Playwright).
+  - **Limitation:** Simulated Playwright/emulator runs are **not** a substitute for live testing with real beginner students on physical devices (especially Tamil99 / Typewriter physical OTG keyboard muscle-memory workflows).
+
+### 10.2 Native Google Sign-In Status
+- **Verified Configuration:** Package `in.srikalaimagal.typingthalaiva`, `android/app/google-services.json` present locally, upload certificate SHA-1 (`73:F6:1D:56:11:19:4D:76:E9:8D:34:A0:89:9D:70:1A:BF:CC:8E:33`) and SHA-256 (`72:22:4B:BC:0F:9C:22:2D:5C:84:51:58:EB:29:92:31:A2:BF:39:E8:F7:4D:AF:B2:F7:D5:42:8F:AF:6B:E7:ED`) documented; G-1/G-2/G-3/G-4 auth/logout/403-rollback behaviors verified via E2E mocks.
+- **Untested:** Real Google account picker, Play App Signing SHA-1/SHA-256 registration in Firebase Console (after Play Console generates the app signing key), and live backend Firebase ID token exchange remain **NOT TESTED** until run on a physical device or Play Console Internal Testing track with a signed-in Google account.
+
+### 10.3 Release Configuration & Billing Decision
+- **Android Release Config (`android/app/build.gradle`):** `applicationId "in.srikalaimagal.typingthalaiva"`, `versionCode 1`, `versionName "1.0.0"`, `minSdkVersion 24`, `targetSdkVersion 36`, `compileSdkVersion 36`, release signing via `KEYSTORE_PATH` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`.
+- **Privacy, Data Safety & Account Deletion:** Privacy Policy & Data Safety modal verified on `emulator-5554`; in-app + web Account Deletion (`/api/student/account` + Firebase) verified in E2E (`Play-Del`).
+- **Billing Architecture Decision:** PhonePe checkout is preserved without modification (`GOOGLE_PLAY_BILLING_COMPLIANCE.md`). Public Play Store release in India requires deciding whether to integrate Google Play Billing / India User Choice Billing for digital course purchases; Internal Testing can proceed without public store billing exposure.
+
+### 10.4 Exact Commands & Approvals Needed for Release
+1. **Approve & Merge to `main`:** `git checkout main && git merge integration/play-prep && git push origin main`
+2. **Generate Signed Release AAB & APK in CI:** Trigger `.github/workflows/build-apk.yml` (`workflow_dispatch` with `buildRelease=true`) using GitHub secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `GOOGLE_SERVICES_JSON`).
+3. **Approve Render Backend Deployment:** Deploy latest `main` to `typing-thalaiva-backend` on Render and run `/api/health` + smoke checks.
+4. **Play Console Internal Testing & Firebase App Signing Fingerprint:** Upload `.aab` to Internal Testing, copy the **Google Play App Signing** SHA-1 & SHA-256 into Firebase Console, and verify live Google Sign-In on a physical Android device.
+
+### 10.5 Final Recommendation
+- **Status:** **READY FOR INTERNAL TESTING** (NOT READY for public Closed/Production Play Store release yet).
+- **Why:** All automated QA (`82/82` Playwright, `18/18` regression, `22/22` E2E), UI/UX mobile audits, debug APK build, and `emulator-5554` local checks pass. Public release remains gated on (1) live native Google Sign-In verification with a real Google account + Play App Signing SHA registration, (2) the India Google Play Billing decision, and (3) authorized `main` merge, CI signed `.aab` generation, and Render backend deployment.
