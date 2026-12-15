@@ -342,7 +342,8 @@ async function verifyStudentPayment({
   paymentId,
   signature,
   ipAddress = '',
-  config
+  config,
+  allowRecoveryFromFailed = false
 }) {
   return db.runTransaction((draft) => {
     const purchase = draft.purchases.find(p => p.id === purchaseId && p.userId === user.id);
@@ -357,6 +358,9 @@ async function verifyStudentPayment({
         enrollment: enrichEnrollment(enrollment, purchase),
         entitlement: computeStudentEntitlement(draft, user.id)
       };
+    }
+    if (!allowRecoveryFromFailed && (purchase.paymentStatus === 'failed' || purchase.paymentStatus === 'cancelled')) {
+      throw createAppError('Invalid payment state transition: failed or cancelled order cannot be verified.', 409, 'INVALID_PAYMENT_STATE_TRANSITION');
     }
     if (purchase.orderId !== orderId) {
       throw createAppError('Order ID mismatch for purchase verification.', 400, 'ORDER_MISMATCH');

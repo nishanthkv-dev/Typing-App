@@ -106,7 +106,21 @@
     </section>
 
     <section id="support" style="margin-top:32px;">
-      <h2>Support &amp; Policies</h2>
+      <h2>Frequently Asked Questions &amp; Support</h2>
+      <div class="card" style="margin-bottom:12px;">
+        <details style="margin-bottom:8px;">
+          <summary style="cursor:pointer;font-weight:700;">How do my courses unlock in the Android app?</summary>
+          <p style="margin:6px 0 0;font-size:13px;color:var(--muted);">Once PhonePe confirms your payment here, sign in with the same Google account in the Typing Thalaiva Android app and tap <b>Refresh Courses</b>.</p>
+        </details>
+        <details style="margin-bottom:8px;">
+          <summary style="cursor:pointer;font-weight:700;">What happens if my payment fails or is cancelled?</summary>
+          <p style="margin:6px 0 0;font-size:13px;color:var(--muted);">Failed or cancelled orders never consume your coupon or charge your account. You can immediately retry with the same coupon.</p>
+        </details>
+        <details>
+          <summary style="cursor:pointer;font-weight:700;">Need help or refund support?</summary>
+          <p style="margin:6px 0 0;font-size:13px;color:var(--muted);">Sri Kalaimagal Typewriting Institute • Powered by <b>K V N Techno Labs</b>. Contact: privacy@srikalaimagal.in</p>
+        </details>
+      </div>
       <div class="card">
         <p style="margin:0 0 8px;">Sri Kalaimagal Typewriting Institute • Powered by <b>K V N Techno Labs</b></p>
         <p style="margin:0;"><a href="https://typing-thalaiva-backend.onrender.com/privacy-policy">Privacy Policy &amp; Data Safety</a> • <a href="https://typing-thalaiva-backend.onrender.com/delete-account">Delete Student Account</a></p>
@@ -143,10 +157,23 @@
   <script>
     const API_BASE = window.TT_WEB_API_BASE || ((location.hostname.endsWith('onrender.com') || location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? '' : 'https://typing-thalaiva-backend.onrender.com');
     const TOKEN_KEY = 'tt_web_token_v1';
+    const PENDING_ORDER_KEY = 'tt_web_pending_order_v1';
     let token = localStorage.getItem(TOKEN_KEY) || '';
     let courses = [];
     let currentQuote = null;
     let currentCourseId = null;
+    let pendingOrder = null;
+    let isPaying = false;
+
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { closeModal('authModal'); closeModal('checkoutModal'); }
+    });
 
     async function api(p, opts = {}) {
       const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
@@ -190,16 +217,16 @@
         return `
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span class="badge">${c.badge || c.code}</span>
+            <span class="badge">${esc(c.badge || c.code)}</span>
             ${pctOff > 0 ? `<span class="badge" style="background:#ecfdf5;color:#047857;">SAVE ${pctOff}%</span>` : ''}
           </div>
-          <h3 style="margin:8px 0 4px;">${c.title}</h3>
-          <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">${c.description}</p>
+          <h3 style="margin:8px 0 4px;">${esc(c.title)}</h3>
+          <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">${esc(c.description)}</p>
           <div class="price" style="display:flex;align-items:baseline;gap:8px;">
-            <span>₹${c.priceInr}</span>
+            <span>₹${esc(c.priceInr)}</span>
             ${mrp > c.priceInr ? `<del style="color:#94a3b8;font-size:14px;font-weight:700;">₹${mrp}</del>` : ''}
           </div>
-          <button class="btn btn-primary" style="width:100%;" type="button" onclick="startWebCheckout('${c.id}')">Enroll &amp; Pay with PhonePe</button>
+          <button class="btn btn-primary" style="width:100%;" type="button" onclick="startWebCheckout('${esc(c.id)}')">Enroll &amp; Pay with PhonePe</button>
         </div>
       `;
       }).join('');
@@ -211,18 +238,19 @@
         const d = await api('/api/student/dashboard');
         const btn = document.getElementById('btnWebAuth');
         btn.textContent = (d.user && d.user.name ? d.user.name : 'Account') + ' (Sign Out)';
-        btn.onclick = () => { token = ''; localStorage.removeItem(TOKEN_KEY); location.reload(); };
+        btn.onclick = () => { token = ''; localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(PENDING_ORDER_KEY); location.reload(); };
         document.getElementById('dashBox').innerHTML = (d.activeEnrollments && d.activeEnrollments.length)
-          ? d.activeEnrollments.map(e => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${e.courseTitle}</b> — ${e.examDisplayStatus || e.status}</div>`).join('')
+          ? d.activeEnrollments.map(e => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(e.courseTitle)}</b> — ${esc(e.examDisplayStatus || e.status)}</div>`).join('')
           : 'No active enrollments yet.';
         document.getElementById('histBox').innerHTML = (d.purchases && d.purchases.length)
-          ? d.purchases.map(p => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${p.courseTitle}</b> • ₹${p.finalAmount} • ${p.paymentStatus}</div>`).join('')
+          ? d.purchases.map(p => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(p.courseTitle)}</b> • ₹${esc(p.finalAmount)} • ${esc(p.paymentStatus)}</div>`).join('')
           : 'No purchases yet.';
       } catch (_) {}
     }
 
     async function startWebCheckout(courseId, couponCode = '') {
       if (!token) { openAuth(); return; }
+      pendingOrder = null;
       currentCourseId = courseId;
       currentQuote = await api('/api/checkout/quote', { method: 'POST', body: JSON.stringify({ courseId, couponCode }) });
       renderWebCheckout();
@@ -230,19 +258,41 @@
     }
 
     function renderWebCheckout() {
+      if (pendingOrder) {
+        const st = String(pendingOrder.status || 'PENDING').toUpperCase();
+        const isPaid = st === 'PAID';
+        const isFail = st === 'FAILED' || st === 'CANCELLED';
+        document.getElementById('checkoutBody').innerHTML = `
+          <div style="padding:12px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);margin-bottom:12px;">
+            <span class="badge" style="background:${isPaid ? '#ecfdf5' : isFail ? '#fef2f2' : '#eff6ff'};color:${isPaid ? '#047857' : isFail ? '#dc2626' : '#1d4ed8'};">PAYMENT ${esc(st)}</span>
+            <h4 style="margin:8px 0 4px;">${esc(pendingOrder.courseTitle || 'Course Order')}</h4>
+            <div style="font-size:12px;color:var(--muted);">Order Reference: <b>${esc(pendingOrder.merchantOrderId)}</b></div>
+            <div style="font-size:18px;font-weight:900;color:var(--blue);margin-top:6px;">Payable: ₹${esc(pendingOrder.amount)}</div>
+          </div>
+          <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">${isPaid ? '✅ Payment verified by backend! Your course is now active on Website and Android.' : isFail ? 'Payment was not completed. Your coupon has been released for retry.' : 'Awaiting server-side verification from PhonePe.'}</p>
+          ${!isPaid && !isFail ? `<button class="btn btn-primary" style="width:100%;margin-bottom:8px;" type="button" onclick="checkPendingOrderWeb()">Check Payment Status</button>` : ''}
+          ${!isPaid ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="retryWebOrder()">🔄 ${isFail ? 'Retry Payment' : 'Cancel & Retry'}</button>` : `<button class="btn btn-primary" style="width:100%;" type="button" onclick="closeModal('checkoutModal')">Done</button>`}
+        `;
+        return;
+      }
       const q = currentQuote;
+      const mrp = Math.round(Number(q.originalPrice || 0) * 2) - 1;
       document.getElementById('checkoutBody').innerHTML = `
-        <div style="margin-bottom:12px;">
-          <b>${q.course.title}</b><br>
-          <span style="font-size:20px;font-weight:900;color:var(--blue);">Payable: ₹${q.finalPrice}</span>
-          ${q.couponApplied ? `<span style="color:#10b981;font-size:12px;"> (${q.breakdownLabel})</span>` : ''}
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;">
+          <b style="font-size:15px;">${esc(q.course.title)}</b>
+          <div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">${esc(q.course.description || '')}</div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;"><span>Course Price (MRP <del>₹${mrp}</del>)</span><span>₹${esc(q.originalPrice)}</span></div>
+          ${q.discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#047857;margin-bottom:4px;"><span>Coupon (${esc(q.couponCode)})</span><span>-₹${esc(q.discountAmount)}</span></div>` : ''}
+          <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:900;color:var(--blue);border-top:1px dashed var(--border);padding-top:6px;margin-top:6px;"><span>Final Payable</span><span>₹${esc(q.finalPrice)}</span></div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Payment Method: PhonePe (UPI / Cards / NetBanking)</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <input id="webCoupon" placeholder="Coupon code (optional)" value="${q.couponCode || ''}" style="margin:0;">
+          <input id="webCoupon" aria-label="Coupon code" placeholder="Coupon code (optional)" value="${esc(q.couponCode || '')}" style="margin:0;">
           <button class="btn btn-ghost" type="button" onclick="applyWebCoupon()">Apply</button>
         </div>
         <div id="webCheckoutErr" style="color:var(--red);font-size:12px;margin-bottom:8px;"></div>
-        <button class="btn btn-primary" style="width:100%;" type="button" onclick="payWithPhonePeWeb()">Proceed to PhonePe</button>
+        <button id="btnWebPayNow" class="btn btn-primary" style="width:100%;" type="button" ${isPaying ? 'disabled' : ''} onclick="payWithPhonePeWeb()">${isPaying ? 'Connecting to PhonePe...' : `Proceed to PhonePe (₹${esc(q.finalPrice)})`}</button>
+        <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:8px;">Course activates only after server-side PhonePe verification.</div>
       `;
     }
 
@@ -253,10 +303,13 @@
     }
 
     async function payWithPhonePeWeb() {
+      if (isPaying) return;
+      isPaying = true;
+      renderWebCheckout();
       try {
         const res = await api('/api/payments/phonepe/initiate', {
           method: 'POST',
-          body: JSON.stringify({ courseId: currentCourseId, couponCode: currentQuote.couponCode || '', redirectUrl: location.href })
+          body: JSON.stringify({ courseId: currentCourseId, couponCode: currentQuote.couponCode || '', redirectUrl: location.origin + location.pathname })
         });
         if (res.nextStep === 'enrolled_free') {
           closeModal('checkoutModal');
@@ -264,12 +317,51 @@
           return;
         }
         if (res.phonepe && res.phonepe.redirectUrl) {
+          pendingOrder = { merchantOrderId: res.merchantOrderId, courseId: currentCourseId, couponCode: currentQuote.couponCode || '', courseTitle: currentQuote.course.title, amount: currentQuote.finalPrice, status: 'PENDING' };
+          localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify(pendingOrder));
           location.href = res.phonepe.redirectUrl;
         }
-      } catch (e) { document.getElementById('webCheckoutErr').textContent = e.message; }
+      } catch (e) {
+        const el = document.getElementById('webCheckoutErr');
+        if (el) el.textContent = e.message;
+      } finally {
+        isPaying = false;
+      }
     }
 
-    initFirebase().then(() => Promise.all([loadCourses(), loadDashboard()])).then(() => {
+    async function checkPendingOrderWeb() {
+      if (!pendingOrder || !token) return;
+      const st = await api('/api/payments/phonepe/status/' + encodeURIComponent(pendingOrder.merchantOrderId));
+      pendingOrder.status = st.status;
+      if (st.status === 'PAID') {
+        localStorage.removeItem(PENDING_ORDER_KEY);
+        await loadDashboard();
+      } else {
+        localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify(pendingOrder));
+      }
+      renderWebCheckout();
+    }
+
+    async function retryWebOrder() {
+      const cId = pendingOrder && pendingOrder.courseId;
+      const cCode = (pendingOrder && pendingOrder.couponCode) || '';
+      if (pendingOrder && pendingOrder.merchantOrderId && token) {
+        await api('/api/payments/phonepe/cancel/' + encodeURIComponent(pendingOrder.merchantOrderId), { method: 'POST', body: '{}' }).catch(() => {});
+      }
+      localStorage.removeItem(PENDING_ORDER_KEY);
+      pendingOrder = null;
+      if (cId) await startWebCheckout(cId, cCode);
+    }
+
+    initFirebase().then(() => Promise.all([loadCourses(), loadDashboard()])).then(async () => {
+      try {
+        const saved = localStorage.getItem(PENDING_ORDER_KEY);
+        if (saved && token) {
+          pendingOrder = JSON.parse(saved);
+          document.getElementById('checkoutModal').classList.add('show');
+          await checkPendingOrderWeb();
+        }
+      } catch (_) {}
       const p = new URLSearchParams(location.search);
       if (!token && (p.get('signin') === '1' || p.get('from') === 'app' || location.hash === '#signin')) {
         openAuth();
