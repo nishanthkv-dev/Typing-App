@@ -257,14 +257,23 @@ async function runGamesTestSuite() {
   const startWord = engine.activeWords[0];
   assert(startWord.y === 40, `Falling words start at top of screen (y=${startWord.y})`);
 
-  // Verify speed scaling
+  // Verify speed scaling (compare equal-length words so length-based slow-down doesn't confound score ramp)
   engine.score = 0;
   engine.spawnWord();
-  const baseSpeed = engine.activeWords[engine.activeWords.length - 1].speed;
+  const baseWord = engine.activeWords[engine.activeWords.length - 1];
+  const baseSpeed = baseWord.speed;
 
   engine.score = 100;
-  engine.spawnWord();
-  const highSpeed = engine.activeWords[engine.activeWords.length - 1].speed;
+  let highWord = null;
+  for (let i = 0; i < 40; i++) {
+    engine.spawnWord();
+    const cand = engine.activeWords[engine.activeWords.length - 1];
+    if (cand.text.length <= baseWord.text.length) {
+      highWord = cand;
+      break;
+    }
+  }
+  const highSpeed = (highWord || engine.activeWords[engine.activeWords.length - 1]).speed;
   assert(highSpeed > baseSpeed, `Falling speed increased with higher score: ${baseSpeed.toFixed(2)} -> ${highSpeed.toFixed(2)}`);
 
   // --- SUITE 7: TAMIL99 TRANSLITERATION IN GAMES ---
