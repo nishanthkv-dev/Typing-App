@@ -269,10 +269,10 @@ function createServer(options = {}) {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
     const origin = req.headers.origin;
-    if (origin && (config.allowedOrigins.includes('*') || config.allowedOrigins.includes(origin) || origin.startsWith('http://localhost') || origin.startsWith('https://localhost') || origin.startsWith('capacitor://'))) {
+    if (origin && (config.allowedOrigins.includes('*') || config.allowedOrigins.includes(origin) || origin === 'https://nishanthkv-dev.github.io' || origin.endsWith('.vercel.app') || origin.startsWith('http://localhost') || origin.startsWith('https://localhost') || origin.startsWith('capacitor://'))) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key, X-Device-Session');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key, X-Device-Session, X-TT-Platform');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       res.setHeader('Vary', 'Origin');
     }

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Typing Thalaiva — Official Student Course Portal</title>
+  <style>
+    :root { --navy: #0f172a; --blue: #1d4ed8; --gold: #f59e0b; --red: #dc2626; --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --ink: #0f172a; --muted: #475569; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 18px; color: var(--navy); text-decoration: none; }
+    .brand img { width: 34px; height: 34px; object-fit: contain; }
+    nav { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    nav a, nav button { font: inherit; font-size: 13px; font-weight: 700; color: var(--navy); background: none; border: 1px solid transparent; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
+    nav a:hover, nav button:hover { background: #eff6ff; color: var(--blue); }
+    .hero { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #fff; padding: 36px 20px; text-align: center; }
+    .hero img { width: 72px; height: 72px; object-fit: contain; margin-bottom: 10px; }
+    .hero h1 { margin: 0 0 8px; font-size: 28px; font-weight: 900; }
+    .hero p { margin: 0 auto; max-width: 620px; color: #cbd5e1; font-size: 15px; }
+    .wrap { max-width: 1020px; margin: 24px auto; padding: 0 16px 48px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); }
+    .badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #eff6ff; color: var(--blue); text-transform: uppercase; }
+    .price { font-size: 22px; font-weight: 900; color: var(--blue); margin: 8px 0; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 12px; border: none; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; text-decoration: none; min-height: 40px; }
+    .btn-primary { background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff; }
+    .btn-ghost { background: #fff; color: var(--navy); border: 1.5px solid var(--border); }
+    .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100; overflow-y: auto; }
+    .modal-bg.show { display: flex; }
+    .modal-box { background: #fff; border-radius: 18px; max-width: 440px; width: 100%; padding: 22px; max-height: 88vh; overflow-y: auto; }
+    input { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; font: inherit; font-size: 14px; margin-bottom: 10px; }
+    footer { text-align: center; padding: 20px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border); background: #fff; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#">
+      <img src="img/logo-light.png" alt="Typing Thalaiva">
+      <span>Typing Thalaiva</span>
+    </a>
+    <nav>
+      <a href="#courses">Courses</a>
+      <a href="#dashboard">My Courses</a>
+      <a href="#history">Purchases</a>
+      <a href="#support">Support</a>
+      <button id="btnWebAuth" class="btn btn-primary" type="button" onclick="openAuth()">Sign In</button>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <img src="img/logo-dark.png" alt="Typing Thalaiva Crown">
+    <h1>Official DoTE Typewriting &amp; COA Courses</h1>
+    <p>Enroll once on our official portal using your Google account and access your unlocked courses automatically inside the Typing Thalaiva Android app.</p>
+  </section>
+
+  <main class="wrap">
+    <section id="courses">
+      <h2>Available Courses</h2>
+      <div id="coursesGrid" class="grid">Loading courses...</div>
+    </section>
+
+    <section id="dashboard" style="margin-top:32px;">
+      <h2>Student Dashboard &amp; Active Enrollments</h2>
+      <div id="dashBox" class="card">Sign in with your Google or Student account to view active courses.</div>
+    </section>
+
+    <section id="history" style="margin-top:32px;">
+      <h2>Purchase History</h2>
+      <div id="histBox" class="card">Sign in to view verified PhonePe payments and receipts.</div>
+    </section>
+
+    <section id="support" style="margin-top:32px;">
+      <h2>Support &amp; Policies</h2>
+      <div class="card">
+        <p style="margin:0 0 8px;">Sri Kalaimagal Typewriting Institute • Powered by <b>K V N Techno Labs</b></p>
+        <p style="margin:0;"><a href="https://typing-thalaiva-backend.onrender.com/privacy-policy">Privacy Policy &amp; Data Safety</a> • <a href="https://typing-thalaiva-backend.onrender.com/delete-account">Delete Student Account</a></p>
+      </div>
+    </section>
+  </main>
+
+  <div id="authModal" class="modal-bg">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Student Sign In</h3>
+        <button class="btn btn-ghost" type="button" onclick="closeModal('authModal')">✕</button>
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 14px;">Sign in with your Google account. Your enrolled courses will automatically unlock in the Typing Thalaiva Android app.</p>
+      <button class="btn btn-primary" style="width:100%;margin-bottom:8px;" type="button" onclick="googleSignInWeb()">🔑 Continue with Google</button>
+      <div id="authErr" style="color:var(--red);font-size:12px;margin-top:8px;display:none;"></div>
+    </div>
+  </div>
+
+  <div id="checkoutModal" class="modal-bg">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Course Checkout</h3>
+        <button class="btn btn-ghost" type="button" onclick="closeModal('checkoutModal')">✕</button>
+      </div>
+      <div id="checkoutBody"></div>
+    </div>
+  </div>
+
+  <footer>Typing Thalaiva • Powered by K V N Techno Labs</footer>
+
+  <script src="https://typing-thalaiva-backend.onrender.com/libs/firebase/firebase-app-compat.js"></script>
+  <script src="https://typing-thalaiva-backend.onrender.com/libs/firebase/firebase-auth-compat.js"></script>
+  <script>
+    const API_BASE = window.TT_WEB_API_BASE || ((location.hostname.endsWith('onrender.com') || location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? '' : 'https://typing-thalaiva-backend.onrender.com');
+    const TOKEN_KEY = 'tt_web_token_v1';
+    let token = localStorage.getItem(TOKEN_KEY) || '';
+    let courses = [];
+    let currentQuote = null;
+    let currentCourseId = null;
+
+    async function api(p, opts = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      if (token) headers.Authorization = 'Bearer ' + token;
+      const r = await fetch(API_BASE + p, { ...opts, headers });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || ('Request failed: ' + r.status));
+      return d;
+    }
+
+    async function initFirebase() {
+      const cfg = await api('/api/public-config').catch(() => null);
+      if (cfg && cfg.firebaseWebConfig && cfg.firebaseWebConfig.apiKey && window.firebase && !firebase.apps.length) {
+        firebase.initializeApp(cfg.firebaseWebConfig);
+      }
+    }
+
+    function openAuth() { document.getElementById('authModal').classList.add('show'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+    async function googleSignInWeb() {
+      const err = document.getElementById('authErr');
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        const cred = await firebase.auth().signInWithPopup(provider);
+        const idToken = await cred.user.getIdToken(true);
+        const res = await api('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken }) });
+        token = res.token;
+        localStorage.setItem(TOKEN_KEY, token);
+        closeModal('authModal');
+        await loadDashboard();
+      } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+    }
+
+    async function loadCourses() {
+      const data = await api('/api/courses');
+      courses = data.courses || [];
+      document.getElementById('coursesGrid').innerHTML = courses.map(c => `
+        <div class="card">
+          <span class="badge">${c.badge || c.code}</span>
+          <h3 style="margin:8px 0 4px;">${c.title}</h3>
+          <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">${c.description}</p>
+          <div class="price">₹${c.priceInr}</div>
+          <button class="btn btn-primary" style="width:100%;" type="button" onclick="startWebCheckout('${c.id}')">Enroll &amp; Pay with PhonePe</button>
+        </div>
+      `).join('');
+    }
+
+    async function loadDashboard() {
+      if (!token) return;
+      try {
+        const d = await api('/api/student/dashboard');
+        const btn = document.getElementById('btnWebAuth');
+        btn.textContent = (d.user && d.user.name ? d.user.name : 'Account') + ' (Sign Out)';
+        btn.onclick = () => { token = ''; localStorage.removeItem(TOKEN_KEY); location.reload(); };
+        document.getElementById('dashBox').innerHTML = (d.activeEnrollments && d.activeEnrollments.length)
+          ? d.activeEnrollments.map(e => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${e.courseTitle}</b> — ${e.examDisplayStatus || e.status}</div>`).join('')
+          : 'No active enrollments yet.';
+        document.getElementById('histBox').innerHTML = (d.purchases && d.purchases.length)
+          ? d.purchases.map(p => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${p.courseTitle}</b> • ₹${p.finalAmount} • ${p.paymentStatus}</div>`).join('')
+          : 'No purchases yet.';
+      } catch (_) {}
+    }
+
+    async function startWebCheckout(courseId, couponCode = '') {
+      if (!token) { openAuth(); return; }
+      currentCourseId = courseId;
+      currentQuote = await api('/api/checkout/quote', { method: 'POST', body: JSON.stringify({ courseId, couponCode }) });
+      renderWebCheckout();
+      document.getElementById('checkoutModal').classList.add('show');
+    }
+
+    function renderWebCheckout() {
+      const q = currentQuote;
+      document.getElementById('checkoutBody').innerHTML = `
+        <div style="margin-bottom:12px;">
+          <b>${q.course.title}</b><br>
+          <span style="font-size:20px;font-weight:900;color:var(--blue);">Payable: ₹${q.finalPrice}</span>
+          ${q.couponApplied ? `<span style="color:#10b981;font-size:12px;"> (${q.breakdownLabel})</span>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <input id="webCoupon" placeholder="Coupon code (optional)" value="${q.couponCode || ''}" style="margin:0;">
+          <button class="btn btn-ghost" type="button" onclick="applyWebCoupon()">Apply</button>
+        </div>
+        <div id="webCheckoutErr" style="color:var(--red);font-size:12px;margin-bottom:8px;"></div>
+        <button class="btn btn-primary" style="width:100%;" type="button" onclick="payWithPhonePeWeb()">Proceed to PhonePe</button>
+      `;
+    }
+
+    async function applyWebCoupon() {
+      try {
+        await startWebCheckout(currentCourseId, document.getElementById('webCoupon').value.trim());
+      } catch (e) { document.getElementById('webCheckoutErr').textContent = e.message; }
+    }
+
+    async function payWithPhonePeWeb() {
+      try {
+        const res = await api('/api/payments/phonepe/initiate', {
+          method: 'POST',
+          body: JSON.stringify({ courseId: currentCourseId, couponCode: currentQuote.couponCode || '', redirectUrl: location.href })
+        });
+        if (res.nextStep === 'enrolled_free') {
+          closeModal('checkoutModal');
+          await loadDashboard();
+          return;
+        }
+        if (res.phonepe && res.phonepe.redirectUrl) {
+          location.href = res.phonepe.redirectUrl;
+        }
+      } catch (e) { document.getElementById('webCheckoutErr').textContent = e.message; }
+    }
+
+    initFirebase().then(() => Promise.all([loadCourses(), loadDashboard()]));
+  </script>
+</body>
+</html>
