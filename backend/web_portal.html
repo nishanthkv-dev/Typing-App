@@ -224,7 +224,12 @@
       } catch (e) { document.getElementById('webCheckoutErr').textContent = e.message; }
     }
 
-    initFirebase().then(() => Promise.all([loadCourses(), loadDashboard()]));
+    initFirebase().then(() => Promise.all([loadCourses(), loadDashboard()])).then(() => {
+      const p = new URLSearchParams(location.search);
+      if (!token && (p.get('signin') === '1' || p.get('from') === 'app' || location.hash === '#signin')) {
+        openAuth();
+      }
+    });
   </script>
 </body>
 </html>
