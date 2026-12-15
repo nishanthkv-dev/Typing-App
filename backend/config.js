@@ -91,7 +91,7 @@ function getConfig(overrides = {}) {
       .map(s => s.trim())
       .filter(Boolean),
     paymentWebhookSecret,
-    phonepeEnv: overrides.phonepeEnv ?? process.env.PHONEPE_ENV ?? 'sandbox',
+    phonepeEnv: String(overrides.phonepeEnv ?? process.env.PHONEPE_ENV ?? 'sandbox').trim().toLowerCase(),
     phonepeClientId: overrides.phonepeClientId ?? process.env.PHONEPE_CLIENT_ID ?? '',
     phonepeClientSecret: overrides.phonepeClientSecret ?? process.env.PHONEPE_CLIENT_SECRET ?? '',
     phonepeClientVersion: overrides.phonepeClientVersion ?? process.env.PHONEPE_CLIENT_VERSION ?? '1',

@@ -1,5 +1,15 @@
 const crypto = require('crypto');
 
+let StandardCheckoutClient = null;
+let StandardCheckoutPayRequest = null;
+let PhonePeEnv = null;
+try {
+  const sdk = require('@phonepe-pg/pg-sdk-node');
+  StandardCheckoutClient = sdk.StandardCheckoutClient;
+  StandardCheckoutPayRequest = sdk.StandardCheckoutPayRequest;
+  PhonePeEnv = sdk.Env;
+} catch (_) {}
+
 const SANDBOX_BASE_URL = 'https://api-preprod.phonepe.com/apis/pg-sandbox';
 const PROD_BASE_URL = 'https://api.phonepe.com/apis/hermes';
 const V2_SANDBOX_AUTH_URL = 'https://api-preprod.phonepe.com/apis/pg-sandbox/v1/oauth/token';
@@ -7,8 +17,27 @@ const V2_PROD_AUTH_URL = 'https://api.phonepe.com/apis/identity-manager/v1/oauth
 const V2_SANDBOX_PG_URL = 'https://api-preprod.phonepe.com/apis/pg-sandbox';
 const V2_PROD_PG_URL = 'https://api.phonepe.com/apis/pg';
 
+function isProdEnv(config) {
+  return String((config && config.phonepeEnv) || '').trim().toLowerCase() === 'production';
+}
+
+const sdkClientCache = new Map();
+function getSdkClient(config) {
+  if (!StandardCheckoutClient || !config || !config.phonepeClientId || !config.phonepeClientSecret) {
+    return null;
+  }
+  const prod = isProdEnv(config);
+  const version = Number(config.phonepeClientVersion) || 1;
+  const cacheKey = `${config.phonepeClientId}:${version}:${prod ? 'PROD' : 'SANDBOX'}`;
+  if (sdkClientCache.has(cacheKey)) return sdkClientCache.get(cacheKey);
+  const env = (prod && PhonePeEnv) ? PhonePeEnv.PRODUCTION : (PhonePeEnv ? PhonePeEnv.SANDBOX : (prod ? 'PRODUCTION' : 'SANDBOX'));
+  const client = StandardCheckoutClient.getInstance(config.phonepeClientId, config.phonepeClientSecret, version, env);
+  sdkClientCache.set(cacheKey, client);
+  return client;
+}
+
 async function getV2AccessToken(config, fetchImpl = global.fetch) {
-  const authUrl = config.phonepeEnv === 'production' ? V2_PROD_AUTH_URL : V2_SANDBOX_AUTH_URL;
+  const authUrl = isProdEnv(config) ? V2_PROD_AUTH_URL : V2_SANDBOX_AUTH_URL;
   const body = new URLSearchParams({
     client_id: config.phonepeClientId,
     client_version: String(config.phonepeClientVersion || '1'),
@@ -29,7 +58,7 @@ async function getV2AccessToken(config, fetchImpl = global.fetch) {
 
 function getPhonePeBaseUrl(config) {
   if (config.phonepeBaseUrl) return String(config.phonepeBaseUrl).replace(/\/$/, '');
-  return config.phonepeEnv === 'production' ? PROD_BASE_URL : SANDBOX_BASE_URL;
+  return isProdEnv(config) ? PROD_BASE_URL : SANDBOX_BASE_URL;
 }
 
 function computeXVerify(payloadStr, saltKey, saltIndex = '1') {
@@ -58,8 +87,30 @@ async function initiatePhonePePayment({
   fetchImpl = global.fetch
 }) {
   if (config.phonepeClientId && config.phonepeClientSecret) {
+    const resolvedRedirectUrl = redirectUrl || `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/api/payments/phonepe/redirect`;
+    if (fetchImpl === global.fetch && StandardCheckoutClient && StandardCheckoutPayRequest) {
+      const client = getSdkClient(config);
+      if (client) {
+        const payRequest = StandardCheckoutPayRequest.builder()
+          .merchantOrderId(merchantOrderId)
+          .amount(Math.round(Number(amountPaise)))
+          .redirectUrl(resolvedRedirectUrl)
+          .message('Course Enrollment - Typing Thalaiva')
+          .build();
+        const data = await client.pay(payRequest);
+        const redirectTarget = (data && data.redirectUrl) || null;
+        return {
+          configured: true,
+          blocked: false,
+          ok: Boolean(redirectTarget || (data && data.orderId)),
+          code: data && (data.state || data.code),
+          redirectUrl: redirectTarget,
+          raw: data
+        };
+      }
+    }
     const token = await getV2AccessToken(config, fetchImpl);
-    const pgBase = config.phonepeEnv === 'production' ? V2_PROD_PG_URL : V2_SANDBOX_PG_URL;
+    const pgBase = isProdEnv(config) ? V2_PROD_PG_URL : V2_SANDBOX_PG_URL;
     const resp = await fetchImpl(`${pgBase}/checkout/v2/pay`, {
       method: 'POST',
       headers: {
@@ -72,7 +123,7 @@ async function initiatePhonePePayment({
         paymentFlow: {
           type: 'PG_CHECKOUT',
           merchantUrls: {
-            redirectUrl: redirectUrl || `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/api/payments/phonepe/redirect`
+            redirectUrl: resolvedRedirectUrl
           }
         },
         metaInfo: { udf1: studentId, udf2: studentPhone || '' }
@@ -136,16 +187,25 @@ async function initiatePhonePePayment({
 
 async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = global.fetch }) {
   if (config.phonepeClientId && config.phonepeClientSecret) {
-    const token = await getV2AccessToken(config, fetchImpl);
-    const pgBase = config.phonepeEnv === 'production' ? V2_PROD_PG_URL : V2_SANDBOX_PG_URL;
-    const resp = await fetchImpl(`${pgBase}/checkout/v2/order/${encodeURIComponent(merchantOrderId)}/status`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `O-Bearer ${token}`
+    let data = null;
+    if (fetchImpl === global.fetch && StandardCheckoutClient) {
+      const client = getSdkClient(config);
+      if (client) {
+        data = await client.getOrderStatus(merchantOrderId, true);
       }
-    });
-    const data = await resp.json();
+    }
+    if (!data) {
+      const token = await getV2AccessToken(config, fetchImpl);
+      const pgBase = isProdEnv(config) ? V2_PROD_PG_URL : V2_SANDBOX_PG_URL;
+      const resp = await fetchImpl(`${pgBase}/checkout/v2/order/${encodeURIComponent(merchantOrderId)}/status`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `O-Bearer ${token}`
+        }
+      });
+      data = await resp.json();
+    }
     const stateCode = String((data && data.state) || (data && data.code) || '').toUpperCase();
     const mappedStatus = stateCode === 'COMPLETED' || stateCode === 'PAYMENT_SUCCESS'
       ? 'PAID'
