@@ -163,6 +163,8 @@
     let currentQuote = null;
     let currentCourseId = null;
     let pendingOrder = null;
+    let pendingWebCourseId = null;
+    let dashboardData = null;
     let isPaying = false;
 
     function esc(v) {
@@ -205,20 +207,33 @@
         localStorage.setItem(TOKEN_KEY, token);
         closeModal('authModal');
         await loadDashboard();
+        if (pendingWebCourseId) {
+          const cid = pendingWebCourseId;
+          pendingWebCourseId = null;
+          await startWebCheckout(cid);
+        }
       } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
     }
 
     async function loadCourses() {
       const data = await api('/api/courses');
       courses = data.courses || [];
+      const enrList = (dashboardData && dashboardData.allEnrollments) || [];
       document.getElementById('coursesGrid').innerHTML = courses.map(c => {
         const mrp = Math.round(Number(c.priceInr || 0) * 2) - 1;
         const pctOff = mrp > c.priceInr ? Math.round(((mrp - c.priceInr) / mrp) * 100) : 0;
+        const pendingEnr = enrList.find(e => e.courseId === c.id && e.status === 'payment_pending');
+        const activeEnr = enrList.find(e => e.courseId === c.id && !['cancelled', 'completed', 'rebooking_eligible', 'payment_pending'].includes(e.status));
+        const btnHtml = activeEnr
+          ? `<button class="btn btn-ghost" style="width:100%;" type="button" disabled>✅ Already Enrolled</button>`
+          : pendingEnr
+            ? `<button class="btn btn-primary" style="width:100%;" type="button" onclick="retryPendingEnrollmentWeb('${esc(c.id)}', '${esc((pendingEnr.purchase && pendingEnr.purchase.merchantOrderId) || '')}')">🔄 Retry Payment (₹${esc(c.priceInr)})</button>`
+            : `<button class="btn btn-primary" style="width:100%;" type="button" onclick="startWebCheckout('${esc(c.id)}')">Enroll &amp; Pay with PhonePe</button>`;
         return `
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <span class="badge">${esc(c.badge || c.code)}</span>
-            ${pctOff > 0 ? `<span class="badge" style="background:#ecfdf5;color:#047857;">SAVE ${pctOff}%</span>` : ''}
+            ${pendingEnr ? `<span class="badge" style="background:#fef3c7;color:#b45309;">PAYMENT PENDING</span>` : (pctOff > 0 ? `<span class="badge" style="background:#ecfdf5;color:#047857;">SAVE ${pctOff}%</span>` : '')}
           </div>
           <h3 style="margin:8px 0 4px;">${esc(c.title)}</h3>
           <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">${esc(c.description)}</p>
@@ -226,7 +241,7 @@
             <span>₹${esc(c.priceInr)}</span>
             ${mrp > c.priceInr ? `<del style="color:#94a3b8;font-size:14px;font-weight:700;">₹${mrp}</del>` : ''}
           </div>
-          <button class="btn btn-primary" style="width:100%;" type="button" onclick="startWebCheckout('${esc(c.id)}')">Enroll &amp; Pay with PhonePe</button>
+          ${btnHtml}
         </div>
       `;
       }).join('');
@@ -236,20 +251,44 @@
       if (!token) return;
       try {
         const d = await api('/api/student/dashboard');
+        dashboardData = d;
         const btn = document.getElementById('btnWebAuth');
         btn.textContent = (d.user && d.user.name ? d.user.name : 'Account') + ' (Sign Out)';
         btn.onclick = () => { token = ''; localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(PENDING_ORDER_KEY); location.reload(); };
-        document.getElementById('dashBox').innerHTML = (d.activeEnrollments && d.activeEnrollments.length)
-          ? d.activeEnrollments.map(e => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(e.courseTitle)}</b> — ${esc(e.examDisplayStatus || e.status)}</div>`).join('')
+        const allEnr = d.allEnrollments || d.activeEnrollments || [];
+        document.getElementById('dashBox').innerHTML = allEnr.length
+          ? allEnr.map(e => `
+              <div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div><b>${esc(e.courseTitle)}</b> — ${esc(e.examDisplayStatus || e.status)}</div>
+                ${e.status === 'payment_pending' ? `<button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" type="button" onclick="retryPendingEnrollmentWeb('${esc(e.courseId)}', '${esc((e.purchase && e.purchase.merchantOrderId) || '')}')">🔄 Retry Payment</button>` : ''}
+              </div>
+            `).join('')
           : 'No active enrollments yet.';
         document.getElementById('histBox').innerHTML = (d.purchases && d.purchases.length)
           ? d.purchases.map(p => `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(p.courseTitle)}</b> • ₹${esc(p.finalAmount)} • ${esc(p.paymentStatus)}</div>`).join('')
           : 'No purchases yet.';
-      } catch (_) {}
+        if (courses.length) loadCourses().catch(() => {});
+      } catch (e) {
+        if (String(e.message || '').includes('401')) {
+          token = '';
+          dashboardData = null;
+          localStorage.removeItem(TOKEN_KEY);
+        }
+      }
+    }
+
+    async function retryPendingEnrollmentWeb(courseId, merchantOrderId) {
+      if (merchantOrderId && token) {
+        await api('/api/payments/phonepe/cancel/' + encodeURIComponent(merchantOrderId), { method: 'POST', body: '{}' }).catch(() => {});
+      }
+      localStorage.removeItem(PENDING_ORDER_KEY);
+      pendingOrder = null;
+      await loadDashboard();
+      await startWebCheckout(courseId);
     }
 
     async function startWebCheckout(courseId, couponCode = '') {
-      if (!token) { openAuth(); return; }
+      if (!token) { pendingWebCourseId = courseId; openAuth(); return; }
       pendingOrder = null;
       currentCourseId = courseId;
       currentQuote = await api('/api/checkout/quote', { method: 'POST', body: JSON.stringify({ courseId, couponCode }) });
@@ -306,6 +345,7 @@
       if (isPaying) return;
       isPaying = true;
       renderWebCheckout();
+      let errMsg = '';
       try {
         const res = await api('/api/payments/phonepe/initiate', {
           method: 'POST',
@@ -320,12 +360,17 @@
           pendingOrder = { merchantOrderId: res.merchantOrderId, courseId: currentCourseId, couponCode: currentQuote.couponCode || '', courseTitle: currentQuote.course.title, amount: currentQuote.finalPrice, status: 'PENDING' };
           localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify(pendingOrder));
           location.href = res.phonepe.redirectUrl;
+          return;
         }
       } catch (e) {
-        const el = document.getElementById('webCheckoutErr');
-        if (el) el.textContent = e.message;
+        errMsg = e.message || 'Could not initiate payment.';
       } finally {
         isPaying = false;
+        renderWebCheckout();
+        if (errMsg) {
+          const el = document.getElementById('webCheckoutErr');
+          if (el) el.textContent = errMsg;
+        }
       }
     }
 

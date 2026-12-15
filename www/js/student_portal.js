@@ -478,10 +478,11 @@
     async completeAuthAndResume(res) {
       this.setToken(res.token);
       this.syncFirebaseServiceState(res.user, res.entitlement, res.sessionId);
-      await this.syncDashboard({ silent: true });
-      this.syncCloudProgress().catch(() => {});
+      // Close the auth modal immediately so the user sees the signed-in Profile without pressing Back
       this.closeAuthModal();
-      notifyToast(`✅ Signed in as ${res.user.name}`);
+      notifyToast(`✅ Signed in as ${(res.user && res.user.name) || 'Student'}`);
+      if (typeof global.renderAccountAccessCard === 'function') global.renderAccountAccessCard();
+      this.renderInlineCards();
 
       // Sync Name, Mobile & City into local profile fields automatically
       try {
@@ -493,6 +494,9 @@
         if (pc && res.user && res.user.city) pc.value = res.user.city;
         if (typeof global.saveProfile === 'function') global.saveProfile();
       } catch (_) {}
+
+      await this.syncDashboard({ silent: true }).catch(() => {});
+      this.syncCloudProgress().catch(() => {});
 
       const needsDetails = res.user && (!String(res.user.phone || '').trim() || !String(res.user.city || '').trim());
       if (needsDetails && !this.pendingIntent && typeof global.openGoogleOnboardingModal === 'function') {
@@ -1287,6 +1291,19 @@
               <div>📅 <b>Exam Schedule:</b> ${esc(e.examDisplayStatus)}</div>
               ${e.examCenter && e.examDate ? `<div style="color:var(--muted);margin-top:3px;">📍 Center: ${esc(e.examCenter)}</div>` : ''}
             </div>
+            ${e.status === 'payment_pending' ? `
+              <div style="margin-top:10px;">
+                ${this.isConsumptionOnly() ? `
+                  <button type="button" class="ghostbtn" style="width:100%;" onclick="StudentPortal.refreshCourses()">
+                    🔄 Refresh Courses
+                  </button>
+                ` : `
+                  <button type="button" class="solidbtn" style="width:100%;" onclick="StudentPortal.retryPendingEnrollment('${esc(e.courseId)}', '${esc((e.purchase && e.purchase.merchantOrderId) || '')}')">
+                    🔄 Retry Payment
+                  </button>
+                `}
+              </div>
+            ` : ''}
             ${e.rebookingAllowed || e.status === 'rebooking_eligible' ? `
               <div style="margin-top:10px;">
                 <button type="button" class="solidbtn" style="width:100%;background:#7c3aed;" onclick="StudentPortal.openCheckout('${esc(e.courseId)}',{attemptType:'rebooking'})">
@@ -1336,20 +1353,30 @@
       }
     },
 
+    async retryPendingEnrollment(courseId, merchantOrderId) {
+      if (this.isConsumptionOnly()) return this.refreshCourses();
+      if (merchantOrderId && this.token) {
+        await this.api(`/api/payments/phonepe/cancel/${encodeURIComponent(merchantOrderId)}`, {
+          method: 'POST',
+          body: '{}'
+        }).catch(() => {});
+      }
+      await this.syncDashboard({ silent: true }).catch(() => {});
+      await this.openCheckout(courseId);
+    },
+
     renderInlineCards() {
       const box = document.getElementById('studentCoursesSummaryCard');
       if (!box) return;
       const d = this.dashboard;
       if (!this.isAuthenticated() || !d) {
         box.innerHTML = `
-          <p style="font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.5;">
-            Practice 2 free Tamil &amp; 2 free English passages immediately with no login. Sign in or create a student account to enroll in DoTE courses, redeem coupons, view exam schedules, and track attempts.
-          </p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="solidbtn" style="flex:1;min-width:140px;font-size:12.5px;" onclick="StudentPortal.openCoursesHub('catalog')">📚 Course Catalog &amp; Coupons</button>
-            <button type="button" class="ghostbtn" style="flex:1;min-width:140px;font-size:12.5px;" onclick="StudentPortal.openAuthModal('login')">🔐 Student Sign In</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span style="font-size:12px;color:var(--muted);">Browse courses &amp; exam syllabus</span>
+            <button type="button" class="ghostbtn" style="padding:8px 12px;font-size:12px;font-weight:700;" onclick="StudentPortal.openCoursesHub('catalog')">📚 View Courses</button>
           </div>
         `;
+        this.renderProfilePaymentHistory();
         return;
       }
 
@@ -1374,26 +1401,29 @@
             ? `📅 <b>Upcoming Exam:</b> ${esc(nextExam.courseTitle)} on <b>${esc(nextExam.examDate)}</b> (${esc(nextExam.examSlot || '')})`
             : latestPendingDate
               ? `⏳ <b>${esc(latestPendingDate.courseTitle)}:</b> ${esc(latestPendingDate.examDisplayStatus)}`
-              : 'Browse courses or apply a coupon code to enroll.'}
+              : 'No active enrollments synced yet.'}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="solidbtn" style="flex:1;min-width:130px;font-size:12px;" onclick="StudentPortal.openCoursesHub('enrollments')">🎓 My Courses &amp; Exams</button>
-          <button type="button" class="ghostbtn" style="flex:1;min-width:130px;font-size:12px;" onclick="StudentPortal.openCoursesHub('catalog')">🎟️ Buy / Apply Coupon</button>
+          <button type="button" class="solidbtn" style="flex:1;min-width:130px;font-size:12px;" onclick="StudentPortal.openCoursesHub('enrollments')">🎓 My Courses</button>
+          <button type="button" class="ghostbtn" style="flex:1;min-width:130px;font-size:12px;" onclick="StudentPortal.openCoursesHub('catalog')">📚 All Courses</button>
         </div>
       `;
       this.renderProfilePaymentHistory();
     },
 
     renderProfilePaymentHistory() {
+      const cardEl = document.getElementById('studentPaymentHistoryCard');
       const bodyEl = document.getElementById('studentPaymentHistoryBody');
       const countEl = document.getElementById('lblPayHistCount');
       if (!bodyEl) return;
       const d = this.dashboard;
       if (!this.isAuthenticated() || !d) {
+        if (cardEl) cardEl.style.display = 'none';
         if (countEl) countEl.textContent = '0 payments';
-        bodyEl.innerHTML = '<div style="font-size:12px;color:var(--muted);">Sign in to view your verified course &amp; pass payments.</div>';
+        bodyEl.innerHTML = '';
         return;
       }
+      if (cardEl) cardEl.style.display = '';
       const list = Array.isArray(d.purchases) ? d.purchases : [];
       if (countEl) countEl.textContent = `${list.length} payment${list.length === 1 ? '' : 's'}`;
       if (!list.length) {

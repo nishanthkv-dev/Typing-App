@@ -3837,28 +3837,18 @@ body:has(#screen-test.active) .bottom-nav-bar {
         </div>
       </div>
 
-      <!-- STUDENT COURSES, COUPONS, EXAM SCHEDULE & REBOOKING CARD -->
-      <div class="glass-card" id="cardStudentCourses" style="margin-bottom:16px;">
-        <div class="card-header-bar" style="display:flex;align-items:center;justify-content:space-between;">
-          <h2 style="display:flex;align-items:center;gap:8px;">
-            <span>🎓</span> My Courses &amp; Exam Schedule
-          </h2>
-          <button type="button" class="ghostbtn" style="padding:4px 10px;font-size:11px;border-radius:8px;" onclick="if(window.StudentPortal) StudentPortal.openCoursesHub('enrollments')">Open Portal</button>
-        </div>
-        <div id="studentCoursesSummaryCard" style="padding-top:4px;"></div>
-      </div>
-
-      <!-- ACCOUNT ACCESS & SINGLE-DEVICE SECURITY CARD -->
+      <!-- UNIFIED ACCOUNT, ACCESS TIER & MY COURSES CARD -->
       <div class="glass-card" id="cardAccountAccess" style="margin-bottom:16px;">
         <div class="card-header-bar" style="display:flex;align-items:center;justify-content:space-between;">
           <h2 style="display:flex;align-items:center;gap:8px;">
-            <span>🛡️</span> Account &amp; Access Tier
+            <span>🛡️</span> Account &amp; My Courses
           </h2>
           <span id="badgeAccountTier" style="font-size:10.5px;font-weight:800;letter-spacing:0.5px;padding:3px 10px;border-radius:9999px;background:rgba(100,116,139,0.15);color:var(--muted);text-transform:uppercase;">Guest Mode</span>
         </div>
         <div id="accountAccessCardBody" style="padding-top:4px;">
           <!-- Dynamically populated via renderAccountAccessCard() -->
         </div>
+        <div id="studentCoursesSummaryCard" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--card-border);"></div>
       </div>
 
       <!-- HIDDEN COMPATIBILITY FIELDS FOR SCORECARD PDF & AUTO-SYNCED GOOGLE PROFILE -->
@@ -3873,13 +3863,13 @@ body:has(#screen-test.active) .bottom-nav-bar {
         <input type="text" id="profInstitute" maxlength="80">
       </div>
 
-      <!-- STUDENT PAYMENT HISTORY CARD (T9) -->
-      <div class="glass-card" id="studentPaymentHistoryCard" style="margin-top:14px;">
+      <!-- STUDENT PAYMENT HISTORY CARD (VISIBLE ONLY WHEN SIGNED IN) -->
+      <div class="glass-card" id="studentPaymentHistoryCard" style="margin-top:14px;display:none;">
         <div class="card-header-bar">
           <h2>💳 Payment History</h2>
           <span class="card-badge" id="lblPayHistCount">0 payments</span>
         </div>
-        <div id="studentPaymentHistoryBody" style="font-size:12.5px;color:var(--muted);">Sign in to view your verified course &amp; pass payments.</div>
+        <div id="studentPaymentHistoryBody" style="font-size:12.5px;color:var(--muted);"></div>
       </div>
       
       <footer class="app-footer powered-by-banner">Typing Thalaiva is powered by <b>K V N Techno Labs</b></footer>
@@ -9557,9 +9547,6 @@ function renderUpgradeAuthSection() {
           <button type="button" class="solidbtn" style="width:100%;margin-bottom:8px;padding:12px 16px;font-size:14px;font-weight:800;border-radius:12px;" onclick="handleGoogleSignInForUpgrade()">
             🔑 Continue with Google
           </button>
-          <button type="button" class="ghostbtn" style="width:100%;margin-bottom:8px;" onclick="closeBiryaniUpgradeModal(); if(window.StudentPortal) StudentPortal.openAuthModal('login');">
-            Sign In with Student Account
-          </button>
         ` : ''}
         <button type="button" class="solidbtn" style="width:100%;" onclick="if(window.StudentPortal) { StudentPortal.refreshCourses(); } closeBiryaniUpgradeModal();">
           🔄 Refresh Courses
@@ -9597,9 +9584,6 @@ function renderUpgradeAuthSection() {
             <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
           </svg>
           <span>Continue with Google</span>
-        </button>
-        <button type="button" class="ghostbtn" style="width:100%;margin-top:8px;padding:10px 14px;font-size:12.5px;font-weight:700;border-radius:10px;" onclick="closeBiryaniUpgradeModal(); if(window.StudentPortal) StudentPortal.openCheckout('${selectedPkg === 'tamil_speed' ? 'tamil_senior' : selectedPkg === 'english_speed' ? 'english_senior' : selectedPkg}');">
-          🎟️ Sign In with Email / Apply Coupon Code
         </button>
       </div>
     `;
@@ -9771,7 +9755,7 @@ function renderAccountAccessCard() {
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         ${isConsumptionOnlyAndroid() ? `
           <button type="button" class="solidbtn" style="flex:1;min-width:150px;padding:11px 14px;font-size:13px;font-weight:800;border-radius:12px;" onclick="if(window.StudentPortal) StudentPortal.openAuthModal('login')">
-            🔑 Student Sign In
+            🔑 Continue with Google
           </button>
           <button type="button" class="ghostbtn" style="flex:1;min-width:140px;padding:11px 14px;font-size:13px;font-weight:700;border-radius:12px;" onclick="if(window.StudentPortal) StudentPortal.refreshCourses()">
             🔄 Refresh Courses
@@ -9914,11 +9898,11 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
 
 <!-- STUDENT AUTHENTICATION MODAL (EMAIL/PASSWORD + GOOGLE SIGN-IN + FORGOT PASSWORD) -->
 <div class="modalbg" id="studentAuthModal" style="display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.8);z-index:10006;overflow-y:auto;padding:16px;">
-  <div class="modalcard" style="max-width:440px;width:100%;border-radius:20px;padding:22px;background:var(--card-bg);border:1.5px solid var(--card-border);">
+  <div class="modalcard" style="max-width:420px;width:100%;border-radius:20px;padding:22px;background:var(--card-bg);border:1.5px solid var(--card-border);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
       <div>
-        <h3 style="margin:0;font-size:17px;font-weight:900;color:var(--ink);">🎓 Student Account</h3>
-        <div style="font-size:11.5px;color:var(--muted);">Sign in or create an account to enroll &amp; track exams</div>
+        <h3 style="margin:0;font-size:17px;font-weight:900;color:var(--ink);">🎓 Student Sign In</h3>
+        <div style="font-size:11.5px;color:var(--muted);">Continue with Google to sync courses &amp; exam schedules</div>
       </div>
       <button type="button" class="ghostbtn" style="padding:4px 10px;font-size:12px;" onclick="StudentPortal.closeAuthModal()">✕</button>
     </div>
@@ -9926,86 +9910,12 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
     <div id="stuAuthIntentBanner" style="display:none;background:var(--primary-light);border:1px solid var(--primary);border-radius:10px;padding:10px;font-size:11.5px;color:var(--ink);margin-bottom:12px;"></div>
     <div id="stuAuthAlert" style="display:none;background:rgba(220,38,38,0.12);border:1px solid rgba(220,38,38,0.3);color:#dc2626;border-radius:10px;padding:10px;font-size:12px;font-weight:700;margin-bottom:12px;"></div>
 
-    <div class="seg-control" style="margin-bottom:14px;">
-      <button type="button" class="seg-btn active" id="stuAuthTab_login" onclick="StudentPortal.switchAuthTab('login')">Sign In</button>
-      <button type="button" class="seg-btn" id="stuAuthTab_register" onclick="StudentPortal.switchAuthTab('register')">Register</button>
-      <button type="button" class="seg-btn" id="stuAuthTab_forgot" onclick="StudentPortal.switchAuthTab('forgot')">Reset Password</button>
-    </div>
-
-    <!-- LOGIN PANE -->
+    <!-- GOOGLE-ONLY STUDENT AUTH PANE -->
     <div id="stuAuthPane_login">
-      <button type="button" id="btnStuGoogleAuth" class="solidbtn" style="width:100%;padding:11px;margin-bottom:12px;background:#ffffff;color:#1e293b;border:1.5px solid #cbd5e1;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;" onclick="StudentPortal.handleGoogleAuth()">
+      <button type="button" id="btnStuGoogleAuth" class="solidbtn" style="width:100%;padding:13px 16px;background:#ffffff;color:#1e293b;border:1.5px solid #cbd5e1;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800;font-size:14px;border-radius:12px;" onclick="StudentPortal.handleGoogleAuth()">
         <span>🔑</span> Continue with Google
       </button>
-      <div style="text-align:center;font-size:11px;color:var(--muted);margin-bottom:12px;">or sign in with email &amp; password</div>
-      <form onsubmit="StudentPortal.submitLogin(event)">
-        <div class="form-field">
-          <div class="form-label">Student Email</div>
-          <input id="stuLoginEmail" type="email" required placeholder="student@example.com" style="width:100%;padding:10px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <div class="form-field">
-          <div class="form-label">Password</div>
-          <input id="stuLoginPassword" type="password" required placeholder="Enter password" style="width:100%;padding:10px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <button type="submit" class="solidbtn" style="width:100%;padding:12px;font-weight:800;">Sign In</button>
-      </form>
-    </div>
-
-    <!-- REGISTER PANE -->
-    <div id="stuAuthPane_register" style="display:none;">
-      <form onsubmit="StudentPortal.submitRegister(event)">
-        <div class="form-field">
-          <div class="form-label">Full Student Name</div>
-          <input id="stuRegName" type="text" required placeholder="e.g. Karthik M" style="width:100%;padding:10px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <div class="form-field">
-          <div class="form-label">Email Address</div>
-          <input id="stuRegEmail" type="email" required placeholder="student@example.com" style="width:100%;padding:10px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <div class="form-field">
-          <div class="form-label">Password (min 8 characters)</div>
-          <input id="stuRegPassword" type="password" minlength="8" required placeholder="Create a strong password (8+ chars)" style="width:100%;padding:10px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
-          <input id="stuRegPhone" type="tel" placeholder="Mobile Number" style="padding:10px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-          <input id="stuRegNo" type="text" placeholder="Reg No (optional)" style="padding:10px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <input id="stuRegInstitute" type="hidden" value="Sri Kalaimagal Typewriting Institute" />
-        <button type="submit" class="solidbtn" style="width:100%;padding:12px;font-weight:800;">Create Student Account</button>
-      </form>
-    </div>
-
-    <!-- FORGOT PASSWORD PANE -->
-    <div id="stuAuthPane_forgot" style="display:none;">
-      <form onsubmit="StudentPortal.submitForgotPassword(event)">
-        <div class="form-field">
-          <div class="form-label">Registered Student Email</div>
-          <input id="stuForgotEmail" type="email" required placeholder="student@example.com" style="width:100%;padding:10px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <button type="submit" class="solidbtn" style="width:100%;padding:11px;font-weight:800;">Send Reset Instructions</button>
-      </form>
-      <div id="stuForgotStatus" style="display:none;margin-top:10px;font-size:12px;color:#059669;font-weight:700;"></div>
-      <div id="stuResetTokenGroup" style="display:none;margin-top:12px;padding-top:12px;border-top:1px dashed var(--card-border);">
-        <div class="form-field">
-          <div class="form-label">Reset Token</div>
-          <input id="stuResetToken" type="text" placeholder="Paste reset token" style="width:100%;padding:9px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <div class="form-field">
-          <div class="form-label">New Password</div>
-          <input id="stuResetNewPassword" type="password" minlength="8" placeholder="Min 8 characters" style="width:100%;padding:9px;border:1.5px solid var(--card-border);border-radius:10px;background:var(--bg-main);color:var(--ink);" />
-        </div>
-        <button type="button" class="solidbtn" style="width:100%;" onclick="StudentPortal.submitResetPassword()">Update Password</button>
-      </div>
-    </div>
-
-    <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--card-border);">
-      <details style="font-size:11.5px;color:var(--muted);">
-        <summary style="cursor:pointer;font-weight:700;">🔌 Backend Server Connection (Testing / Staging)</summary>
-        <div style="display:flex;gap:6px;margin-top:8px;">
-          <input id="stuApiBaseInput" type="url" placeholder="https://your-backend-url.example.com" style="flex:1;padding:8px 10px;border:1px solid var(--card-border);border-radius:8px;font-size:11.5px;background:var(--bg-main);color:var(--ink);" />
-          <button type="button" class="ghostbtn" style="padding:8px 12px;font-size:11.5px;font-weight:700;" onclick="if(window.StudentPortal){ StudentPortal.setApiBase(document.getElementById('stuApiBaseInput').value); if(typeof toast==='function') toast('Server URL updated'); }">Save</button>
-        </div>
-      </details>
+      <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:10px;">Fast, secure student sign-in &amp; registration via your Google account.</div>
     </div>
   </div>
 </div>
