@@ -790,21 +790,21 @@ body {
 .brand-emblem {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1.5px solid rgba(15, 23, 42, 0.12);
+  border-radius: 0;
+  background: transparent;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.12);
+  box-shadow: none;
   flex-shrink: 0;
-  padding: 3px;
+  padding: 0;
 }
 body[data-theme="dark"] .brand-emblem,
 body[data-theme="golden"] .brand-emblem {
-  background: #0f172a;
-  border-color: rgba(245, 158, 11, 0.45);
-  box-shadow: 0 4px 14px -2px rgba(245, 158, 11, 0.28);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 .brand-text {
   display: flex;
@@ -3093,7 +3093,7 @@ body:has(#screen-test.active) .bottom-nav-bar {
     <header class="app-header">
       <div class="brand-group">
         <div class="brand-emblem">
-          <img id="hdrBrandLogo" src="img/logo-light.png" alt="Typing Thalaiva" style="width:30px;height:30px;object-fit:contain;">
+          <img id="hdrBrandLogo" src="img/logo-light.png" alt="Typing Thalaiva" style="width:36px;height:36px;object-fit:contain;background:transparent;">
         </div>
         <div class="brand-text">
           <h1>Typing <span>Thalaiva</span></h1>
