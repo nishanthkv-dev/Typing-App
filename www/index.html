@@ -3737,11 +3737,11 @@ body:has(#screen-test.active) .bottom-nav-bar {
           <div class="tile-desc">Access official syllabus, model question papers, and theory notes.</div>
         </div>
 
-        <div class="academy-tile mentor" onclick="openHelpWhatsApp()">
-          <div class="tile-badge">Direct Help</div>
-          <div class="tile-icon">💬</div>
-          <div class="tile-title">Faculty Hotline</div>
-          <div class="tile-desc">Direct WhatsApp connection for doubt solving &amp; test evaluation.</div>
+        <div class="academy-tile" style="border-left: 4px solid #10b981; cursor: pointer;" onclick="if(window.StudentPortal) StudentPortal.openCoursesHub('catalog')">
+          <div class="tile-badge" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">My Courses</div>
+          <div class="tile-icon">🎓</div>
+          <div class="tile-title">Courses &amp; Exam Schedule</div>
+          <div class="tile-desc">View available DoTE courses, sync enrolled modules &amp; check exam schedules.</div>
         </div>
 
         <div class="academy-tile guidelines" onclick="openModal('examRules')">
@@ -3758,11 +3758,11 @@ body:has(#screen-test.active) .bottom-nav-bar {
           <div class="tile-desc">Explore TNPSC, High Court, SSC, Railways &amp; CAPF typist eligibility and qualifications.</div>
         </div>
 
-        <div class="academy-tile" style="border-left: 4px solid #10b981; cursor: pointer;" onclick="if(window.StudentPortal) StudentPortal.openCoursesHub('catalog')">
-          <div class="tile-badge" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">Courses &amp; Coupons</div>
-          <div class="tile-icon">🎓</div>
-          <div class="tile-title">Courses, Coupons &amp; Exam Schedule</div>
-          <div class="tile-desc">Browse official DoTE courses, redeem scholarship coupons, check exam dates &amp; rebook attempts.</div>
+        <div class="academy-tile mentor" style="grid-column: 1 / -1;" onclick="openHelpWhatsApp()">
+          <div class="tile-badge">Direct Help</div>
+          <div class="tile-icon">💬</div>
+          <div class="tile-title">Faculty Hotline</div>
+          <div class="tile-desc">Direct WhatsApp connection for doubt solving &amp; test evaluation.</div>
         </div>
       </div>
 
