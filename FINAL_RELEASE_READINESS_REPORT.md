@@ -289,3 +289,21 @@ Then tap **Profile -> Student Sign In -> Continue with Google** on your Motorola
   - `node e2e_deep_qa.js`: **22/22 PASSED**
   - `test_coupon_lifecycle_and_modal.js`: **4/4 PASSED** (Backend coupon success, duplicate webhook idempotency, reuse rejection, fail release, cancel release & retry; Modal centered & ordered at `320x568`, `360x640`, `1280x800`).
 - **Production Deployment Required:** **YES** — push `main` and deploy `typing-thalaiva-backend` on Render (and rebuild APK/AAB) once approved so production receives these payment/coupon & modal fixes.
+
+
+---
+
+## 14. Pre-Closed-Testing Release Execution — GitHub Actions Run #106 (2026-12-15)
+
+- **Gate Verdict:** **READY FOR PLAY CONSOLE CLOSED TESTING**
+- **Commit SHA (`main` & `origin/main`):** `b1cc82fa512214a2c7d61e5fdeb73bc1ede9cec6` (`b1cc82f`)
+- **GitHub Actions Workflow:** [Run #106 (`49505728579`)](https://github.com/nishanthkv-dev/Typing-App/actions/runs/49505728579) — **PASS** (`workflow_dispatch`, `buildRelease=true`, `2m 48s`)
+- **Downloaded Artifacts (Extracted to `D:\Users\Nishanth\Downloads\TypingThalaiva-Run106-b1cc82f`):**
+  - `app-release.aab`: `5,393,574` bytes | SHA-256: `0846DF376265B805C293027DB86CCF937216D29040C9699FACF804FF996C9FCB` | `jarsigner -verify`: **VERIFIED**
+  - `app-release.apk`: `4,389,005` bytes | SHA-256: `065B105CFC0E8062463DE947EB100FE81D01F044115EC14BBA58253644D83AB1` | `apksigner`: **VERIFIED** (`v2 scheme: true`, `SHA-1: 73f61d5611194d76e98d34a0899d701abfcc8e33`, `SHA-256: 72224bbc0f9c222d5c845158eb299231a2bf39e8f74dafb2f7d5428faf6be7ed`)
+  - `aapt2 dump badging`: `package: name='in.srikalaimagal.typingthalaiva' versionCode='1' versionName='1.0.0'`, `minSdkVersion='24'`, `targetSdkVersion='36'`, `application-debuggable` absent.
+  - `aapt2 dump permissions`: `SCHEDULE_EXACT_ALARM` **ABSENT** (`INTERNET`, `POST_NOTIFICATIONS`, `VIBRATE`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `READ_GSERVICES`, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` only).
+- **Automated Regression (`node run_master_regression.js`):** **18/18 PASSED** (`0` failed in `230.1s`, including `test_auth_payment_security_audit.js` and `run_playwright_qa.js`).
+- **Android 16 Emulator (`emulator-5554`, Run #106 `app-release.apk`):**
+  - **PASS:** Install, cold launch, Home Studio dashboard, Profile & Consumption-Only Course Catalog (no prices/PhonePe/checkout links), Student Sign-In modal & Google Sign-In cancellation handling, Typing Modes, Falling Words live gameplay, Academy, Analytics, History, background/resume, cold restart, zero `AndroidRuntime`/`FirebaseAuth`/`Capacitor` errors in `logcat`.
+  - **NOT TESTED:** Live Google Sign-In account selection (emulator has 0 `com.google` accounts), Play-distributed Google Sign-In (requires Play App Signing SHA-1/SHA-256 registration in Firebase after AAB upload to Closed Testing).
