@@ -1207,6 +1207,20 @@ function createServer(options = {}) {
           code = v2Status.status === 'PAID' ? 'PAYMENT_SUCCESS' : (v2Status.status === 'PENDING' ? 'PAYMENT_PENDING' : 'PAYMENT_ERROR');
           txnId = v2Status.gatewayTxnId;
           webhookAmountPaise = v2Status.amountPaise;
+        } else if (body && body.event && !String(body.event).startsWith('checkout.')) {
+          const whUser = process.env.PHONEPE_WEBHOOK_USERNAME || '';
+          const whPass = process.env.PHONEPE_WEBHOOK_PASSWORD || '';
+          if (whUser && whPass) {
+            const expectedHash = crypto.createHash('sha256').update(`${whUser}:${whPass}`).digest('hex');
+            const authHeader = String(req.headers.authorization || '').trim();
+            const suppliedHash = authHeader.startsWith('SHA256 ') ? authHeader.slice(7).trim() : authHeader;
+            const a = Buffer.from(suppliedHash);
+            const b = Buffer.from(expectedHash);
+            if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+              throw createAppError('Invalid PhonePe v2 webhook authorization.', 401, 'INVALID_PHONEPE_SIGNATURE');
+            }
+          }
+          return sendJson(res, 200, { ok: true, ignored: true, event: String(body.event) });
         } else {
           throw createAppError('Invalid PhonePe webhook payload.', 400, 'INVALID_PHONEPE_WEBHOOK');
         }
