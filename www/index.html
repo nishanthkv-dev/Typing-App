@@ -5215,8 +5215,7 @@ function setLanguage(lang) {
   $('selLang').value = lang;
   $('btnLangEn').classList.toggle('active', lang === 'en');
   $('btnLangTa').classList.toggle('active', lang === 'ta');
-  applyPreviewStyles();
-  populatePassageDropdown();
+    populatePassageDropdown();
 }
 
 function toggleSettingsAccordion() {
@@ -6004,6 +6003,31 @@ function applyPreviewStyles(){
   $('previewWord').style.fontFamily = isTA ? "'Noto Sans Tamil',sans-serif" : "var(--enfont)";
   $('previewWord').textContent = isTA ? 'வணக்கம்' : 'hello';
 }
+function isTenMinExamAllowed(lang) {
+  const resolvedLang = lang || ($('selLang') ? $('selLang').value : 'en');
+  if (typeof FirebaseService !== 'undefined' && typeof FirebaseService.isPassageAccessible === 'function') {
+    return FirebaseService.isPassageAccessible(resolvedLang, 2);
+  }
+  return false;
+}
+
+function updateTenMinLockUI() {
+  const tl600 = document.querySelector('input[name="tl"][value="600"]');
+  if (!tl600) return;
+  const pill = tl600.closest('.time-pill');
+  const sub = pill ? pill.querySelector('.time-pill-content span') : null;
+  const allowed = isTenMinExamAllowed();
+  if (sub) sub.textContent = allowed ? 'Exam' : '🔒 Exam';
+  if (pill) {
+    pill.style.opacity = allowed ? '' : '0.8';
+    pill.title = allowed ? 'Official 10-minute DoTE Exam' : 'Enrolled course required for 10-minute Exam';
+  }
+  if (!allowed && tl600.checked) {
+    const tl120 = document.querySelector('input[name="tl"][value="120"]');
+    if (tl120) tl120.checked = true;
+  }
+}
+
 function populatePassageDropdown(){
   const isTA = $('selLang').value === 'ta';
   const lang = isTA ? 'ta' : 'en';
@@ -6016,6 +6040,7 @@ function populatePassageDropdown(){
     return `<option value="${i}">${esc(p.title)}${badge}</option>`;
   }).join('');
   if(prev && prev < list.length) sel.value = prev;
+  updateTenMinLockUI();
 }
 ['ddTextSize','selLang','selLayout'].forEach(id=>{
   if($(id)) $(id).addEventListener('change', applyPreviewStyles);
@@ -6032,7 +6057,19 @@ if ($('selPassage')) {
     }
   });
 }
+const tl600El = document.querySelector('input[name="tl"][value="600"]');
+if (tl600El) {
+  tl600El.addEventListener('change', function() {
+    const lang = $('selLang') ? $('selLang').value : 'en';
+    if (this.checked && !isTenMinExamAllowed(lang)) {
+      const tl120 = document.querySelector('input[name="tl"][value="120"]');
+      if (tl120) tl120.checked = true;
+      openBiryaniUpgradeModal(lang, 2);
+    }
+  });
+}
 applyPreviewStyles();
+updateTenMinLockUI();
 populatePassageDropdown();
 window.populatePassageDropdown = populatePassageDropdown;
 
@@ -6041,6 +6078,12 @@ window.populatePassageDropdown = populatePassageDropdown;
 ===================================================================== */
 function startTest(m){
   readConfig();
+  if (CFG.time === 600 && !isTenMinExamAllowed(CFG.lang)) {
+    const tl120 = document.querySelector('input[name="tl"][value="120"]');
+    if (tl120) tl120.checked = true;
+    openBiryaniUpgradeModal(CFG.lang, 2);
+    return;
+  }
   if (typeof FirebaseService !== 'undefined' && !FirebaseService.isPassageAccessible(CFG.lang, CFG.passageIdx)) {
     openBiryaniUpgradeModal(CFG.lang, CFG.passageIdx);
     return;
