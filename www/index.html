@@ -9529,6 +9529,53 @@ function isConsumptionOnlyAndroid() {
 }
 window.isConsumptionOnlyAndroid = isConsumptionOnlyAndroid;
 
+/**
+ * Opens the canonical Typing Thalaiva course portal in the system browser
+ * and triggers course synchronization when the student returns to the app.
+ */
+function openCourseWebsite() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (typeof toast === 'function') toast('⚠️ You are offline. Connect to the internet to view courses.');
+    return false;
+  }
+  const baseUrl = (window.StudentPortal && typeof window.StudentPortal.getApiBase === 'function' && window.StudentPortal.getApiBase()) || 'https://typing-thalaiva-backend.onrender.com';
+  const cleanBase = String(baseUrl).replace(/\/+$/, '');
+  if (!/^https:\/\/[a-z0-9.-]+/i.test(cleanBase)) {
+    if (typeof toast === 'function') toast('⚠️ Course website URL is unavailable.');
+    return false;
+  }
+  const targetUrl = `${cleanBase}/courses?from=app`;
+
+  // Auto-sync course access when the student returns from the browser
+  const onReturn = () => {
+    if (document.visibilityState === 'visible') {
+      document.removeEventListener('visibilitychange', onReturn);
+      if (window.StudentPortal && typeof window.StudentPortal.refreshCourses === 'function') {
+        window.StudentPortal.refreshCourses({ silent: true }).catch(() => {});
+      }
+    }
+  };
+  document.addEventListener('visibilitychange', onReturn);
+
+  try {
+    const win = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = targetUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    return true;
+  } catch (_) {
+    if (typeof toast === 'function') toast('⚠️ Unable to open browser. Please check your default browser settings.');
+    return false;
+  }
+}
+window.openCourseWebsite = openCourseWebsite;
+
 function renderUpgradeAuthSection() {
   const container = document.getElementById('upgradeAuthSection');
   if (!container) return;
@@ -9754,11 +9801,11 @@ function renderAccountAccessCard() {
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         ${isConsumptionOnlyAndroid() ? `
-          <button type="button" class="solidbtn" style="flex:1;min-width:150px;padding:11px 14px;font-size:13px;font-weight:800;border-radius:12px;" onclick="if(window.StudentPortal) StudentPortal.openAuthModal('login')">
+          <button type="button" class="solidbtn" style="flex:1;min-width:140px;min-height:44px;padding:11px 14px;font-size:13px;font-weight:800;border-radius:12px;" onclick="if(window.StudentPortal) StudentPortal.openAuthModal('login')">
             🔑 Continue with Google
           </button>
-          <button type="button" class="ghostbtn" style="flex:1;min-width:140px;padding:11px 14px;font-size:13px;font-weight:700;border-radius:12px;" onclick="if(window.StudentPortal) StudentPortal.refreshCourses()">
-            🔄 Refresh Courses
+          <button type="button" id="btnProfileViewCourse" class="ghostbtn" style="flex:1;min-width:130px;min-height:44px;padding:11px 14px;font-size:13px;font-weight:800;border-radius:12px;border-color:var(--primary);color:var(--primary);" onclick="openCourseWebsite()">
+            📚 View Course
           </button>
         ` : `
           <button type="button" class="solidbtn" style="flex:1;min-width:200px;padding:11px 14px;font-size:13px;font-weight:800;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#f59e0b,#ef4444);" onclick="openBiryaniUpgradeModal()">
@@ -9814,8 +9861,8 @@ function renderAccountAccessCard() {
 
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         ${isConsumptionOnlyAndroid() ? `
-          <button type="button" class="solidbtn" style="flex:1;min-width:170px;padding:10px 14px;font-size:12.5px;font-weight:800;border-radius:12px;" onclick="if(window.StudentPortal) StudentPortal.refreshCourses()">
-            🔄 Refresh Courses
+          <button type="button" id="btnProfileViewCourse" class="solidbtn" style="flex:1;min-width:150px;min-height:44px;padding:10px 14px;font-size:12.5px;font-weight:800;border-radius:12px;background:linear-gradient(135deg,#0f172a,#1e3a8a);border:1.5px solid #d97706;" onclick="openCourseWebsite()">
+            📚 View Course
           </button>
         ` : (!isPremium ? `
           <button type="button" class="solidbtn" style="flex:1;min-width:180px;padding:10px 14px;font-size:12.5px;font-weight:800;border-radius:12px;background:linear-gradient(135deg,#f59e0b,#ef4444);" onclick="openBiryaniUpgradeModal()">

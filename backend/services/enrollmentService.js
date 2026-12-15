@@ -148,22 +148,21 @@ async function createCheckoutOrEnroll({
       .filter(e => e.userId === user.id && e.courseId === course.id && e.status !== 'cancelled')
       .sort((a, b) => a.attemptNumber - b.attemptNumber);
 
-    // Auto-release stale (>20 min) or already failed/cancelled payment_pending attempts
-    const STALE_PENDING_MS = 20 * 60 * 1000;
-    const nowMs = Date.now();
+    // Auto-release any abandoned unpaid payment_pending attempt when starting a new explicit checkout
     for (const enr of existingForCourse) {
       if (enr.status === 'payment_pending') {
         const pur = draft.purchases.find(p => p.id === enr.purchaseId);
-        const createdMs = enr.createdAt ? Date.parse(enr.createdAt) : 0;
-        const isStale = createdMs && (nowMs - createdMs) > STALE_PENDING_MS;
-        const isDeadPurchase = pur && (pur.paymentStatus === 'failed' || pur.paymentStatus === 'cancelled');
-        if (isStale || isDeadPurchase) {
-          releaseFailedOrCancelledPurchase(draft, enr.purchaseId, isDeadPurchase ? pur.paymentStatus : 'cancelled');
+        const isPaid = pur && (pur.paymentStatus === 'verified' || pur.paymentStatus === 'paid');
+        if (!isPaid) {
+          const reason = pur && (pur.paymentStatus === 'failed' || pur.paymentStatus === 'cancelled')
+            ? pur.paymentStatus
+            : 'cancelled';
+          releaseFailedOrCancelledPurchase(draft, enr.purchaseId, reason);
         }
       }
     }
 
-    const activeAttempt = existingForCourse.find(e => ACTIVE_ATTEMPT_STATUSES.has(e.status));
+    const activeAttempt = existingForCourse.find(e => e.status !== 'cancelled' && ACTIVE_ATTEMPT_STATUSES.has(e.status));
     if (activeAttempt) {
       throw createAppError(
         activeAttempt.status === 'payment_pending'
@@ -174,7 +173,7 @@ async function createCheckoutOrEnroll({
       );
     }
 
-    const lastAttempt = existingForCourse[existingForCourse.length - 1] || null;
+    const lastAttempt = existingForCourse.filter(e => e.status !== 'cancelled').slice(-1)[0] || null;
     let attemptNumber = 1;
     let parentEnrollmentId = null;
     let resolvedAttemptType = 'initial';
