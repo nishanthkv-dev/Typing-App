@@ -428,6 +428,9 @@ function createServer(options = {}) {
     if (method === 'GET' && (pathname === '/img/logo-light.png' || pathname === '/img/logo-dark.png')) {
       return serveStaticFile(res, path.join(ROOT_DIR, 'www', 'img', path.basename(pathname)), 'image/png');
     }
+    if (method === 'GET' && pathname.startsWith('/assets/feedback/') && pathname.endsWith('.mp3')) {
+      return serveStaticFile(res, path.join(ROOT_DIR, 'docs', 'assets', 'feedback', path.basename(pathname)), 'audio/mpeg');
+    }
 
     // -----------------------------------------------------------------------
     // SEPARATE WEB ADMIN PORTAL PAGES (/admin, /admin/login, /admin/dashboard)

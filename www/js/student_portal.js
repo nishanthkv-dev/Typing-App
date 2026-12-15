@@ -1211,7 +1211,12 @@
                   </div>
                   <div>${statusHtml}</div>
                 </div>
-                ${!activeEnr ? `<div style="margin-top:8px;font-size:11px;color:var(--muted);">This course is not currently available in your enrolled courses. Sign in with your registered student account to synchronize your access.</div>` : ''}
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--card-border);gap:8px;">
+                  <span style="font-size:11px;color:var(--muted);">${activeEnr ? '✅ Enrolled &amp; Selected' : 'Synchronize account access'}</span>
+                  <button type="button" class="${activeEnr ? 'solidbtn' : 'ghostbtn'}" style="padding:6px 12px;font-size:11.5px;min-height:36px;white-space:nowrap;" onclick="${activeEnr ? `StudentPortal.closeCoursesModal(); if(typeof quickSelectLanguage==='function') quickSelectLanguage('${c.language === 'ta' ? 'ta' : 'en'}');` : `openBiryaniUpgradeModal('${c.language === 'ta' ? 'ta' : 'en'}', 0);`}">
+                    ${activeEnr ? '▶ View Course' : '👁️ View Course'}
+                  </button>
+                </div>
               </div>
             `;
           }).join('');
