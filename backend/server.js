@@ -282,6 +282,14 @@ function createServer(options = {}) {
     }
   }
 
+  const usedHandoffJtis = new Set();
+
+  function getClientPlatform(req, body) {
+    const raw = String((body && body.clientPlatform) || (req && req.headers && req.headers['x-tt-platform']) || '').trim().toLowerCase();
+    if (raw === 'web') return 'web';
+    return 'app';
+  }
+
   async function authenticate(req, { preferredCookie = 'tt_student_token', checkSingleDevice = true } = {}) {
     const authHeader = req.headers.authorization || '';
     let token = '';
@@ -303,7 +311,9 @@ function createServer(options = {}) {
         throw createAppError('Account not found or inactive.', 401, 'ACCOUNT_INACTIVE');
       }
       if (checkSingleDevice && user.role === 'student') {
-        if (!user.activeSessionId || claims.sessionId !== user.activeSessionId) {
+        const isWebToken = String(claims.platform || '').toLowerCase() === 'web';
+        const expectedSession = isWebToken ? user.activeWebSessionId : user.activeSessionId;
+        if (!expectedSession || claims.sessionId !== expectedSession) {
           throw createAppError(
             'Your account has been logged in on another device. Please sign in again to continue.',
             401,
@@ -746,9 +756,10 @@ function createServer(options = {}) {
           };
         }
 
+        const clientPlatform = getClientPlatform(req, body);
         const result = await db.runTransaction((draft) => {
           const nowIso = new Date().toISOString();
-          const sessionId = `sess_${generateId('dev')}`;
+          const sessionId = clientPlatform === 'web' ? `sess_web_${generateId('dev')}` : `sess_${generateId('dev')}`;
 
           let user = identity.firebaseUid
             ? draft.users.find(u => u.id === identity.firebaseUid || u.firebaseUid === identity.firebaseUid)
@@ -782,7 +793,11 @@ function createServer(options = {}) {
             if (body.phone && !user.phone) user.phone = String(body.phone).trim().slice(0, 20);
             if (body.regNumber && !user.regNumber) user.regNumber = String(body.regNumber).trim().slice(0, 40);
             if (body.institute && !user.institute) user.institute = String(body.institute).trim().slice(0, 100);
-            user.activeSessionId = sessionId;
+            if (clientPlatform === 'web') {
+              user.activeWebSessionId = sessionId;
+            } else {
+              user.activeSessionId = sessionId;
+            }
             user.updatedAt = nowIso;
           } else {
             const newId = identity.firebaseUid || generateId('stu');
@@ -801,7 +816,8 @@ function createServer(options = {}) {
               phone: String(body.phone || '').trim().slice(0, 20),
               regNumber: String(body.regNumber || '').trim().slice(0, 40),
               institute: String(body.institute || '').trim().slice(0, 100),
-              activeSessionId: sessionId,
+              activeSessionId: clientPlatform === 'web' ? null : sessionId,
+              activeWebSessionId: clientPlatform === 'web' ? sessionId : null,
               status: 'active',
               createdAt: nowIso,
               updatedAt: nowIso
@@ -833,13 +849,66 @@ function createServer(options = {}) {
         const token = signJwt({
           sub: result.user.id,
           role: 'student',
-          sessionId: result.sessionId
+          sessionId: result.sessionId,
+          platform: clientPlatform
         }, config.jwtSecret, config.tokenTtlSeconds);
 
         return sendJson(res, 200, {
           token,
           sessionId: result.sessionId,
+          platform: clientPlatform,
           authMode: authSource,
+          user: sanitizeUser(result.user),
+          entitlement: result.entitlement
+        });
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/web-handoff') {
+        const student = await requireStudent(req);
+        const handoff = signJwt({
+          sub: student.id,
+          role: 'student',
+          purpose: 'web_handoff',
+          jti: generateId('hoff')
+        }, config.jwtSecret, 120);
+        return sendJson(res, 200, { handoff, expiresIn: 120 });
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/web-handoff/exchange') {
+        const body = await readJsonBody(req);
+        const rawHandoff = String(body.handoff || '').trim();
+        const claims = verifyJwt(rawHandoff, config.jwtSecret);
+        if (!claims || claims.purpose !== 'web_handoff' || !claims.sub || !claims.jti || usedHandoffJtis.has(claims.jti)) {
+          throw createAppError('Invalid or expired website handoff link. Please sign in with Google.', 401, 'INVALID_HANDOFF');
+        }
+        usedHandoffJtis.add(claims.jti);
+        if (usedHandoffJtis.size > 5000) {
+          const first = usedHandoffJtis.values().next().value;
+          usedHandoffJtis.delete(first);
+        }
+        const webSessionId = `sess_web_${generateId('dev')}`;
+        const result = await db.runTransaction((draft) => {
+          const user = draft.users.find(u => u.id === claims.sub);
+          if (!user || user.status !== 'active' || user.role !== 'student') {
+            throw createAppError('Account not found or inactive.', 401, 'ACCOUNT_INACTIVE');
+          }
+          user.activeWebSessionId = webSessionId;
+          user.updatedAt = new Date().toISOString();
+          return {
+            user,
+            entitlement: computeStudentEntitlement(draft, user.id)
+          };
+        });
+        const token = signJwt({
+          sub: result.user.id,
+          role: 'student',
+          sessionId: webSessionId,
+          platform: 'web'
+        }, config.jwtSecret, config.tokenTtlSeconds);
+        return sendJson(res, 200, {
+          token,
+          sessionId: webSessionId,
+          platform: 'web',
           user: sanitizeUser(result.user),
           entitlement: result.entitlement
         });

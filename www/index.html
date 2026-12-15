@@ -9585,7 +9585,7 @@ window.isConsumptionOnlyAndroid = isConsumptionOnlyAndroid;
  * Opens the canonical Typing Thalaiva course portal in the system browser
  * and triggers course synchronization when the student returns to the app.
  */
-function openCourseWebsite() {
+async function openCourseWebsite() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     if (typeof toast === 'function') toast('⚠️ You are offline. Connect to the internet to view courses.');
     return false;
@@ -9596,7 +9596,33 @@ function openCourseWebsite() {
     if (typeof toast === 'function') toast('⚠️ Course website URL is unavailable.');
     return false;
   }
-  const targetUrl = `${cleanBase}/courses?from=app`;
+  let targetUrl = `${cleanBase}/courses?from=app`;
+
+  // Generate single-use web handoff token so the website auto-signs in the same student
+  try {
+    const appToken = window.StudentPortal && typeof window.StudentPortal.getToken === 'function'
+      ? window.StudentPortal.getToken()
+      : null;
+    if (appToken) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+      const resp = await fetch(`${cleanBase}/api/auth/web-handoff`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${appToken}`,
+          'X-TT-Platform': 'android'
+        },
+        body: '{}',
+        ...(ctrl ? { signal: ctrl.signal } : {})
+      });
+      if (timer) clearTimeout(timer);
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data && data.handoff) {
+        targetUrl += `&handoff=${encodeURIComponent(data.handoff)}`;
+      }
+    }
+  } catch (_) {}
 
   // Auto-sync course access when the student returns from the browser
   const onReturn = () => {
@@ -9627,6 +9653,22 @@ function openCourseWebsite() {
   }
 }
 window.openCourseWebsite = openCourseWebsite;
+
+(function bindReturnFromWebsiteDeepLink() {
+  try {
+    const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (capApp && typeof capApp.addListener === 'function') {
+      capApp.addListener('appUrlOpen', ({ url }) => {
+        if (String(url || '').startsWith('typingthalaiva://')) {
+          if (window.StudentPortal && typeof window.StudentPortal.refreshCourses === 'function') {
+            window.StudentPortal.refreshCourses({ silent: false }).catch(() => {});
+          }
+          if (typeof toast === 'function') toast('✅ Returned from website — syncing your courses!');
+        }
+      });
+    }
+  } catch (_) {}
+})();
 
 function renderUpgradeAuthSection() {
   const container = document.getElementById('upgradeAuthSection');

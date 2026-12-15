@@ -178,13 +178,20 @@
       if (e.key === 'Escape') { closeModal('authModal'); closeModal('checkoutModal'); }
     });
 
+    const FROM_APP_KEY = 'tt_web_from_app_v1';
+
     async function api(p, opts = {}) {
-      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      const headers = { 'Content-Type': 'application/json', 'X-TT-Platform': 'web', ...(opts.headers || {}) };
       if (token) headers.Authorization = 'Bearer ' + token;
       const r = await fetch(API_BASE + p, { ...opts, headers });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || ('Request failed: ' + r.status));
       return d;
+    }
+
+    function returnToTypingThalaivaApp(courseId = '') {
+      const target = 'typingthalaiva://payment-done' + (courseId ? ('?courseId=' + encodeURIComponent(courseId)) : '');
+      window.location.href = target;
     }
 
     async function initFirebase() {
@@ -203,7 +210,7 @@
         const provider = new firebase.auth.GoogleAuthProvider();
         const cred = await firebase.auth().signInWithPopup(provider);
         const idToken = await cred.user.getIdToken(true);
-        const res = await api('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken }) });
+        const res = await api('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken, clientPlatform: 'web' }) });
         token = res.token;
         localStorage.setItem(TOKEN_KEY, token);
         closeModal('authModal');
@@ -328,7 +335,8 @@
           </div>
           <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">${isPaid ? '✅ Payment verified by backend! Your course is now active on Website and Android.' : isFail ? 'Payment was not completed. Your coupon has been released for retry.' : 'Awaiting server-side verification from PhonePe.'}</p>
           ${!isPaid && !isFail ? `<button class="btn btn-primary" style="width:100%;margin-bottom:8px;" type="button" onclick="checkPendingOrderWeb()">Check Payment Status</button>` : ''}
-          ${!isPaid ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="retryWebOrder()">🔄 ${isFail ? 'Retry Payment' : 'Cancel & Retry'}</button>` : `<button class="btn btn-primary" style="width:100%;" type="button" onclick="closeModal('checkoutModal')">Done</button>`}
+          ${isPaid ? `<button class="btn btn-primary" style="width:100%;margin-bottom:8px;" type="button" onclick="returnToTypingThalaivaApp('${esc(pendingOrder.courseId || '')}')">↩️ Return to Typing Thalaiva App</button>` : ''}
+          ${!isPaid ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="retryWebOrder()">🔄 ${isFail ? 'Retry Payment' : 'Cancel & Retry'}</button>` : `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="closeModal('checkoutModal')">Stay on Website</button>`}
         `;
         return;
       }
@@ -399,6 +407,10 @@
       if (st.status === 'PAID') {
         localStorage.removeItem(PENDING_ORDER_KEY);
         await loadDashboard();
+        if (localStorage.getItem(FROM_APP_KEY) === '1') {
+          const paidCid = pendingOrder.courseId || '';
+          setTimeout(() => returnToTypingThalaivaApp(paidCid), 1200);
+        }
       } else {
         localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify(pendingOrder));
       }
@@ -416,20 +428,45 @@
       if (cId) await startWebCheckout(cId, cCode);
     }
 
-    initFirebase().then(() => Promise.all([loadCourses(), loadDashboard()])).then(async () => {
+    async function consumeAppHandoffIfPresent() {
+      const p = new URLSearchParams(location.search);
+      if (p.get('from') === 'app') localStorage.setItem(FROM_APP_KEY, '1');
+      const handoff = p.get('handoff');
+      if (!handoff) return;
       try {
-        const saved = localStorage.getItem(PENDING_ORDER_KEY);
-        if (saved && token) {
-          pendingOrder = JSON.parse(saved);
-          document.getElementById('checkoutModal').classList.add('show');
-          await checkPendingOrderWeb();
+        const res = await api('/api/auth/web-handoff/exchange', {
+          method: 'POST',
+          body: JSON.stringify({ handoff })
+        });
+        if (res && res.token) {
+          token = res.token;
+          localStorage.setItem(TOKEN_KEY, token);
         }
       } catch (_) {}
-      const p = new URLSearchParams(location.search);
-      if (!token && (p.get('signin') === '1' || p.get('from') === 'app' || location.hash === '#signin')) {
-        openAuth();
-      }
-    });
+      try {
+        p.delete('handoff');
+        const cleanQuery = p.toString();
+        history.replaceState(null, '', location.pathname + (cleanQuery ? '?' + cleanQuery : '') + location.hash);
+      } catch (_) {}
+    }
+
+    initFirebase()
+      .then(() => consumeAppHandoffIfPresent())
+      .then(() => Promise.all([loadCourses(), loadDashboard()]))
+      .then(async () => {
+        try {
+          const saved = localStorage.getItem(PENDING_ORDER_KEY);
+          if (saved && token) {
+            pendingOrder = JSON.parse(saved);
+            document.getElementById('checkoutModal').classList.add('show');
+            await checkPendingOrderWeb();
+          }
+        } catch (_) {}
+        const p = new URLSearchParams(location.search);
+        if (!token && (p.get('signin') === '1' || p.get('from') === 'app' || location.hash === '#signin')) {
+          openAuth();
+        }
+      });
   </script>
 </body>
 </html>
