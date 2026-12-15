@@ -86,6 +86,33 @@ async function initiatePhonePePayment({
   callbackUrl,
   fetchImpl = global.fetch
 }) {
+  if (config.phonepeBridgeUrl && config.phonepeBridgeSecret) {
+    const resolvedRedirectUrl = redirectUrl || `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/courses`;
+    const resp = await fetchImpl(`${config.phonepeBridgeUrl}/api/payment/phonepe/bridge/initiate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-tt-bridge-secret': config.phonepeBridgeSecret
+      },
+      body: JSON.stringify({
+        merchantOrderId,
+        amountPaise: Math.round(Number(amountPaise)),
+        returnUrl: resolvedRedirectUrl,
+        message: 'Course Enrollment - Typing Thalaiva'
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    const redirectTarget = (data && data.redirectUrl) || null;
+    return {
+      configured: true,
+      blocked: false,
+      ok: Boolean(resp.ok && redirectTarget),
+      code: data && (data.error || (redirectTarget ? 'INITIATED' : 'BRIDGE_ERROR')),
+      redirectUrl: redirectTarget,
+      error: !resp.ok ? (data && data.error) || `Bridge HTTP ${resp.status}` : undefined,
+      raw: data
+    };
+  }
   if (config.phonepeClientId && config.phonepeClientSecret) {
     const resolvedRedirectUrl = redirectUrl || `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/api/payments/phonepe/redirect`;
     if (fetchImpl === global.fetch && StandardCheckoutClient && StandardCheckoutPayRequest) {
@@ -185,7 +212,43 @@ async function initiatePhonePePayment({
   };
 }
 
+function mapV2StatusPayload(data) {
+  const stateCode = String((data && data.state) || (data && data.code) || '').toUpperCase();
+  const mappedStatus = stateCode === 'COMPLETED' || stateCode === 'PAYMENT_SUCCESS'
+    ? 'PAID'
+    : (stateCode === 'PENDING' || stateCode === 'PAYMENT_PENDING' ? 'PENDING' : 'FAILED');
+  const txnId = data && Array.isArray(data.paymentDetails) && data.paymentDetails[0]
+    ? data.paymentDetails[0].transactionId
+    : (data && data.orderId ? data.orderId : null);
+  return {
+    configured: true,
+    blocked: false,
+    status: mappedStatus,
+    gatewayTxnId: txnId,
+    amountPaise: data && data.amount ? Number(data.amount) : null,
+    code: stateCode,
+    raw: data
+  };
+}
+
 async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = global.fetch }) {
+  if (config.phonepeBridgeUrl && config.phonepeBridgeSecret) {
+    const resp = await fetchImpl(`${config.phonepeBridgeUrl}/api/payment/phonepe/bridge/status/${encodeURIComponent(merchantOrderId)}`, {
+      method: 'GET',
+      headers: {
+        'x-tt-bridge-secret': config.phonepeBridgeSecret
+      }
+    });
+    const payload = await resp.json().catch(() => ({}));
+    if (!resp.ok || !payload || !payload.data) {
+      return {
+        configured: true,
+        blocked: true,
+        code: (payload && payload.error) || `BRIDGE_HTTP_${resp.status}`
+      };
+    }
+    return mapV2StatusPayload(payload.data);
+  }
   if (config.phonepeClientId && config.phonepeClientSecret) {
     let data = null;
     if (fetchImpl === global.fetch && StandardCheckoutClient) {
@@ -206,22 +269,7 @@ async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = gl
       });
       data = await resp.json();
     }
-    const stateCode = String((data && data.state) || (data && data.code) || '').toUpperCase();
-    const mappedStatus = stateCode === 'COMPLETED' || stateCode === 'PAYMENT_SUCCESS'
-      ? 'PAID'
-      : (stateCode === 'PENDING' || stateCode === 'PAYMENT_PENDING' ? 'PENDING' : 'FAILED');
-    const txnId = data && Array.isArray(data.paymentDetails) && data.paymentDetails[0]
-      ? data.paymentDetails[0].transactionId
-      : (data && data.orderId ? data.orderId : null);
-    return {
-      configured: true,
-      blocked: false,
-      status: mappedStatus,
-      gatewayTxnId: txnId,
-      amountPaise: data && data.amount ? Number(data.amount) : null,
-      code: stateCode,
-      raw: data
-    };
+    return mapV2StatusPayload(data);
   }
   if (!config.phonepeMerchantId || !config.phonepeSaltKey) {
     return {

@@ -99,6 +99,8 @@ function getConfig(overrides = {}) {
     phonepeSaltKey: overrides.phonepeSaltKey ?? process.env.PHONEPE_SALT_KEY ?? '',
     phonepeSaltIndex: overrides.phonepeSaltIndex ?? process.env.PHONEPE_SALT_INDEX ?? '1',
     phonepeBaseUrl: overrides.phonepeBaseUrl ?? process.env.PHONEPE_BASE_URL ?? '',
+    phonepeBridgeUrl: String(overrides.phonepeBridgeUrl ?? process.env.PHONEPE_BRIDGE_URL ?? '').trim().replace(/\/+$/, ''),
+    phonepeBridgeSecret: String(overrides.phonepeBridgeSecret ?? process.env.PHONEPE_BRIDGE_SECRET ?? '').trim(),
     resendApiKey: overrides.resendApiKey ?? process.env.RESEND_API_KEY ?? '',
     emailFrom: overrides.emailFrom ?? process.env.EMAIL_FROM ?? 'no-reply@srikalaimagal.in',
     appPublicUrl: overrides.appPublicUrl ?? process.env.APP_PUBLIC_URL ?? '',
