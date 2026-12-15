@@ -1,0 +1,6 @@
+# Android Feature Regression Report — Typing Thalaiva
+
+- **Master Regression (`node run_master_regression.js`):** 18/18 suites verified (`run_senior_qa_tests.js`, `test_academics_drills_layout.js`, `test_auth_and_access.js`, `test_bubble_and_bottom_nav_fixes.js`, `test_courses_coupons_admin.js`, `test_firebase_integration.js`, `test_games_and_drills_overhaul.js`, `test_games_module.js`, `test_game_enhancements_suite.js`, `test_latest_features.js`, `test_master_prompt_gate.js`, `test_new_enhancements.js`, `test_new_features.js`, `test_notification_module.js`, `test_otg_keyboard.js`, `test_phonepe_checkout.js`, `test_auth_payment_security_audit.js`, `run_playwright_qa.js` 82/82).
+- **Deep E2E (`node e2e_deep_qa.js`):** 22/22 verified (English Senior, Tamil99, Tamil Typewriter, COA 50-Mark Exam, Bubble/Falling/Word Typing games, PDF scorecard, History, Admin login, Auth rollback & Delete Account mocks).
+- **Cross-Platform & Security (`test_student_journey_sync.js`, `test_adversarial_tampering.js`, `test_coupon_lifecycle_and_modal.js`):** Verified shared Firebase UID sync, Android `403` checkout guard, coupon lifecycle, and tampered payload immunity.
+- **Not Tested on Device:** Live Play-signed Internal Testing Google Sign-In (requires Play App Signing SHA-1/SHA-256 in Firebase Console after Play Console AAB upload).
