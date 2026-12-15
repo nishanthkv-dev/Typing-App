@@ -241,8 +241,66 @@ async function reqJson(baseUrl, method, p, body, headers = {}) {
     assert.strictEqual(sentEmails.length, 2, 'No duplicate email after successful retry');
 
     console.log('--- 4. GOOGLE PLAY POLICY COMPLIANCE CHECKS ---');
+    /**
+     * Validates that a source AndroidManifest.xml strips SCHEDULE_EXACT_ALARM
+     * via tools:node="remove" and never declares it as an active permission.
+     */
+    function assertExactAlarmBlockedInSourceManifest(xmlContent) {
+      const stripped = xmlContent.replace(/<!--[\s\S]*?-->/g, '');
+      const permTags = stripped.match(/<(?:uses-permission|uses-permission-sdk-23)\b[^>]*>/gi) || [];
+      const exactAlarmTags = permTags.filter(tag => /android\.permission\.SCHEDULE_EXACT_ALARM\b/.test(tag));
+      const activeExactAlarmTags = exactAlarmTags.filter(tag => !/\btools:node\s*=\s*["']remove["']/.test(tag));
+      assert.strictEqual(
+        activeExactAlarmTags.length,
+        0,
+        'Active SCHEDULE_EXACT_ALARM permission must not be declared in AndroidManifest.xml'
+      );
+      assert(
+        exactAlarmTags.some(tag => /\btools:node\s*=\s*["']remove["']/.test(tag)),
+        'AndroidManifest.xml must explicitly include tools:node="remove" for SCHEDULE_EXACT_ALARM to prevent library merger reintroduction'
+      );
+    }
+
+    // Regression self-tests: ensure validator catches accidental reintroduction or missing removal guard
+    assert.throws(
+      () => assertExactAlarmBlockedInSourceManifest(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" /></manifest>'
+      ),
+      /Active SCHEDULE_EXACT_ALARM/,
+      'Regression check: active SCHEDULE_EXACT_ALARM declaration must fail validation'
+    );
+    assert.throws(
+      () => assertExactAlarmBlockedInSourceManifest(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="merge" /></manifest>'
+      ),
+      /Active SCHEDULE_EXACT_ALARM/,
+      'Regression check: non-remove tools:node on SCHEDULE_EXACT_ALARM must fail validation'
+    );
+    assert.throws(
+      () => assertExactAlarmBlockedInSourceManifest(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET" /></manifest>'
+      ),
+      /tools:node="remove"/,
+      'Regression check: missing tools:node="remove" guard must fail validation'
+    );
+
     const manifestXml = fs.readFileSync(path.join(__dirname, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
-    assert(!manifestXml.includes('SCHEDULE_EXACT_ALARM'), 'Restricted SCHEDULE_EXACT_ALARM permission removed from AndroidManifest.xml');
+    assertExactAlarmBlockedInSourceManifest(manifestXml);
+
+    // If merged manifests have been built locally, verify SCHEDULE_EXACT_ALARM is completely absent
+    for (const relMergedPath of [
+      path.join('android', 'app', 'build', 'intermediates', 'merged_manifests', 'release', 'processReleaseManifest', 'AndroidManifest.xml'),
+      path.join('android', 'app', 'build', 'intermediates', 'merged_manifests', 'debug', 'processDebugManifest', 'AndroidManifest.xml')
+    ]) {
+      const fullMergedPath = path.join(__dirname, relMergedPath);
+      if (fs.existsSync(fullMergedPath)) {
+        const mergedXml = fs.readFileSync(fullMergedPath, 'utf8');
+        assert(
+          !mergedXml.includes('SCHEDULE_EXACT_ALARM'),
+          `Merged manifest ${relMergedPath} must not contain SCHEDULE_EXACT_ALARM`
+        );
+      }
+    }
 
     const privRes = await fetch(`${baseUrl}/privacy-policy`);
     assert.strictEqual(privRes.status, 200, 'GET /privacy-policy returns 200');
