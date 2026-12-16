@@ -7,7 +7,7 @@
  *  2. Falling Words Challenge (Adaptive speed, progressive word flow, zero mismatch)
  *  3. Word Typing Challenge (Target word at top, typing input at bottom, 35 words session)
  *  4. Surgical Letter-by-Letter progression (No advance on errors)
- *  5. 6-Miss Survival Rule (❤️❤️❤️❤️❤️❤️)
+ *  5. 3-Miss Survival Rule (❤️❤️❤️)
  *  6. Scoring: 1 pt / correct letter, +5 bonus / word, no negative points
  *  7. Tri-Language Engine: English QWERTY, Tamil99, Tamil Typewriter
  *  8. Synthesized Web Audio keyclick, hit, pop, completion chime, and error tones
@@ -289,8 +289,8 @@
       this.lang = 'en'; // 'en' | 'ta'
       this.layout = 'qwerty'; // 'qwerty' | 'tamil99' | 'typewriter'
       this.score = 0;
-      this.maxLives = 6; // 6 chances matching reference UI
-      this.lives = 6;
+      this.maxLives = 3; // 3 chances / max misses
+      this.lives = 3;
       this.targetWordsCount = 35; // 30-40 words per complete session
       this.wordsCompleted = 0;
       this.wordsMissed = 0;
@@ -522,8 +522,8 @@
       this.bubbleSpeedMode = ['easy', 'medium', 'high'].includes(resolvedSpeed) ? resolvedSpeed : 'medium';
 
       this.score = 0;
-      this.maxLives = 6;
-      this.lives = 6;
+      this.maxLives = 3;
+      this.lives = 3;
       this.targetWordsCount = 35; // 35 words per session
       this.wordsCompleted = 0;
       this.wordsMissed = 0;
@@ -1424,7 +1424,7 @@
       const heartsContainer = document.getElementById('gameHeartsDisplay');
       if (heartsContainer) {
         let heartsHtml = '';
-        const totalSlots = this.maxLives || 6;
+        const totalSlots = this.maxLives || 3;
         for (let i = 0; i < totalSlots; i++) {
           if (i < this.wordsMissed) {
             heartsHtml += `<span class="game-miss-slot missed" title="Missed" style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:2px solid #ef4444;background:rgba(239,68,68,0.18);color:#ef4444;font-size:13px;font-weight:900;line-height:1;margin:0 1px;">Ø</span>`;

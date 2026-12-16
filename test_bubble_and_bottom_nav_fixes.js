@@ -183,7 +183,7 @@ async function runTestSuite() {
   engine.restart();
   assert(engine.active === true, "Engine is active after restart()");
   assert(engine.score === 0, "Score reset to 0 after restart()");
-  assert(engine.lives === 6, "Lives reset to 6 after restart()");
+  assert(engine.lives === 3, "Lives reset to 3 after restart()");
 
   // Test quit
   engine.quit();

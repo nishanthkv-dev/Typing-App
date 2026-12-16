@@ -6,7 +6,7 @@
  *  3. Bubble Word Challenge: Letter-by-letter progression, +1 pt, +5 bonus
  *  4. Falling Words Challenge: Velocity scaling with score
  *  5. Mistake Detection: No advance on errors, exact logging of mistakes
- *  6. 5-Miss Termination Rule (Game Over on 5 misses, no negative points)
+ *  6. 3-Miss Termination Rule (Game Over on 3 misses, no negative points)
  *  7. Partial Point Retention on boundary miss
  *  8. Tamil99 & Typewriter Layout Transliteration in Games
  *  9. Anti-Choke Diagnostic Report & Weak Key Heatmap
@@ -207,10 +207,10 @@ async function runGamesTestSuite() {
   assert(engine.charIndex === 1, `Advanced to index 1 after correcting mistake (got ${engine.charIndex})`);
   assert(engine.score === 1, `Score updated to 1 (got ${engine.score})`);
 
-  // --- SUITE 5: 6-MISS TERMINATION & PARTIAL POINT RETENTION ---
-  console.log("\n--- TEST SUITE 5: 6-MISS TERMINATION & PARTIAL POINT RETENTION ---");
+  // --- SUITE 5: 3-MISS TERMINATION & PARTIAL POINT RETENTION ---
+  console.log("\n--- TEST SUITE 5: 3-MISS TERMINATION & PARTIAL POINT RETENTION ---");
   engine.start('bubble', 'en', 'qwerty');
-  assert(engine.lives === 6, "Starts with exactly 6 lives/chances");
+  assert(engine.lives === 3, "Starts with exactly 3 lives/chances");
 
   // Type 2 letters of word to earn 2 partial points
   engine.activeWords[0] = {
@@ -226,26 +226,20 @@ async function runGamesTestSuite() {
 
   // Word reaches ceiling incomplete: 1 miss!
   engine.handleWordMiss(0);
-  assert(engine.lives === 5, `Lives decreased to 5 (got ${engine.lives})`);
+  assert(engine.lives === 2, `Lives decreased to 2 (got ${engine.lives})`);
   assert(engine.score === 2, `PARTIAL POINTS RETAINED: score still 2 after miss (got ${engine.score})`);
 
-  // Simulate misses 2, 3, 4, 5
+  // Simulate miss 2
   engine.spawnWord();
-  engine.handleWordMiss(0); // Miss 2 -> lives: 4
-  engine.spawnWord();
-  engine.handleWordMiss(0); // Miss 3 -> lives: 3
-  engine.spawnWord();
-  engine.handleWordMiss(0); // Miss 4 -> lives: 2
-  engine.spawnWord();
-  engine.handleWordMiss(0); // Miss 5 -> lives: 1
+  engine.handleWordMiss(0); // Miss 2 -> lives: 1
   assert(engine.lives === 1, "1 Life remaining before final miss");
   assert(engine.active === true, "Game still active on 1 life");
 
-  // 6th Miss -> GAME OVER IMMEDIATELY!
+  // 3rd Miss -> GAME OVER IMMEDIATELY!
   engine.spawnWord();
   engine.handleWordMiss(0);
-  assert(engine.lives === 0, "Lives is 0 on 6th miss");
-  assert(engine.active === false, "Game stopped immediately on 6th miss");
+  assert(engine.lives === 0, "Lives is 0 on 3rd miss");
+  assert(engine.active === false, "Game stopped immediately on 3rd miss");
 
   const goModal = window.document.getElementById('gameOverModal');
   assert(goModal !== null && goModal.style.display === 'flex', "Anti-Choke Game Over report modal displayed");
