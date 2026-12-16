@@ -495,13 +495,14 @@
         if (typeof global.saveProfile === 'function') global.saveProfile();
       } catch (_) {}
 
-      await this.syncDashboard({ silent: true }).catch(() => {});
-      this.syncCloudProgress().catch(() => {});
-
       const needsDetails = res.user && (!String(res.user.phone || '').trim() || !String(res.user.city || '').trim());
       if (needsDetails && !this.pendingIntent && typeof global.openGoogleOnboardingModal === 'function') {
         global.openGoogleOnboardingModal(res.user, { profileOnly: true });
       }
+
+      // Sync dashboard & progress in the background so the onboarding popup is instant
+      this.syncDashboard({ silent: true }).catch(() => {});
+      this.syncCloudProgress().catch(() => {});
 
       if (this.pendingIntent && this.pendingIntent.courseId) {
         const intent = this.pendingIntent;
