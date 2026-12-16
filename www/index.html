@@ -4258,6 +4258,24 @@ body:has(#screen-test.active) .bottom-nav-bar {
           <span style="font-size:11px;font-weight:700;padding:3px 8px;background:rgba(37,99,235,0.12);color:#2563eb;border-radius:6px;">+1 pt / letter</span>
           <span style="font-size:11px;font-weight:700;padding:3px 8px;background:rgba(239,68,68,0.12);color:#ef4444;border-radius:6px;">6 Hearts Survival</span>
         </div>
+        <div style="margin-bottom:12px;">
+          <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px;">Speed Mode (+step every 10s)</div>
+          <input type="hidden" id="bubbleSpeedMode" value="medium">
+          <div class="seg-control" id="bubbleSpeedSeg" style="display:flex;gap:6px;">
+            <button type="button" class="seg-btn" data-speed="easy" onclick="setBubbleSpeedMode('easy', this)" style="flex:1;min-height:40px;font-size:12px;font-weight:800;">🐢 Easy</button>
+            <button type="button" class="seg-btn active" data-speed="medium" onclick="setBubbleSpeedMode('medium', this)" style="flex:1;min-height:40px;font-size:12px;font-weight:800;">⚡ Medium</button>
+            <button type="button" class="seg-btn" data-speed="high" onclick="setBubbleSpeedMode('high', this)" style="flex:1;min-height:40px;font-size:12px;font-weight:800;">🔥 High</button>
+          </div>
+        </div>
+        <script>
+          function setBubbleSpeedMode(mode, btn) {
+            const inp = document.getElementById('bubbleSpeedMode');
+            if (inp) inp.value = mode;
+            const seg = document.getElementById('bubbleSpeedSeg');
+            if (seg) seg.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+          }
+          window.setBubbleSpeedMode = setBubbleSpeedMode;
+        </script>
         <button class="solidbtn" style="width:100%;padding:12px;font-size:14px;font-weight:800;border-radius:12px;background:linear-gradient(135deg,#2563eb,#1d4ed8);box-shadow:0 6px 18px rgba(37,99,235,0.35);" onclick="launchGame('bubble')">
           PLAY BUBBLE CHALLENGE ▶
         </button>

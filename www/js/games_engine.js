@@ -385,12 +385,30 @@
         const finalSpeed = Math.max(0.14, Math.min(0.65, (base + scoreBonus) * lengthFactor));
         return Number(finalSpeed.toFixed(2));
       } else {
-        // Bubble Challenge: Starts slow at 0.45 px/frame, gentle progression up to 0.70 px/frame
-        const timeProgress = Math.min(1.0, elapsedSec / 35.0);
-        const rampSpeed = 0.45 + (timeProgress * 0.20);
-        const scoreBonus = Math.min(0.12, ((this.score || 0) / 150) * 0.12);
-        return Number((rampSpeed + scoreBonus).toFixed(2));
+        // Bubble Challenge: Easy / Medium / High profiles with speed increasing every 10 seconds
+        const profiles = {
+          easy:   { startSpeed: 0.28, stepGain: 0.03, scoreGain: 0.08, maxSpeed: 0.52, spawnStart: 3400, spawnStep: 80,  spawnMin: 2600 },
+          medium: { startSpeed: 0.45, stepGain: 0.05, scoreGain: 0.13, maxSpeed: 0.80, spawnStart: 2800, spawnStep: 100, spawnMin: 2000 },
+          high:   { startSpeed: 0.68, stepGain: 0.07, scoreGain: 0.19, maxSpeed: 1.15, spawnStart: 2200, spawnStep: 110, spawnMin: 1450 }
+        };
+        const p = profiles[this.bubbleSpeedMode] || profiles.medium;
+        const steps = Math.floor(elapsedSec / 10);
+        const timeSpeed = p.startSpeed + (steps * p.stepGain);
+        const scoreBonus = Math.min(p.scoreGain, ((this.score || 0) / 150) * p.scoreGain);
+        return Number(Math.min(p.maxSpeed, timeSpeed + scoreBonus).toFixed(2));
       }
+    }
+
+    getBubbleSpawnInterval() {
+      const profiles = {
+        easy:   { spawnStart: 3400, spawnStep: 80,  spawnMin: 2600 },
+        medium: { spawnStart: 2800, spawnStep: 100, spawnMin: 2000 },
+        high:   { spawnStart: 2200, spawnStep: 110, spawnMin: 1450 }
+      };
+      const p = profiles[this.bubbleSpeedMode] || profiles.medium;
+      const elapsedSec = Math.max(0, (Date.now() - (this.startTime || Date.now())) / 1000);
+      const steps = Math.floor(elapsedSec / 10);
+      return Math.max(p.spawnMin, p.spawnStart - (steps * p.spawnStep));
     }
 
     init() {
@@ -496,10 +514,12 @@
       });
     }
 
-    start(gameType, lang, layout) {
+    start(gameType, lang, layout, speedMode) {
       this.gameType = gameType || 'bubble';
       this.lang = lang || 'en';
       this.layout = layout || (lang === 'ta' ? 'tamil99' : 'qwerty');
+      const resolvedSpeed = speedMode || (document.getElementById('bubbleSpeedMode') ? document.getElementById('bubbleSpeedMode').value : 'medium');
+      this.bubbleSpeedMode = ['easy', 'medium', 'high'].includes(resolvedSpeed) ? resolvedSpeed : 'medium';
 
       this.score = 0;
       this.maxLives = 6;
@@ -1215,7 +1235,8 @@
 
       // Spawning periodic elements
       if (isBubble) {
-        if (now - this.lastSpawnTime > 2200 && this.activeWords.length < 4) {
+        const spawnGap = this.getBubbleSpawnInterval();
+        if (now - this.lastSpawnTime > spawnGap && this.activeWords.length < 4) {
           this.spawnWord();
           this.lastSpawnTime = now;
         }
@@ -2176,11 +2197,12 @@
   window.launchGame = function (gameType) {
     const selLang = document.getElementById('gameSetupLang') ? document.getElementById('gameSetupLang').value : 'en';
     const selLayout = document.getElementById('gameSetupLayout') ? document.getElementById('gameSetupLayout').value : (selLang === 'ta' ? 'tamil99' : 'qwerty');
+    const selSpeed = document.getElementById('bubbleSpeedMode') ? document.getElementById('bubbleSpeedMode').value : 'medium';
     
     const setupModal = document.getElementById('gameSetupModal');
     if (setupModal) setupModal.style.display = 'none';
 
-    engine.start(gameType, selLang, selLayout);
+    engine.start(gameType, selLang, selLayout, selSpeed);
   };
 
   window.openGameSetup = function (gameType) {
