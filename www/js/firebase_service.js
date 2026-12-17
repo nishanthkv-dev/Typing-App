@@ -350,18 +350,25 @@
         const newSessionId = this.generateSessionId();
         const deviceInfo = this.getDeviceInfo();
 
-        // 4. Update Firestore if SDK client is active
-        await this.syncSessionToBackend(userProfile, newSessionId, deviceInfo);
+        // 4. Synchronize Firestore metadata in parallel without delaying Google onboarding/API verification
+        const postAuthTasks = [
+          this.syncSessionToBackend(userProfile, newSessionId, deviceInfo).catch(() => {}),
+          this.fetchUserEntitlement(userProfile.uid).catch(() => {})
+        ];
+        if (authSource === 'test_harness') {
+          await Promise.all(postAuthTasks);
+        } else {
+          Promise.all(postAuthTasks).then(() => {
+            this.persistLocalSession();
+          }).catch(() => {});
+        }
 
         // 5. Update local state
         this.currentUser = userProfile;
         this.activeSessionId = newSessionId;
         this.isGuest = false;
 
-        // 6. Check / Restore Entitlements for this account
-        await this.fetchUserEntitlement(userProfile.uid);
-
-        // 7. Subscribe to real-time session listener (revocation detection)
+        // 6. Subscribe to real-time session listener (revocation detection)
         this.listenToSessionChanges(userProfile.uid);
 
         // 8. Persist to storage

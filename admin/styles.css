@@ -335,3 +335,11 @@ tr:hover td { background: #f8fafc; }
   .menu-toggle { display: inline-flex; }
   .form-grid-2, .checkbox-list { grid-template-columns: 1fr; }
 }
+
+@media (max-width: 480px) {
+  .topbar { padding: 12px 14px; gap: 8px; }
+  .content { padding: 14px; }
+  .card { padding: 14px; }
+  .toolbar .form-control { width: 100%; min-width: 0; }
+  .modal-box { padding: 16px; }
+}

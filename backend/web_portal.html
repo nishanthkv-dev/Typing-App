@@ -6,46 +6,81 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Typing Thalaiva — Official Student Course Portal</title>
   <style>
-    :root { --navy: #0f172a; --blue: #1d4ed8; --gold: #f59e0b; --red: #dc2626; --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --ink: #0f172a; --muted: #475569; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
-    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 18px; color: var(--navy); text-decoration: none; }
-    .brand img { width: 34px; height: 34px; object-fit: contain; }
-    nav { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    nav a, nav button { font: inherit; font-size: 13px; font-weight: 700; color: var(--navy); background: none; border: 1px solid transparent; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
-    nav a:hover, nav button:hover { background: #eff6ff; color: var(--blue); }
-    .hero { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #fff; padding: 36px 20px; text-align: center; }
+    :root { --navy: #0f172a; --blue: #1d4ed8; --gold: #f59e0b; --red: #dc2626; --emerald: #047857; --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; --ink: #0f172a; --muted: #475569; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; overflow-x: hidden; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 900; font-size: 18px; color: var(--navy); text-decoration: none; white-space: nowrap; flex-shrink: 0; }
+    .brand img { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; }
+    nav { display: flex; gap: 8px; flex-wrap: nowrap; align-items: center; justify-content: flex-end; min-width: 0; }
+    nav a { font: inherit; font-size: 13px; font-weight: 700; color: var(--navy); background: none; border: 1px solid transparent; padding: 7px 11px; border-radius: 10px; cursor: pointer; text-decoration: none; white-space: nowrap; min-height: 38px; display: inline-flex; align-items: center; }
+    nav a:hover { background: #eff6ff; color: var(--blue); }
+    .hdr-auth-wrap { display: flex; align-items: center; flex-shrink: 0; }
+    .hero { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #fff; padding: 34px 20px; text-align: center; }
     .hero img { width: 72px; height: 72px; object-fit: contain; margin-bottom: 10px; }
-    .hero h1 { margin: 0 0 8px; font-size: 28px; font-weight: 900; }
-    .hero p { margin: 0 auto; max-width: 620px; color: #cbd5e1; font-size: 15px; }
+    .hero h1 { margin: 0 0 8px; font-size: clamp(22px, 5vw, 28px); font-weight: 900; line-height: 1.2; }
+    .hero p { margin: 0 auto; max-width: 620px; color: #cbd5e1; font-size: clamp(13.5px, 3vw, 15px); }
     .wrap { max-width: 1020px; margin: 24px auto; padding: 0 16px 48px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); }
-    .badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #eff6ff; color: var(--blue); text-transform: uppercase; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); min-width: 0; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #eff6ff; color: var(--blue); text-transform: uppercase; white-space: nowrap; }
     .price { font-size: 22px; font-weight: 900; color: var(--blue); margin: 8px 0; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 12px; border: none; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; text-decoration: none; min-height: 40px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 12px; border: none; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; text-decoration: none; min-height: 44px; line-height: 1.2; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-primary { background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff; }
     .btn-ghost { background: #fff; color: var(--navy); border: 1.5px solid var(--border); }
-    .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100; overflow-y: auto; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 100; overflow-y: auto; }
     .modal-bg.show { display: flex; }
-    .modal-box { background: #fff; border-radius: 18px; max-width: 440px; width: 100%; padding: 22px; max-height: 88vh; overflow-y: auto; }
-    input { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; font: inherit; font-size: 14px; margin-bottom: 10px; }
-    footer { text-align: center; padding: 20px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border); background: #fff; }
+    .modal-box { background: #fff; border-radius: 18px; max-width: 440px; width: 100%; padding: 20px; max-height: 90dvh; overflow-y: auto; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.25); }
+    input, select { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px; font: inherit; font-size: 14px; min-height: 44px; margin-bottom: 10px; background: #fff; color: var(--ink); }
+    .form-label { display: block; font-size: 11.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 5px; }
+    .coupon-row { display: flex; gap: 8px; margin-bottom: 10px; align-items: stretch; }
+    .coupon-row input { flex: 1 1 140px; min-width: 0; margin: 0; }
+    .coupon-row button { flex-shrink: 0; min-width: 82px; }
+    .phone-row { display: flex; gap: 8px; align-items: stretch; margin-bottom: 10px; }
+    .phone-row select { width: auto; min-width: 92px; max-width: 110px; margin: 0; font-weight: 700; padding: 10px 8px; }
+    .phone-row input { flex: 1 1 0; min-width: 0; margin: 0; }
+    footer { text-align: center; padding: 20px 14px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border); background: #fff; }
+    @media (max-width: 720px) {
+      header { padding: 8px 12px 6px; flex-direction: column; align-items: stretch; gap: 6px; }
+      .hdr-top { width: 100%; }
+      .brand { font-size: 16px; gap: 7px; }
+      .brand img { width: 28px; height: 28px; }
+      .hdr-auth-wrap #btnWebAuth { padding: 6px 12px; min-height: 36px; font-size: 12.5px; border-radius: 10px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      nav { width: 100%; justify-content: space-between; gap: 4px; padding-top: 6px; border-top: 1px solid #f1f5f9; overflow-x: auto; scrollbar-width: none; }
+      nav::-webkit-scrollbar { display: none; }
+      nav a { padding: 5px 8px; font-size: 12px; min-height: 34px; flex: 0 0 auto; }
+      .hero { padding: 24px 14px; }
+      .hero img { width: 56px; height: 56px; }
+      .wrap { margin: 16px auto; padding: 0 12px 36px; }
+      .card { padding: 14px; }
+    }
+    @media (max-width: 360px) {
+      .brand { font-size: 14.5px; }
+      .hdr-auth-wrap #btnWebAuth { max-width: 145px; font-size: 12px; padding: 5px 10px; }
+      nav a { padding: 4px 6px; font-size: 11.5px; }
+      .coupon-row { flex-direction: column; }
+      .coupon-row button { width: 100%; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <a class="brand" href="#">
-      <img src="img/logo-light.png" alt="Typing Thalaiva">
-      <span>Typing Thalaiva</span>
-    </a>
-    <nav>
+    <div class="hdr-top">
+      <a class="brand" href="#">
+        <img src="img/logo-light.png" alt="Typing Thalaiva">
+        <span>Typing Thalaiva</span>
+      </a>
+      <div class="hdr-auth-wrap">
+        <button id="btnWebAuth" class="btn btn-primary" type="button" onclick="openAuth()">Sign In</button>
+      </div>
+    </div>
+    <nav aria-label="Portal Navigation">
       <a href="#courses">Courses</a>
       <a href="#dashboard">My Courses</a>
       <a href="#history">Purchases</a>
       <a href="#support">Support</a>
-      <button id="btnWebAuth" class="btn btn-primary" type="button" onclick="openAuth()">Sign In</button>
     </nav>
   </header>
 
@@ -111,7 +146,7 @@
       <div class="card" style="margin-bottom:12px;">
         <details style="margin-bottom:8px;">
           <summary style="cursor:pointer;font-weight:700;">How do my courses unlock in the Android app?</summary>
-          <p style="margin:6px 0 0;font-size:13px;color:var(--muted);">Once PhonePe confirms your payment here, sign in with the same Google account in the Typing Thalaiva Android app and tap <b>Refresh Courses</b>.</p>
+          <p style="margin:6px 0 0;font-size:13px;color:var(--muted);">Once PhonePe confirms your payment here, sign in with the same Google account in the Typing Thalaiva Android app and view your unlocked courses under <b>Profile → My Courses</b>.</p>
         </details>
         <details style="margin-bottom:8px;">
           <summary style="cursor:pointer;font-weight:700;">What happens if my payment fails or is cancelled?</summary>
@@ -129,23 +164,56 @@
     </section>
   </main>
 
-  <div id="authModal" class="modal-bg">
+  <div id="authModal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-box">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 style="margin:0;">Student Sign In</h3>
-        <button class="btn btn-ghost" type="button" onclick="closeModal('authModal')">✕</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+        <h3 id="authModalTitle" style="margin:0;">Student Sign In</h3>
+        <button class="btn btn-ghost" style="min-height:38px;padding:6px 12px;" type="button" aria-label="Close" onclick="closeModal('authModal')">✕</button>
       </div>
       <p style="font-size:13px;color:var(--muted);margin:0 0 14px;">Sign in with your Google account. Your enrolled courses will automatically unlock in the Typing Thalaiva Android app.</p>
-      <button class="btn btn-primary" style="width:100%;margin-bottom:8px;" type="button" onclick="googleSignInWeb()">🔑 Continue with Google</button>
+      <button id="btnGoogleWebSignIn" class="btn btn-primary" style="width:100%;margin-bottom:8px;" type="button" onclick="googleSignInWeb()">🔑 Continue with Google</button>
       <div id="authErr" style="color:var(--red);font-size:12px;margin-top:8px;display:none;"></div>
     </div>
   </div>
 
-  <div id="checkoutModal" class="modal-bg">
+  <div id="webProfileModal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="webProfileTitle">
     <div class="modal-box">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 style="margin:0;">Course Checkout</h3>
-        <button class="btn btn-ghost" type="button" onclick="closeModal('checkoutModal')">✕</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+        <h3 id="webProfileTitle" style="margin:0;">Complete Your Student Profile</h3>
+        <button class="btn btn-ghost" style="min-height:38px;padding:6px 12px;" type="button" aria-label="Close" onclick="closeModal('webProfileModal')">✕</button>
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 14px;">Just a few details to get started with Typing Thalaiva.</p>
+      <form onsubmit="submitWebProfileCompletion(event)" novalidate>
+        <label class="form-label" for="webProfName">Full Name</label>
+        <input id="webProfName" type="text" placeholder="Enter your full name" maxlength="60" required>
+
+        <label class="form-label" for="webProfPhone">Mobile Number</label>
+        <div class="phone-row">
+          <select id="webProfCountry" aria-label="Country code">
+            <option value="+91" selected>IN +91</option>
+            <option value="+1">US +1</option>
+            <option value="+44">UK +44</option>
+            <option value="+65">SG +65</option>
+            <option value="+971">AE +971</option>
+            <option value="+60">MY +60</option>
+          </select>
+          <input id="webProfPhone" type="tel" placeholder="10-digit mobile number" maxlength="15" inputmode="tel" required>
+        </div>
+
+        <label class="form-label" for="webProfCity">City</label>
+        <input id="webProfCity" type="text" placeholder="Enter your city (e.g. Chennai)" maxlength="60" required>
+
+        <div id="webProfErr" style="color:var(--red);font-size:12px;font-weight:700;margin-bottom:10px;display:none;"></div>
+        <button id="btnWebProfSave" class="btn btn-primary" style="width:100%;" type="submit">Save &amp; Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="checkoutModal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="checkoutModalTitle">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+        <h3 id="checkoutModalTitle" style="margin:0;">Course Checkout</h3>
+        <button class="btn btn-ghost" style="min-height:38px;padding:6px 12px;" type="button" aria-label="Close" onclick="closeModal('checkoutModal')">✕</button>
       </div>
       <div id="checkoutBody"></div>
     </div>
@@ -159,6 +227,7 @@
     const API_BASE = window.TT_WEB_API_BASE || ((location.hostname.endsWith('onrender.com') || location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? '' : 'https://typing-thalaiva-backend.onrender.com');
     const TOKEN_KEY = 'tt_web_token_v1';
     const PENDING_ORDER_KEY = 'tt_web_pending_order_v1';
+    const FROM_APP_KEY = 'tt_web_from_app_v1';
     let token = localStorage.getItem(TOKEN_KEY) || '';
     let courses = [];
     let currentQuote = null;
@@ -167,6 +236,7 @@
     let pendingWebCourseId = null;
     let dashboardData = null;
     let isPaying = false;
+    let isCheckingStatus = false;
 
     function esc(v) {
       return String(v == null ? '' : v)
@@ -175,23 +245,54 @@
     }
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { closeModal('authModal'); closeModal('checkoutModal'); }
+      if (e.key === 'Escape') {
+        closeModal('authModal');
+        closeModal('webProfileModal');
+        closeModal('checkoutModal');
+      }
     });
-
-    const FROM_APP_KEY = 'tt_web_from_app_v1';
 
     async function api(p, opts = {}) {
       const headers = { 'Content-Type': 'application/json', 'X-TT-Platform': 'web', ...(opts.headers || {}) };
       if (token) headers.Authorization = 'Bearer ' + token;
       const r = await fetch(API_BASE + p, { ...opts, headers });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || ('Request failed: ' + r.status));
+      if (!r.ok) {
+        const err = new Error(d.error || ('Request failed: ' + r.status));
+        err.status = r.status;
+        err.code = d.code || '';
+        throw err;
+      }
       return d;
     }
 
     function returnToTypingThalaivaApp(courseId = '') {
       const target = 'typingthalaiva://payment-done' + (courseId ? ('?courseId=' + encodeURIComponent(courseId)) : '');
       window.location.href = target;
+    }
+
+    function backToWebsiteFromPayment() {
+      if (pendingOrder && pendingOrder.status === 'PAID') {
+        localStorage.removeItem(PENDING_ORDER_KEY);
+        pendingOrder = null;
+      }
+      closeModal('checkoutModal');
+      try {
+        const target = document.getElementById('courses');
+        if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ behavior: 'smooth' });
+      } catch (_) {}
+    }
+
+    function goToDashboardFromPayment() {
+      if (pendingOrder && pendingOrder.status === 'PAID') {
+        localStorage.removeItem(PENDING_ORDER_KEY);
+        pendingOrder = null;
+      }
+      closeModal('checkoutModal');
+      try {
+        const target = document.getElementById('dashboard');
+        if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ behavior: 'smooth' });
+      } catch (_) {}
     }
 
     async function initFirebase() {
@@ -201,26 +302,141 @@
       }
     }
 
-    function openAuth() { document.getElementById('authModal').classList.add('show'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
-
-    async function googleSignInWeb() {
+    function openAuth() {
       const err = document.getElementById('authErr');
+      if (err) err.style.display = 'none';
+      document.getElementById('authModal').classList.add('show');
+    }
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('show');
+    }
+
+    function parseWebPhone(rawPhone) {
+      const cleaned = String(rawPhone || '').trim().replace(/[\s()-]/g, '');
+      const known = ['+971', '+91', '+65', '+60', '+44', '+1'];
+      for (const cc of known) {
+        if (cleaned.startsWith(cc)) {
+          return { code: cc, digits: cleaned.slice(cc.length).replace(/\D/g, '') };
+        }
+      }
+      const digits = cleaned.replace(/\D/g, '');
+      if (digits.length === 12 && digits.startsWith('91')) return { code: '+91', digits: digits.slice(2) };
+      if (digits.length === 11 && digits.startsWith('0')) return { code: '+91', digits: digits.slice(1) };
+      return { code: '+91', digits };
+    }
+
+    function needsWebProfileCompletion(user) {
+      return Boolean(user && (!String(user.name || '').trim() || !String(user.phone || '').trim() || !String(user.city || '').trim()));
+    }
+
+    function openWebProfileModal(user) {
+      const u = user || (dashboardData && dashboardData.user) || {};
+      const parsed = parseWebPhone(u.phone || '');
+      const nEl = document.getElementById('webProfName');
+      const ccEl = document.getElementById('webProfCountry');
+      const pEl = document.getElementById('webProfPhone');
+      const cEl = document.getElementById('webProfCity');
+      const errEl = document.getElementById('webProfErr');
+      if (errEl) errEl.style.display = 'none';
+      if (nEl) nEl.value = u.name || '';
+      if (ccEl) ccEl.value = parsed.code || '+91';
+      if (pEl) pEl.value = parsed.digits || '';
+      if (cEl) cEl.value = u.city || '';
+      document.getElementById('webProfileModal').classList.add('show');
+    }
+
+    async function submitWebProfileCompletion(e) {
+      if (e) e.preventDefault();
+      const name = (document.getElementById('webProfName')?.value || '').trim();
+      const countryCode = (document.getElementById('webProfCountry')?.value || '+91').trim();
+      let rawDigits = (document.getElementById('webProfPhone')?.value || '').trim();
+      const city = (document.getElementById('webProfCity')?.value || '').trim();
+      const errEl = document.getElementById('webProfErr');
+      const btn = document.getElementById('btnWebProfSave');
+      const showErr = (m) => { if (errEl) { errEl.textContent = m; errEl.style.display = 'block'; } };
+
+      if (!name || name.length < 2) { showErr('Please enter your full name.'); return; }
+      if (rawDigits.startsWith('+')) {
+        rawDigits = parseWebPhone(rawDigits).digits;
+      } else {
+        rawDigits = rawDigits.replace(/\D/g, '');
+        if (countryCode === '+91' && rawDigits.length === 12 && rawDigits.startsWith('91')) rawDigits = rawDigits.slice(2);
+        if (countryCode === '+91' && rawDigits.length === 11 && rawDigits.startsWith('0')) rawDigits = rawDigits.slice(1);
+      }
+      if (countryCode === '+91') {
+        if (!/^[6-9]\d{9}$/.test(rawDigits)) {
+          showErr('Please enter a valid 10-digit Indian mobile number.');
+          return;
+        }
+      } else if (!/^\d{7,15}$/.test(rawDigits)) {
+        showErr('Please enter a valid mobile number (7 to 15 digits).');
+        return;
+      }
+      if (!city || city.length < 2) { showErr('Please enter your city.'); return; }
+
+      if (errEl) errEl.style.display = 'none';
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
       try {
-        const provider = new firebase.auth.GoogleAuthProvider();
-        const cred = await firebase.auth().signInWithPopup(provider);
-        const idToken = await cred.user.getIdToken(true);
-        const res = await api('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken, clientPlatform: 'web' }) });
-        token = res.token;
-        localStorage.setItem(TOKEN_KEY, token);
-        closeModal('authModal');
+        const res = await api('/api/student/profile', {
+          method: 'PUT',
+          body: JSON.stringify({ name, phone: countryCode + rawDigits, city })
+        });
+        if (res && res.user && dashboardData) {
+          dashboardData.user = { ...dashboardData.user, ...res.user };
+        }
+        closeModal('webProfileModal');
         await loadDashboard();
         if (pendingWebCourseId) {
           const cid = pendingWebCourseId;
           pendingWebCourseId = null;
           await startWebCheckout(cid);
         }
-      } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+      } catch (err) {
+        showErr(err.message || 'Unable to save profile details.');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save & Continue'; }
+      }
+    }
+
+    async function googleSignInWeb() {
+      const err = document.getElementById('authErr');
+      const btn = document.getElementById('btnGoogleWebSignIn');
+      if (err) err.style.display = 'none';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Signing in with Google...'; }
+      try {
+        if (!window.firebase || !firebase.apps.length) {
+          throw new Error('Google Sign-In is still initializing. Please try again.');
+        }
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const cred = await firebase.auth().signInWithPopup(provider);
+        const idToken = await cred.user.getIdToken(true);
+        const res = await api('/api/auth/firebase', {
+          method: 'POST',
+          body: JSON.stringify({ idToken, clientPlatform: 'web' })
+        });
+        token = res.token;
+        localStorage.setItem(TOKEN_KEY, token);
+        closeModal('authModal');
+        await loadDashboard();
+        if (needsWebProfileCompletion(res.user)) {
+          openWebProfileModal(res.user);
+          return;
+        }
+        if (pendingWebCourseId) {
+          const cid = pendingWebCourseId;
+          pendingWebCourseId = null;
+          await startWebCheckout(cid);
+        }
+      } catch (e) {
+        if (err) {
+          err.textContent = e && e.message ? e.message : 'Google Sign-In failed.';
+          err.style.display = 'block';
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔑 Continue with Google'; }
+      }
     }
 
     async function loadCourses() {
@@ -262,13 +478,13 @@
         dashboardData = d;
         const btn = document.getElementById('btnWebAuth');
         btn.textContent = (d.user && d.user.name ? d.user.name : 'Account') + ' (Sign Out)';
-        btn.onclick = () => { token = ''; localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(PENDING_ORDER_KEY); location.reload(); };
+        btn.onclick = () => { token = ''; dashboardData = null; localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(PENDING_ORDER_KEY); location.reload(); };
         const allEnr = d.allEnrollments || d.activeEnrollments || [];
         document.getElementById('dashBox').innerHTML = allEnr.length
           ? allEnr.map(e => `
               <div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                 <div><b>${esc(e.courseTitle)}</b> — ${esc(e.examDisplayStatus || e.status)}</div>
-                ${e.status === 'payment_pending' ? `<button class="btn btn-primary" style="padding:6px 12px;font-size:12px;" type="button" onclick="retryPendingEnrollmentWeb('${esc(e.courseId)}', '${esc((e.purchase && e.purchase.merchantOrderId) || '')}')">🔄 Retry Payment</button>` : ''}
+                ${e.status === 'payment_pending' ? `<button class="btn btn-primary" style="padding:6px 12px;font-size:12px;min-height:36px;" type="button" onclick="retryPendingEnrollmentWeb('${esc(e.courseId)}', '${esc((e.purchase && e.purchase.merchantOrderId) || '')}')">🔄 Retry Payment</button>` : ''}
               </div>
             `).join('')
           : 'No active enrollments yet.';
@@ -287,14 +503,14 @@
                     <b>${esc(p.courseTitle || p.courseId)}</b> • ₹${esc(p.finalAmount)}
                     <span class="badge" style="margin-left:6px;background:${badgeBg};color:${badgeColor};">${label}</span>
                   </div>
-                  ${isPending ? `<button class="btn btn-primary" style="padding:5px 10px;font-size:11.5px;" type="button" onclick="retryPendingEnrollmentWeb('${esc(p.courseId)}', '${esc(mId)}')">🔄 Retry</button>` : ''}
+                  ${isPending ? `<button class="btn btn-primary" style="padding:5px 10px;font-size:11.5px;min-height:36px;" type="button" onclick="retryPendingEnrollmentWeb('${esc(p.courseId)}', '${esc(mId)}')">🔄 Retry</button>` : ''}
                 </div>
               `;
             }).join('')
           : 'No purchases yet.';
         if (courses.length) loadCourses().catch(() => {});
       } catch (e) {
-        if (String(e.message || '').includes('401')) {
+        if (String(e.message || '').includes('401') || e.status === 401) {
           token = '';
           dashboardData = null;
           localStorage.removeItem(TOKEN_KEY);
@@ -325,18 +541,50 @@
       if (pendingOrder) {
         const st = String(pendingOrder.status || 'PENDING').toUpperCase();
         const isPaid = st === 'PAID';
-        const isFail = st === 'FAILED' || st === 'CANCELLED';
+        const isFail = st === 'FAILED';
+        const isCancel = st === 'CANCELLED';
+        const isNetErr = st === 'NETWORK_ERROR';
+        const fromApp = localStorage.getItem(FROM_APP_KEY) === '1';
+
+        const heading = isPaid
+          ? 'Payment Successful'
+          : (isFail ? 'Payment Failed' : (isCancel ? 'Payment Cancelled' : (isNetErr ? 'Verification Temporarily Unavailable' : 'Payment Verification in Progress')));
+        const badgeText = isPaid ? 'PAYMENT VERIFIED' : (isFail ? 'PAYMENT FAILED' : (isCancel ? 'PAYMENT CANCELLED' : (isNetErr ? 'STATUS PENDING' : 'PAYMENT PENDING')));
+        const badgeStyle = isPaid
+          ? 'background:#ecfdf5;color:#047857;'
+          : ((isFail || isCancel) ? 'background:#fef2f2;color:#dc2626;' : 'background:#eff6ff;color:#1d4ed8;');
+        const msg = isPaid
+          ? 'Your payment has been verified. Your course enrollment is being updated.'
+          : (isFail
+            ? 'Your payment did not succeed. No course was charged or enrolled, and any coupon has been released.'
+            : (isCancel
+              ? 'Your payment was cancelled. No course was activated and any coupon has been released.'
+              : (isNetErr
+                ? ('Could not reach the server to verify your transaction right now. Your reference is preserved safely (' + esc(pendingOrder.errorMessage || 'Network error') + ').')
+                : 'Payment verification is in progress. Please tap Refresh Payment Status if verification does not complete automatically.')));
+        const enrollmentStatusText = isPaid
+          ? (pendingOrder.enrollmentActive ? 'Active & Unlocked' : 'Confirmed — Updating Enrollment')
+          : ((isFail || isCancel) ? 'Not Enrolled' : 'Awaiting Verification');
+
         document.getElementById('checkoutBody').innerHTML = `
-          <div style="padding:12px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);margin-bottom:12px;">
-            <span class="badge" style="background:${isPaid ? '#ecfdf5' : isFail ? '#fef2f2' : '#eff6ff'};color:${isPaid ? '#047857' : isFail ? '#dc2626' : '#1d4ed8'};">PAYMENT ${esc(st)}</span>
-            <h4 style="margin:8px 0 4px;">${esc(pendingOrder.courseTitle || 'Course Order')}</h4>
-            <div style="font-size:12px;color:var(--muted);">Order Reference: <b>${esc(pendingOrder.merchantOrderId)}</b></div>
+          <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);margin-bottom:12px;">
+            <span class="badge" style="${badgeStyle}">${badgeText}</span>
+            <h4 style="margin:8px 0 4px;font-size:18px;font-weight:900;color:var(--ink);">${heading}</h4>
+            <div style="font-size:13px;font-weight:700;color:var(--navy);margin-bottom:6px;">${esc(pendingOrder.courseTitle || 'Course Order')}</div>
+            <div style="font-size:12px;color:var(--muted);">Transaction Reference: <b>${esc(pendingOrder.merchantOrderId)}</b></div>
+            ${pendingOrder.gatewayTxnId ? `<div style="font-size:12px;color:var(--muted);">Payment ID: <b>${esc(pendingOrder.gatewayTxnId)}</b></div>` : ''}
+            <div style="font-size:12px;color:var(--muted);">Enrollment Status: <b>${esc(enrollmentStatusText)}</b></div>
             <div style="font-size:18px;font-weight:900;color:var(--blue);margin-top:6px;">Payable: ₹${esc(pendingOrder.amount)}</div>
           </div>
-          <p style="font-size:13px;color:var(--muted);margin:0 0 12px;">${isPaid ? '✅ Payment verified by backend! Your course is now active on Website and Android.' : isFail ? 'Payment was not completed. Your coupon has been released for retry.' : 'Awaiting server-side verification from PhonePe.'}</p>
-          ${!isPaid && !isFail ? `<button class="btn btn-primary" style="width:100%;margin-bottom:8px;" type="button" onclick="checkPendingOrderWeb()">Check Payment Status</button>` : ''}
-          ${isPaid ? `<button class="btn btn-primary" style="width:100%;margin-bottom:8px;" type="button" onclick="returnToTypingThalaivaApp('${esc(pendingOrder.courseId || '')}')">↩️ Return to Typing Thalaiva App</button>` : ''}
-          ${!isPaid ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="retryWebOrder()">🔄 ${isFail ? 'Retry Payment' : 'Cancel & Retry'}</button>` : `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="closeModal('checkoutModal')">Stay on Website</button>`}
+          <p style="font-size:13.5px;color:var(--muted);margin:0 0 14px;">${msg}</p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${isPaid ? `<button id="btnBackToWebsite" class="btn btn-primary" style="width:100%;" type="button" onclick="backToWebsiteFromPayment()">← Back to Website</button>` : ''}
+            ${isPaid ? `<button id="btnViewDashboard" class="btn btn-ghost" style="width:100%;" type="button" onclick="goToDashboardFromPayment()">View My Dashboard</button>` : ''}
+            ${isPaid && fromApp ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="returnToTypingThalaivaApp('${esc(pendingOrder.courseId || '')}')">↩️ Return to Typing Thalaiva App</button>` : ''}
+            ${!isPaid && !isFail && !isCancel ? `<button id="btnRefreshPaymentStatus" class="btn btn-primary" style="width:100%;" type="button" ${isCheckingStatus ? 'disabled' : ''} onclick="checkPendingOrderWeb()">${isCheckingStatus ? 'Verifying Payment Status...' : (isNetErr ? 'Retry Status Verification' : 'Refresh Payment Status')}</button>` : ''}
+            ${!isPaid ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="retryWebOrder()">🔄 ${(isFail || isCancel) ? 'Retry Payment' : 'Cancel & Retry'}</button>` : ''}
+            ${!isPaid ? `<button id="btnBackToWebsite" class="btn btn-ghost" style="width:100%;" type="button" onclick="backToWebsiteFromPayment()">← Back to Website</button>` : ''}
+          </div>
         `;
         return;
       }
@@ -351,8 +599,8 @@
           <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:900;color:var(--blue);border-top:1px dashed var(--border);padding-top:6px;margin-top:6px;"><span>Final Payable</span><span>₹${esc(q.finalPrice)}</span></div>
           <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Payment Method: PhonePe (UPI / Cards / NetBanking)</div>
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <input id="webCoupon" aria-label="Coupon code" placeholder="Coupon code (optional)" value="${esc(q.couponCode || '')}" style="margin:0;">
+        <div class="coupon-row">
+          <input id="webCoupon" aria-label="Coupon code" placeholder="Coupon code (optional)" value="${esc(q.couponCode || '')}">
           <button class="btn btn-ghost" type="button" onclick="applyWebCoupon()">Apply</button>
         </div>
         <div id="webCheckoutErr" style="color:var(--red);font-size:12px;margin-bottom:8px;"></div>
@@ -378,7 +626,15 @@
           body: JSON.stringify({ courseId: currentCourseId, couponCode: currentQuote.couponCode || '', redirectUrl: location.origin + location.pathname })
         });
         if (res.nextStep === 'enrolled_free') {
-          closeModal('checkoutModal');
+          pendingOrder = {
+            merchantOrderId: (res.purchase && (res.purchase.orderId || res.purchase.id)) || 'FREE_ENROLL',
+            courseId: currentCourseId,
+            courseTitle: currentQuote.course.title,
+            amount: 0,
+            status: 'PAID',
+            enrollmentActive: true
+          };
+          renderWebCheckout();
           await loadDashboard();
           return;
         }
@@ -401,20 +657,33 @@
     }
 
     async function checkPendingOrderWeb() {
-      if (!pendingOrder || !token) return;
-      const st = await api('/api/payments/phonepe/status/' + encodeURIComponent(pendingOrder.merchantOrderId));
-      pendingOrder.status = st.status;
-      if (st.status === 'PAID') {
-        localStorage.removeItem(PENDING_ORDER_KEY);
-        await loadDashboard();
-        if (localStorage.getItem(FROM_APP_KEY) === '1') {
-          const paidCid = pendingOrder.courseId || '';
-          setTimeout(() => returnToTypingThalaivaApp(paidCid), 1200);
-        }
-      } else {
-        localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify(pendingOrder));
-      }
+      if (!pendingOrder || !token || isCheckingStatus) return;
+      isCheckingStatus = true;
       renderWebCheckout();
+      try {
+        const st = await api('/api/payments/phonepe/status/' + encodeURIComponent(pendingOrder.merchantOrderId));
+        const normalized = String(st.status || 'PENDING').toUpperCase();
+        pendingOrder.status = normalized;
+        if (st.purchase && st.purchase.gatewayTxnId) pendingOrder.gatewayTxnId = st.purchase.gatewayTxnId;
+        if (st.enrollment) pendingOrder.enrollmentActive = true;
+        if (normalized === 'PAID') {
+          localStorage.removeItem(PENDING_ORDER_KEY);
+          await loadDashboard();
+          const allEnr = (dashboardData && (dashboardData.allEnrollments || dashboardData.activeEnrollments)) || [];
+          if (allEnr.some(e => e.courseId === pendingOrder.courseId && !['cancelled', 'completed', 'rebooking_eligible', 'payment_pending'].includes(e.status))) {
+            pendingOrder.enrollmentActive = true;
+          }
+        } else {
+          localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify(pendingOrder));
+        }
+      } catch (e) {
+        pendingOrder.status = 'NETWORK_ERROR';
+        pendingOrder.errorMessage = e && e.message ? e.message : 'Unable to reach verification server';
+        localStorage.setItem(PENDING_ORDER_KEY, JSON.stringify(pendingOrder));
+      } finally {
+        isCheckingStatus = false;
+        renderWebCheckout();
+      }
     }
 
     async function retryWebOrder() {
@@ -462,6 +731,9 @@
             await checkPendingOrderWeb();
           }
         } catch (_) {}
+        if (token && dashboardData && dashboardData.user && needsWebProfileCompletion(dashboardData.user) && !pendingOrder) {
+          openWebProfileModal(dashboardData.user);
+        }
         const p = new URLSearchParams(location.search);
         if (!token && (p.get('signin') === '1' || p.get('from') === 'app' || location.hash === '#signin')) {
           openAuth();

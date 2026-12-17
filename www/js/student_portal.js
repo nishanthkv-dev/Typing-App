@@ -497,7 +497,7 @@
 
       const needsDetails = res.user && (!String(res.user.phone || '').trim() || !String(res.user.city || '').trim());
       if (needsDetails && !this.pendingIntent && typeof global.openGoogleOnboardingModal === 'function') {
-        global.openGoogleOnboardingModal(res.user, { profileOnly: true });
+        global.openGoogleOnboardingModal(res.user);
       }
 
       // Sync dashboard & progress in the background so the onboarding popup is instant
@@ -1381,10 +1381,13 @@
         return;
       }
 
-      const activeCount = d.activeEnrollments.length;
-      const completedCount = d.completedHistory.length;
-      const nextExam = d.upcomingExams[0];
-      const latestPendingDate = d.activeEnrollments.find(e => !e.examDate);
+      const activeList = Array.isArray(d.activeEnrollments) ? d.activeEnrollments : [];
+      const completedList = Array.isArray(d.completedHistory) ? d.completedHistory : [];
+      const upcomingList = Array.isArray(d.upcomingExams) ? d.upcomingExams : [];
+      const activeCount = activeList.length;
+      const completedCount = completedList.length;
+      const nextExam = upcomingList[0];
+      const latestPendingDate = activeList.find(e => !e.examDate);
 
       box.innerHTML = `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">

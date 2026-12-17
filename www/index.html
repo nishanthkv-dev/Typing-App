@@ -1170,6 +1170,8 @@ button, a, select, input, textarea { touch-action: manipulation; }
   border-radius: 8px;
   background: var(--primary-light);
   color: var(--primary-text);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Controls */
@@ -1600,6 +1602,10 @@ body[data-theme="golden"] select option {
   fill: var(--primary) !important;
   transform: translateY(-2px);
 }
+.nav-tab-item:focus-visible {
+  outline: 2px solid var(--primary) !important;
+  outline-offset: -2px;
+}
 .nav-tab-item:focus:not(.active),
 .nav-tab-item:hover:not(.active) {
   color: var(--muted) !important;
@@ -1607,6 +1613,19 @@ body[data-theme="golden"] select option {
 .nav-tab-item:focus:not(.active) svg,
 .nav-tab-item:hover:not(.active) svg {
   fill: var(--muted) !important;
+}
+
+@media (max-width: 360px) {
+  .toggle-switch-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .academy-tile-grid {
+    gap: 8px;
+  }
+  .academy-tile {
+    padding: 12px 10px;
+  }
 }
 
 /* App Footer Clean Docked Styling */
@@ -1891,7 +1910,9 @@ body:has(#screen-test.active) .bottom-nav-bar {
   flex-direction: row !important;
   align-items: center !important;
   gap: 8px !important;
+  flex: 1 1 auto !important;
   min-width: 0 !important;
+  overflow: hidden !important;
   flex-wrap: nowrap !important;
 }
 .test-back-btn {
@@ -2218,6 +2239,21 @@ body:has(#screen-test.active) .bottom-nav-bar {
   box-sizing: border-box !important;
 }
 @media (max-width: 480px) and (orientation: portrait) {
+  .testpanels.split .panelhead,
+  .testpanels.mode-parallel .panelhead,
+  .testpanels.mode-manual .panelhead {
+    font-size: 9.5px !important;
+    padding: 5px 8px !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+  }
+  .testpanels.split .panelhead span,
+  .testpanels.mode-parallel .panelhead span,
+  .testpanels.mode-manual .panelhead span {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
   .testpanels.split #passDisplay,
   .testpanels.mode-parallel #passDisplay,
   .testpanels.mode-manual #passDisplay,
@@ -2314,11 +2350,31 @@ body:has(#screen-test.active) .bottom-nav-bar {
   font-size: 14px !important;
   flex-shrink: 0 !important;
 }
+#screen-test.lm .test-cockpit-bar {
+  height: auto !important;
+  min-height: 44px !important;
+  max-height: none !important;
+  flex-wrap: wrap !important;
+  row-gap: 4px !important;
+  padding: 6px 10px !important;
+}
 #screen-test.lm .timerbox {
   font-size: 38px !important;
+  line-height: 1.05 !important;
 }
 #screen-test.lm .timer-clock-icon {
   font-size: 24px !important;
+}
+@media (max-width: 520px) {
+  #screen-test.lm .timerbox {
+    font-size: 36px !important;
+    width: 100%;
+    justify-content: center;
+    margin-left: 0 !important;
+  }
+  #screen-test.lm .timer-clock-icon {
+    font-size: 22px !important;
+  }
 }
 
 /* Compact Buttons (34px) */
@@ -3936,33 +3992,33 @@ body:has(#screen-test.active) .bottom-nav-bar {
     </div>
 
     <!-- BOTTOM NAVIGATION BAR (7 TABS) -->
-    <nav class="bottom-nav-bar">
-      <button class="nav-tab-item active" id="btnTabSpeed" onclick="switchTab('speed')">
-        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/><path d="M12.5 7h-1v6l5.25 3.15.5-.82-4.75-2.83z"/></svg>
+    <nav class="bottom-nav-bar" role="navigation" aria-label="Main Navigation">
+      <button class="nav-tab-item active" id="btnTabSpeed" aria-label="Studio" onclick="switchTab('speed')">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/><path d="M12.5 7h-1v6l5.25 3.15.5-.82-4.75-2.83z"/></svg>
         <span>Studio</span>
       </button>
-      <button class="nav-tab-item" id="btnTabPractice" onclick="switchTab('practice')">
-        <svg viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-2 0H4V9h2v2zm0-3H4V6h2v2zm9 7H9v-2h6v2zm1-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>
+      <button class="nav-tab-item" id="btnTabPractice" aria-label="Drills" onclick="switchTab('practice')">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-2 0H4V9h2v2zm0-3H4V6h2v2zm9 7H9v-2h6v2zm1-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>
         <span>Drills</span>
       </button>
-      <button class="nav-tab-item" id="btnTabGames" onclick="switchTab('games')">
-        <svg viewBox="0 0 24 24"><path d="M21.58 16.09l-1.09-7.66C20.21 6.46 18.52 5 16.53 5H7.47C5.48 5 3.79 6.46 3.51 8.43l-1.09 7.66C2.2 17.63 3.39 19 4.94 19c.68 0 1.32-.27 1.8-.75L9 16h6l2.25 2.25c.48.48 1.13.75 1.8.75 1.56 0 2.75-1.37 2.53-2.91zM11 11H9v2H8v-2H6v-1h2V8h1v2h2v1zm4.5 3c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm2-3c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
+      <button class="nav-tab-item" id="btnTabGames" aria-label="Games" onclick="switchTab('games')">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21.58 16.09l-1.09-7.66C20.21 6.46 18.52 5 16.53 5H7.47C5.48 5 3.79 6.46 3.51 8.43l-1.09 7.66C2.2 17.63 3.39 19 4.94 19c.68 0 1.32-.27 1.8-.75L9 16h6l2.25 2.25c.48.48 1.13.75 1.8.75 1.56 0 2.75-1.37 2.53-2.91zM11 11H9v2H8v-2H6v-1h2V8h1v2h2v1zm4.5 3c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm2-3c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
         <span>Games</span>
       </button>
-      <button class="nav-tab-item" id="btnTabProgress" onclick="switchTab('progress')">
-        <svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
+      <button class="nav-tab-item" id="btnTabProgress" aria-label="Analytics" onclick="switchTab('progress')">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
         <span>Analytics</span>
       </button>
-      <button class="nav-tab-item" id="btnTabHistory" onclick="switchTab('history')">
-        <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+      <button class="nav-tab-item" id="btnTabHistory" aria-label="History" onclick="switchTab('history')">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
         <span>History</span>
       </button>
-      <button class="nav-tab-item" id="btnTabAcademy" onclick="switchTab('academy')">
-        <svg viewBox="0 0 24 24"><path d="M12 3L1 9l11 6l9-4.91V17h2V9L12 3z M5 13.18v4L12 21l7-3.82v-4L12 17L5 13.18z"/></svg>
+      <button class="nav-tab-item" id="btnTabAcademy" aria-label="Academy" onclick="switchTab('academy')">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3L1 9l11 6l9-4.91V17h2V9L12 3z M5 13.18v4L12 21l7-3.82v-4L12 17L5 13.18z"/></svg>
         <span>Academy</span>
       </button>
-      <button class="nav-tab-item" id="btnTabProfile" onclick="switchTab('profile')">
-        <svg viewBox="0 0 24 24"><path d="M12 12c2.7 0 8 1.34 8 4v2H4v-2c0-2.66 5.3-4 8-4zm0-2a4 4 0 100-8 4 4 0 000 8z"/></svg>
+      <button class="nav-tab-item" id="btnTabProfile" aria-label="Profile" onclick="switchTab('profile')">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 12c2.7 0 8 1.34 8 4v2H4v-2c0-2.66 5.3-4 8-4zm0-2a4 4 0 100-8 4 4 0 000 8z"/></svg>
         <span>Profile</span>
       </button>
     </nav>
@@ -10246,19 +10302,29 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
   <!-- POST-GOOGLE SIGN-IN STUDENT DETAILS MODAL -->
   <div id="googleOnboardingModal" class="modalbg" style="display:none;z-index:10010;overflow-y:auto;padding:16px;" role="dialog" aria-modal="true" aria-labelledby="gOnboardTitle" onclick="if(event.target===this) closeGoogleOnboardingModal()">
     <div class="modalcard" style="max-width:420px;width:100%;max-height:85dvh;overflow-y:auto;padding:20px;border-radius:18px;margin:auto;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <h3 id="gOnboardTitle" style="margin:0;font-size:17px;font-weight:900;color:var(--ink);">👋 Confirm Your Student Details</h3>
-        <button type="button" class="ghostbtn" style="padding:4px 10px;min-height:36px;width:auto;" onclick="closeGoogleOnboardingModal()" aria-label="Close">✕</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px;">
+        <h3 id="gOnboardTitle" style="margin:0;font-size:17px;font-weight:900;color:var(--ink);">Complete Your Student Profile</h3>
+        <button type="button" class="ghostbtn" style="padding:4px 10px;min-height:36px;width:auto;flex-shrink:0;" onclick="closeGoogleOnboardingModal()" aria-label="Close">✕</button>
       </div>
-      <p style="font-size:12.5px;color:var(--muted);margin:0 0 14px;">Confirm your name and add your mobile number and city so your scorecards and course records stay updated.</p>
-      <form onsubmit="submitGoogleOnboarding(event)">
+      <p style="font-size:12.5px;color:var(--muted);margin:0 0 14px;">Just a few details to get started with Typing Thalaiva.</p>
+      <form onsubmit="submitGoogleOnboarding(event)" novalidate>
         <div class="form-field">
           <div class="form-label">Full Name</div>
-          <input type="text" id="gOnboardName" class="custom-select-wrap select" style="width:100%;box-sizing:border-box;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" maxlength="60" required>
+          <input type="text" id="gOnboardName" class="custom-select-wrap select" style="width:100%;box-sizing:border-box;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" placeholder="Enter your full name" maxlength="60" required>
         </div>
         <div class="form-field">
-          <div class="form-label">Mobile Contact Number</div>
-          <input type="tel" id="gOnboardMobile" class="custom-select-wrap select" style="width:100%;box-sizing:border-box;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" placeholder="Enter 10-digit mobile number" maxlength="15" inputmode="tel" required>
+          <div class="form-label">Mobile Number</div>
+          <div style="display:flex;gap:8px;align-items:stretch;">
+            <select id="gOnboardCountryCode" aria-label="Country code" style="width:auto;min-width:86px;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 8px;font-family:inherit;font-size:13.5px;font-weight:700;background:var(--card-bg);color:var(--ink);">
+              <option value="+91" selected>IN +91</option>
+              <option value="+1">US +1</option>
+              <option value="+44">UK +44</option>
+              <option value="+65">SG +65</option>
+              <option value="+971">AE +971</option>
+              <option value="+60">MY +60</option>
+            </select>
+            <input type="tel" id="gOnboardMobile" class="custom-select-wrap select" style="flex:1;min-width:0;box-sizing:border-box;border:1.5px solid var(--card-border);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:14px;" placeholder="10-digit mobile number" maxlength="15" inputmode="tel" required>
+          </div>
         </div>
         <div class="form-field">
           <div class="form-label">City</div>
@@ -10273,6 +10339,23 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
     </div>
   </div>
   <script>
+    function parsePhoneWithCountryCode(rawPhone) {
+      const cleaned = String(rawPhone || '').trim().replace(/[\s()-]/g, '');
+      const known = ['+971', '+91', '+65', '+60', '+44', '+1'];
+      for (const cc of known) {
+        if (cleaned.startsWith(cc)) {
+          return { code: cc, digits: cleaned.slice(cc.length).replace(/\D/g, '') };
+        }
+      }
+      const digits = cleaned.replace(/\D/g, '');
+      if (digits.length === 12 && digits.startsWith('91')) {
+        return { code: '+91', digits: digits.slice(2) };
+      }
+      if (digits.length === 11 && digits.startsWith('0')) {
+        return { code: '+91', digits: digits.slice(1) };
+      }
+      return { code: '+91', digits };
+    }
     function openGoogleOnboardingModal(user, opts = {}) {
       const m = document.getElementById('googleOnboardingModal');
       if (!m) return;
@@ -10282,12 +10365,15 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
       }
       const u = user || (window.StudentPortal && window.StudentPortal.dashboard && window.StudentPortal.dashboard.user) || (window.FirebaseService && window.FirebaseService.currentUser) || {};
       const nEl = document.getElementById('gOnboardName');
+      const ccEl = document.getElementById('gOnboardCountryCode');
       const pEl = document.getElementById('gOnboardMobile');
       const cEl = document.getElementById('gOnboardCity');
       const errEl = document.getElementById('gOnboardErr');
       if (errEl) errEl.style.display = 'none';
       if (nEl) nEl.value = u.name || ($('profName') && $('profName').value) || '';
-      if (pEl) pEl.value = u.phone || ($('profMobile') && $('profMobile').value) || '';
+      const parsed = parsePhoneWithCountryCode(u.phone || ($('profMobile') && $('profMobile').value) || '');
+      if (ccEl) ccEl.value = parsed.code || '+91';
+      if (pEl) pEl.value = parsed.digits || '';
       if (cEl) cEl.value = u.city || ($('profCity') && $('profCity').value) || '';
       m.classList.add('show');
       m.style.display = 'flex';
@@ -10302,14 +10388,41 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
     async function submitGoogleOnboarding(e) {
       if (e) e.preventDefault();
       const name = (document.getElementById('gOnboardName')?.value || '').trim();
-      const phone = (document.getElementById('gOnboardMobile')?.value || '').trim();
+      const countryCode = (document.getElementById('gOnboardCountryCode')?.value || '+91').trim();
+      let rawPhone = (document.getElementById('gOnboardMobile')?.value || '').trim();
       const city = (document.getElementById('gOnboardCity')?.value || '').trim();
       const errEl = document.getElementById('gOnboardErr');
       const btn = document.getElementById('btnGoogleOnboardSave');
-      if (!name || !phone || !city) {
-        if (errEl) { errEl.textContent = 'Please enter your name, mobile number, and city.'; errEl.style.display = 'block'; }
+      const showErr = (msg) => {
+        if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+      };
+      if (!name || name.length < 2) {
+        showErr('Please enter your full name.');
         return;
       }
+      if (rawPhone.startsWith('+')) {
+        const p = parsePhoneWithCountryCode(rawPhone);
+        rawPhone = p.digits;
+      } else {
+        rawPhone = rawPhone.replace(/\D/g, '');
+        if (countryCode === '+91' && rawPhone.length === 12 && rawPhone.startsWith('91')) rawPhone = rawPhone.slice(2);
+        if (countryCode === '+91' && rawPhone.length === 11 && rawPhone.startsWith('0')) rawPhone = rawPhone.slice(1);
+      }
+      if (countryCode === '+91') {
+        if (!/^[6-9]\d{9}$/.test(rawPhone)) {
+          showErr('Please enter a valid 10-digit Indian mobile number.');
+          return;
+        }
+      } else if (!/^\d{7,15}$/.test(rawPhone)) {
+        showErr('Please enter a valid mobile number (7 to 15 digits).');
+        return;
+      }
+      if (!city || city.length < 2) {
+        showErr('Please enter your city.');
+        return;
+      }
+      const phone = countryCode + rawPhone;
+      if (errEl) errEl.style.display = 'none';
       if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
       try {
         if (window.StudentPortal && window.StudentPortal.token && typeof window.StudentPortal.api === 'function') {
