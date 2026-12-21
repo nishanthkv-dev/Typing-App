@@ -90,7 +90,7 @@
     });
 
     let currentUser = null;
-    let unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false };
+    let unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
     let busyKey = null;
 
     function showAlert(msg, ok) {
@@ -100,31 +100,80 @@
     }
 
     function renderCards() {
+      const hasAll = Boolean(unlocked.complete_pass || (unlocked.practical && unlocked.theory && unlocked.quiz));
       const hasCombo = Boolean(unlocked.theory && unlocked.quiz);
-      const isUpgrade = Boolean(unlocked.quiz && !unlocked.theory);
-      const comboPrice = isUpgrade ? 50 : 99;
+      const isComboUpgrade = Boolean(unlocked.quiz && !unlocked.theory);
+      const comboPrice = isComboUpgrade ? 50 : 99;
 
-      const comboHtml = `
+      let completePrice = 199;
+      let completeUpgradeMsg = '';
+      if (!hasAll) {
+        if (unlocked.practical || hasCombo) {
+          completePrice = 100;
+          completeUpgradeMsg = 'Smart upgrade pricing applied — pay only ₹100 more to unlock EVERYTHING!';
+        } else if (unlocked.quiz) {
+          completePrice = 150;
+          completeUpgradeMsg = 'Smart upgrade pricing applied — pay only ₹150 more to add Theory Notes, FREE Theory PDF & Practical Book!';
+        }
+      }
+
+      const completeHtml = `
         <div class="card card-hero">
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;">
-            <div class="pill" style="margin-bottom:0;">★ Recommended • Most Popular</div>
-            <div class="bonus-pill" style="margin-bottom:0;">+ FREE Full Theory Book PDF Included!</div>
+            <div class="pill" style="margin-bottom:0;">★ Complete Exam Pack • Best Choice</div>
+            <div class="bonus-pill" style="margin-bottom:0;">Less than ₹3/day • Lifetime Exam Access</div>
           </div>
           <div class="card-top">
-            <h2>Don't Just Guess Answers — Master Every Concept Before You Test</h2>
-            ${hasCombo ? '<span class="unlocked-badge">✓ Unlocked</span>' : `<span class="price price-hero">₹${comboPrice}</span>`}
+            <h2>All-in-One COA Mastery Pass</h2>
+            ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<span class="price price-hero">₹${completePrice}</span>`}
           </div>
-          <p class="sub">${isUpgrade ? 'Upgrade your Quiz Pack to unlock all 31 Study Notes + the FREE Full Theory Book PDF immediately.' : 'COA Theory Reading + Complete Quiz Combo — includes FREE Full Theory Book PDF!'}</p>
-          ${!hasCombo ? `<div class="anchor">${isUpgrade ? 'Smart upgrade pricing applied — pay only ₹50 more for 31 Study Notes + FREE Full Theory Book PDF!' : 'For just ₹50 extra, get all 31 June 2025 revision notes + the FREE Full Theory Book PDF and clear COA Paper I with confidence.'}</div>` : ''}
+          <p class="sub">Complete Paper I Theory + Paper II Practical + All 2,000+ Quizzes &amp; PYQs in One Place.</p>
+          ${!hasAll ? `<div class="anchor">${completeUpgradeMsg || 'Instant Activation • Verified PhonePe UPI • Lifetime Exam Access'}</div>` : ''}
+          <ul>
+            <li>✓ All 31 Subtopic Study &amp; Revision Notes + Mark-as-Complete Tracker</li>
+            <li>✓ Full COA Theory Book PDF — <strong>FREE Included</strong></li>
+            <li>✓ All 2,000+ Quizzes, 14 Unit Exams, 5 Feb 2026 PYQs, 7 Govt Model Sets &amp; 5 Full Mocks</li>
+            <li>✓ Full COA Practical Book PDF (38 Exercises, NIC e-Office v7 &amp; Model Forms)</li>
+          </ul>
+          ${hasAll
+            ? '<div style="font-size:12.5px;font-weight:700;color:#6ee7b7;">Everything is unlocked on your account! Open the COA app to ace Paper I &amp; II.</div>'
+            : `<button type="button" class="btn btn-hero" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (completePrice < 199 ? `Upgrade to Complete COA Pass — ₹${completePrice}` : 'Unlock Complete COA Pass — ₹199')}</button>`
+          }
+        </div>
+      `;
+
+      const sectionLabel = !hasAll ? `<div style="font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#64748b;margin:16px 2px 8px;">Or Choose Individual Packs</div>` : '';
+
+      const comboHtml = hasCombo ? '' : `
+        <div class="card" style="border:1.5px solid #c7d2fe;">
+          <div class="bonus-pill" style="background:#d1fae5;color:#065f46;border-color:#6ee7b7;">+ FREE Full Theory Book PDF Included!</div>
+          <div class="card-top">
+            <h2>COA Theory + Quiz Combo</h2>
+            <span class="price">₹${comboPrice}</span>
+          </div>
+          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add all 31 Study Notes + FREE Full Theory Book PDF.' : 'Paper I Theory Notes + Complete Quiz Pack + FREE Theory Book PDF.'}</p>
           <ul>
             <li>✓ Study Theory → Mark Complete → Attend Quiz (31 Subtopics)</li>
             <li>✓ Full COA Theory Book PDF — <strong>FREE Included</strong></li>
             <li>✓ All 2,000+ Quizzes, 14 Unit Exams, 5 PYQs &amp; 5 Full Mocks</li>
           </ul>
-          ${hasCombo
-            ? '<div style="font-size:12.5px;font-weight:700;color:#6ee7b7;">Already unlocked on your account! Open the COA app to study Notes, FREE Theory PDF &amp; Quizzes.</div>'
-            : `<button type="button" class="btn btn-hero" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isUpgrade ? 'Upgrade: Add Notes + Free PDF — ₹50' : 'Unlock Theory + Quizzes + Free PDF — ₹99')}</button>`
-          }
+          <button type="button" class="btn btn-primary" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? 'Upgrade: Add Notes + Free PDF — ₹50' : 'Unlock Theory + Quizzes + Free PDF — ₹99')}</button>
+        </div>
+      `;
+
+      const pracHtml = unlocked.practical ? '' : `
+        <div class="card">
+          <div class="card-top">
+            <h2>COA Practical Book</h2>
+            <span class="price">₹99</span>
+          </div>
+          <p class="sub">All 38 Practical Exercises &amp; DoTE Model Forms inside your smooth PDF reader.</p>
+          <ul>
+            <li>✓ Official TN DoTE Practical Exercises PDF</li>
+            <li>✓ Quick-jump drawer &amp; pinch-to-zoom</li>
+            <li>✓ G.O., Letters, Excel, PPT, e-Office &amp; Internet labs</li>
+          </ul>
+          <button type="button" class="btn btn-primary" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Buy Practical Book — ₹99'}</button>
         </div>
       `;
 
@@ -140,30 +189,11 @@
             <li class="con">✗ No Theory Study Notes</li>
             <li class="con">✗ No Free Theory Book PDF</li>
           </ul>
-          <button type="button" class="btn btn-primary" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Or Unlock Quizzes Only — ₹49'}</button>
+          <button type="button" class="btn" style="background:#0f172a;color:#fff;" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Or Unlock Quizzes Only — ₹49'}</button>
         </div>
       `;
 
-      const pracHtml = `
-        <div class="card">
-          <div class="card-top">
-            <h2>COA Practical Book</h2>
-            ${unlocked.practical ? '<span class="unlocked-badge">✓ Unlocked</span>' : '<span class="price">₹99</span>'}
-          </div>
-          <p class="sub">All 38 Practical Exercises &amp; DoTE Model Forms inside your smooth PDF reader.</p>
-          <ul>
-            <li>✓ Official TN DoTE Practical Exercises PDF</li>
-            <li>✓ Quick-jump drawer &amp; pinch-to-zoom</li>
-            <li>✓ G.O., Letters, Excel, PPT, e-Office &amp; Internet labs</li>
-          </ul>
-          ${unlocked.practical
-            ? '<div style="font-size:12.5px;font-weight:700;color:#059669;">Already unlocked on your account! Open the Practical tab in the app.</div>'
-            : `<button type="button" class="btn btn-primary" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Buy Practical Book — ₹99'}</button>`
-          }
-        </div>
-      `;
-
-      document.getElementById('cardsContainer').innerHTML = comboHtml + quizHtml + pracHtml;
+      document.getElementById('cardsContainer').innerHTML = completeHtml + sectionLabel + comboHtml + pracHtml + quizHtml;
     }
 
     async function loadStudentStatus() {
@@ -255,7 +285,7 @@
         document.getElementById('userEmail').textContent = user.email || '';
         loadStudentStatus();
       } else {
-        unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false };
+        unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
       }
       renderCards();
     });

@@ -17,11 +17,19 @@ const COA_PAYMENTS_COLLECTION = 'coa_payments';
 const KALAIMAGAL_BASE_URL = 'https://sri-kalaimagal-institute-gummidipoondi.in';
 const COA_RETURN_PAGE_URL = 'https://typing-app-docs.vercel.app/coa-payment-return.html';
 const COA_MODULES = {
+  complete_pass: {
+    key: 'complete_pass',
+    label: 'All-in-One COA Mastery Pass',
+    amount: 199,
+    allowedUpgradeAmounts: [150, 100],
+    unlocks: ['practical', 'theory', 'quiz', 'theory_quiz_combo', 'complete_pass']
+  },
   theory_quiz_combo: {
     key: 'theory_quiz_combo',
     label: 'COA Theory Reading + Complete Quiz Combo',
     amount: 99,
     upgradeFromQuizAmount: 50,
+    allowedUpgradeAmounts: [50],
     unlocks: ['theory', 'quiz', 'theory_quiz_combo']
   },
   quiz: {
@@ -42,14 +50,18 @@ const MAX_MISTAKES = 50;
 
 function normalizeUnlockedModules(raw) {
   const obj = raw && typeof raw === 'object' ? raw : {};
-  const theory = Boolean(obj.theory || obj.theory_quiz_combo);
-  const quiz = Boolean(obj.quiz || obj.theory_quiz_combo);
+  const isAll = Boolean(obj.complete_pass);
+  const practical = Boolean(obj.practical || isAll);
+  const theory = Boolean(obj.theory || obj.theory_quiz_combo || isAll);
+  const quiz = Boolean(obj.quiz || obj.theory_quiz_combo || isAll);
   const combo = Boolean(obj.theory_quiz_combo || (theory && quiz));
+  const complete_pass = Boolean(isAll || (practical && theory && quiz));
   return {
-    practical: Boolean(obj.practical),
+    practical,
     theory,
     quiz,
-    theory_quiz_combo: combo
+    theory_quiz_combo: combo,
+    complete_pass
   };
 }
 
@@ -428,8 +440,11 @@ function createCoaRouteHandler({
     const nowIso = new Date().toISOString();
     const mKey = cleanText(payData.moduleKey || payData.planId || '', 32).toLowerCase();
     const moduleSpec = COA_MODULES[mKey];
+    const upgradeAmounts = moduleSpec && Array.isArray(moduleSpec.allowedUpgradeAmounts)
+      ? moduleSpec.allowedUpgradeAmounts
+      : (moduleSpec && moduleSpec.upgradeFromQuizAmount ? [moduleSpec.upgradeFromQuizAmount] : []);
     const allowedPaise = moduleSpec
-      ? [moduleSpec.amount * 100, ...(moduleSpec.upgradeFromQuizAmount ? [moduleSpec.upgradeFromQuizAmount * 100] : [])]
+      ? [moduleSpec.amount * 100, ...upgradeAmounts.map((v) => v * 100)]
       : [];
     const storedPaise = Number(payData.amountPaise || (payData.amount ? Number(payData.amount) * 100 : 0));
     const expectedPaise =
@@ -632,7 +647,7 @@ function createCoaRouteHandler({
       const moduleKey = cleanText(body.moduleKey || body.planId || '', 32).toLowerCase();
       const moduleSpec = COA_MODULES[moduleKey];
       if (!moduleSpec) {
-        throw createAppError('Invalid moduleKey. Must be theory_quiz_combo, quiz, or practical.', 400, 'INVALID_MODULE_KEY');
+        throw createAppError('Invalid moduleKey. Must be complete_pass, theory_quiz_combo, quiz, or practical.', 400, 'INVALID_MODULE_KEY');
       }
 
       const firestore = firebaseAdmin.getFirestore();
@@ -641,6 +656,7 @@ function createCoaRouteHandler({
       const stuData = stuSnap && stuSnap.exists ? stuSnap.data() : {};
       const existingUnlocked = normalizeUnlockedModules(stuData && stuData.unlockedModules);
       if (
+        (moduleKey === 'complete_pass' && existingUnlocked.complete_pass) ||
         (moduleKey === 'theory_quiz_combo' && existingUnlocked.theory && existingUnlocked.quiz) ||
         (moduleKey === 'quiz' && existingUnlocked.quiz) ||
         (moduleKey === 'practical' && existingUnlocked.practical)
@@ -654,10 +670,27 @@ function createCoaRouteHandler({
       }
 
       // Strictly enforce server-side pricing — NEVER trust client amount
-      // Smart Upgrade Rule: if student already owns quiz (₹49), upgrading to combo charges exact ₹50!
-      const isUpgrade = moduleKey === 'theory_quiz_combo' && existingUnlocked.quiz && !existingUnlocked.theory;
-      const amount = isUpgrade ? moduleSpec.upgradeFromQuizAmount : moduleSpec.amount;
-      const moduleLabel = isUpgrade ? 'Upgrade to Theory Notes + PDF (Combo)' : moduleSpec.label;
+      // Smart Upgrade Rules:
+      // - complete_pass: ₹199 (new), ₹100 if student owns practical (₹99) OR theory+quiz combo (₹99), ₹150 if student owns quiz only (₹49)
+      // - theory_quiz_combo: ₹99 (new), ₹50 if student owns quiz only (₹49)
+      let amount = moduleSpec.amount;
+      let isUpgrade = false;
+      let moduleLabel = moduleSpec.label;
+      if (moduleKey === 'complete_pass') {
+        if (existingUnlocked.practical || (existingUnlocked.theory && existingUnlocked.quiz)) {
+          amount = 100;
+          isUpgrade = true;
+          moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
+        } else if (existingUnlocked.quiz) {
+          amount = 150;
+          isUpgrade = true;
+          moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
+        }
+      } else if (moduleKey === 'theory_quiz_combo' && existingUnlocked.quiz && !existingUnlocked.theory) {
+        amount = moduleSpec.upgradeFromQuizAmount;
+        isUpgrade = true;
+        moduleLabel = 'Upgrade to Theory Notes + FREE PDF (Combo)';
+      }
       const amountPaise = amount * 100;
       const txnId = generateCoaTxnId();
       const nowIso = new Date().toISOString();
