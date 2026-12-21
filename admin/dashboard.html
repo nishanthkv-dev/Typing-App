@@ -26,6 +26,8 @@
       <button class="nav-item" data-section="students" onclick="switchSection('students')">👥 Students</button>
       <button class="nav-item" data-section="courses" onclick="switchSection('courses')">📚 Courses</button>
       <button class="nav-item" data-section="audit" onclick="switchSection('audit')">🛡️ Audit Logs</button>
+      <div style="margin:10px 12px 6px;border-top:1px solid rgba(255,255,255,0.12);padding-top:10px;font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#94a3b8;font-weight:700;">Separate App</div>
+      <button class="nav-item" data-section="coa" onclick="switchSection('coa')">📱 COA App</button>
 
       <div class="sidebar-footer">
         <div id="adminProfileLabel" style="font-weight:700;color:#fff;margin-bottom:8px;">Administrator</div>
@@ -273,6 +275,92 @@
             </div>
           </div>
         </section>
+
+        <!-- SECTION: COA APP (STRICTLY SEPARATE FROM TYPING APP) -->
+        <section id="sec-coa" class="section-view">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+            <button id="coaSubTabStudents" class="btn btn-primary btn-sm" onclick="switchCoaSubTab('students')">👥 COA Students &amp; Performance</button>
+            <button id="coaSubTabPayments" class="btn btn-ghost btn-sm" onclick="switchCoaSubTab('payments')">💳 COA Payments</button>
+          </div>
+
+          <div id="coaViewStudents">
+            <div class="kpi-grid" id="coaOverviewKpis"></div>
+            <div class="card" id="coaUnitsCard" style="margin-bottom:16px;display:none;">
+              <div class="card-head">
+                <h2>Most Attempted Units (COA)</h2>
+              </div>
+              <div id="coaUnitsList" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>COA Registered Students</h2>
+                <button class="btn btn-ghost btn-sm" onclick="loadCoaStudents()">🔄 Refresh</button>
+              </div>
+              <div class="toolbar">
+                <input id="coaStudentSearch" class="form-control" placeholder="Search name, email, mobile, area..." oninput="loadCoaStudents()" />
+                <select id="coaStudentSort" class="form-control" onchange="loadCoaStudents()">
+                  <option value="lastActiveAt">Sort: Last Active</option>
+                  <option value="totalBestMarks">Sort: Best Marks</option>
+                  <option value="quizzesCompleted">Sort: Quizzes Completed</option>
+                </select>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Area / Mobile</th>
+                      <th>Quizzes</th>
+                      <th>Best Marks</th>
+                      <th>Accuracy</th>
+                      <th>Strong / Weak</th>
+                      <th>Streak</th>
+                      <th>Last Active</th>
+                      <th>Payment</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="coaStudentsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div id="coaViewPayments" style="display:none;">
+            <div class="kpi-grid" id="coaPaymentsKpis"></div>
+            <div class="card">
+              <div class="card-head">
+                <h2>COA App Payment Transactions (Isolated)</h2>
+                <button class="btn btn-ghost btn-sm" onclick="loadCoaPayments()">🔄 Refresh</button>
+              </div>
+              <div class="toolbar">
+                <input id="coaPaySearch" class="form-control" placeholder="Search COA_ txn ID, email, name, mobile..." oninput="loadCoaPayments()" />
+                <select id="coaPayStatusFilter" class="form-control" onchange="loadCoaPayments()">
+                  <option value="">All Statuses</option>
+                  <option value="PAID">Paid</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="FAILED">Failed</option>
+                </select>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Txn ID</th>
+                      <th>Student</th>
+                      <th>Amount</th>
+                      <th>Status</th>
+                      <th>Plan</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody id="coaPaymentsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -501,6 +589,29 @@
           <button type="submit" class="btn btn-primary">💾 Save Course</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- COA Student Detail Report Modal -->
+  <div id="coaReportModal" class="modal">
+    <div class="modal-card" style="max-width:720px;">
+      <div class="card-head" style="margin-bottom:12px;">
+        <h2 id="coaReportTitle" style="margin:0;">COA Student Report</h2>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('coaReportModal')">✕ Close</button>
+      </div>
+      <div id="coaReportBody"></div>
+    </div>
+  </div>
+
+  <!-- COA Delete Student Confirmation Modal -->
+  <div id="coaDeleteModal" class="modal">
+    <div class="modal-card" style="max-width:440px;">
+      <h2 style="margin:0 0 8px;">Remove COA Student?</h2>
+      <p id="coaDeleteText" style="color:#475569;font-size:14px;margin:0 0 16px;"></p>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button class="btn btn-ghost" onclick="closeModal('coaDeleteModal')">Cancel</button>
+        <button id="coaDeleteConfirmBtn" class="btn btn-danger" onclick="confirmDeleteCoaStudent()">🗑️ Remove Student</button>
+      </div>
     </div>
   </div>
 

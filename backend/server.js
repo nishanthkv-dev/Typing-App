@@ -382,6 +382,7 @@ function createServer(options = {}) {
   }
 
   const handleCoaRoutes = createCoaRouteHandler({
+    config,
     firebaseAdmin,
     verifyIncomingFirebaseToken,
     requireAdmin,

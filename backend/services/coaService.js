@@ -1,7 +1,14 @@
+const crypto = require('crypto');
 const { createAppError } = require('./couponService');
 const { normalizeEmail, isValidEmail } = require('../security');
+const {
+  verifyPhonePeWebhookSignature,
+  initiatePhonePePayment,
+  checkPhonePeOrderStatus
+} = require('./phonepeService');
 
 const COA_COLLECTION = 'coa_students';
+const COA_PAYMENTS_COLLECTION = 'coa_payments';
 const MAX_QUIZ_ENTRIES = 500;
 const MAX_MISTAKES = 50;
 
@@ -215,22 +222,38 @@ function buildStudentPayload(decodedToken, body = {}, existing = null) {
   };
 }
 
-function getCoaCollection(firestore) {
+function getCoaCollection(firestore, collectionName = COA_COLLECTION) {
   if (!firestore || typeof firestore.collection !== 'function') {
     throw createAppError('Firestore is not configured for COA cloud sync.', 503, 'FIREBASE_NOT_CONFIGURED');
   }
-  return firestore.collection(COA_COLLECTION);
+  return firestore.collection(collectionName);
 }
 
-async function listAllCoaStudents(firestore) {
-  const col = getCoaCollection(firestore);
+async function listAllCoaDocs(firestore, collectionName) {
+  const col = getCoaCollection(firestore, collectionName);
   const snap = await col.get();
   const rows = [];
   snap.forEach(docSnap => {
     const data = docSnap.data();
-    if (data) rows.push({ uid: docSnap.id, ...data });
+    if (data) rows.push({ id: docSnap.id, ...data });
   });
   return rows;
+}
+
+async function listAllCoaStudents(firestore) {
+  const rows = await listAllCoaDocs(firestore, COA_COLLECTION);
+  return rows.map(r => ({ uid: r.uid || r.id, ...r }));
+}
+
+function generateCoaTxnId() {
+  return `COA_${Date.now()}_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+}
+
+function normalizePaymentStatus(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  if (['PAID', 'COMPLETED', 'PAYMENT_SUCCESS', 'SUCCESS', 'VERIFIED'].includes(s)) return 'PAID';
+  if (['FAILED', 'PAYMENT_ERROR', 'ERROR', 'CANCELLED', 'CANCELED', 'EXPIRED'].includes(s)) return 'FAILED';
+  return 'PENDING';
 }
 
 function buildOverview(students) {
@@ -300,6 +323,7 @@ function buildOverview(students) {
 }
 
 function createCoaRouteHandler({
+  config = {},
   firebaseAdmin,
   verifyIncomingFirebaseToken,
   requireAdmin,
@@ -318,7 +342,7 @@ function createCoaRouteHandler({
       const decoded = await verifyIncomingFirebaseToken(token);
       const body = await readJsonBody(req, 512 * 1024);
 
-      const col = getCoaCollection(firebaseAdmin.getFirestore());
+      const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
       const docRef = col.doc(decoded.uid);
       const existingSnap = await docRef.get();
       const existing = existingSnap && existingSnap.exists ? existingSnap.data() : null;
@@ -340,7 +364,7 @@ function createCoaRouteHandler({
       const token = authHeader.slice(7).trim();
       const decoded = await verifyIncomingFirebaseToken(token);
 
-      const col = getCoaCollection(firebaseAdmin.getFirestore());
+      const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
       const snap = await col.doc(decoded.uid).get();
       if (!snap || !snap.exists) {
         return sendJson(res, 404, {
@@ -353,6 +377,158 @@ function createCoaRouteHandler({
         ok: true,
         student: { uid: decoded.uid, ...snap.data() }
       });
+    }
+
+    // 1b. Isolated COA Payments (PhonePe, dedicated coa_payments collection, COA_ prefix)
+    if (method === 'POST' && pathname === '/api/coa/payments/initiate') {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ')) {
+        throw createAppError('Firebase Bearer token is required.', 401, 'UNAUTHORIZED');
+      }
+      const token = authHeader.slice(7).trim();
+      const decoded = await verifyIncomingFirebaseToken(token);
+      const body = await readJsonBody(req, 64 * 1024);
+
+      const amount = Math.round(toSafeNum(body.amount, 0, 1, 100000));
+      if (!amount || amount < 1) {
+        throw createAppError('Valid positive payment amount (INR) is required.', 400, 'INVALID_AMOUNT');
+      }
+      const txnId = generateCoaTxnId();
+      const nowIso = new Date().toISOString();
+      const email = normalizeEmail(body.email || decoded.email || '');
+      const mobile = cleanText(body.mobile || body.mobileNumber || '', 20).replace(/[^\d+]/g, '');
+      const amountPaise = amount * 100;
+
+      const payDoc = {
+        app: 'coa',
+        txnId,
+        uid: decoded.uid,
+        email,
+        fullName: cleanText(body.fullName || body.name || decoded.name || '', 120),
+        mobile,
+        planId: cleanText(body.planId || 'coa_full_access', 60),
+        amount,
+        amountPaise,
+        currency: 'INR',
+        status: 'PENDING',
+        gateway: 'phonepe',
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      const payCol = getCoaCollection(firebaseAdmin.getFirestore(), COA_PAYMENTS_COLLECTION);
+      await payCol.doc(txnId).set(payDoc, { merge: true });
+
+      const appBase = config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com';
+      let pgResult = { configured: false, ok: false, redirectUrl: null };
+      try {
+        pgResult = await initiatePhonePePayment({
+          config,
+          merchantOrderId: txnId,
+          amountPaise,
+          studentId: decoded.uid,
+          studentPhone: mobile,
+          redirectUrl: cleanText(body.redirectUrl, 300) || `${appBase}/api/coa/payments/status/${txnId}`,
+          callbackUrl: `${appBase}/api/coa/payments/callback`
+        });
+      } catch (pgErr) {
+        pgResult = { configured: true, ok: false, error: pgErr.message, redirectUrl: null };
+      }
+
+      if (pgResult && pgResult.redirectUrl) {
+        await payCol.doc(txnId).set({ redirectUrl: pgResult.redirectUrl, updatedAt: new Date().toISOString() }, { merge: true });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        payment: payDoc,
+        gateway: {
+          configured: Boolean(pgResult.configured),
+          initiated: Boolean(pgResult.ok),
+          redirectUrl: pgResult.redirectUrl || null,
+          error: pgResult.error || null
+        }
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/coa/payments/callback') {
+      const body = await readJsonBody(req, 256 * 1024);
+      const rawBase64 = body && typeof body.response === 'string' ? body.response : null;
+      const xVerify = req.headers['x-verify'] || '';
+
+      if (rawBase64 && config.phonepeSaltKey) {
+        const valid = verifyPhonePeWebhookSignature(rawBase64, xVerify, config.phonepeSaltKey, config.phonepeSaltIndex || '1');
+        if (!valid) {
+          throw createAppError('Invalid PhonePe webhook signature.', 401, 'INVALID_SIGNATURE');
+        }
+      }
+
+      let payload = body || {};
+      if (rawBase64) {
+        try {
+          payload = JSON.parse(Buffer.from(rawBase64, 'base64').toString('utf8'));
+        } catch {
+          throw createAppError('Invalid base64 callback payload.', 400, 'INVALID_CALLBACK_PAYLOAD');
+        }
+      }
+
+      const dataObj = (payload && payload.data) || payload || {};
+      const txnId = cleanText(dataObj.merchantOrderId || dataObj.merchantTransactionId || body.txnId || '', 120);
+      if (!txnId || !txnId.startsWith('COA_')) {
+        throw createAppError('Valid COA_ transaction ID is required.', 400, 'INVALID_TXN_ID');
+      }
+
+      const newStatus = normalizePaymentStatus(dataObj.state || dataObj.code || payload.code || body.status);
+      const firestore = firebaseAdmin.getFirestore();
+      const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
+      const payRef = payCol.doc(txnId);
+      const paySnap = await payRef.get();
+      if (!paySnap || !paySnap.exists) {
+        return sendJson(res, 404, { ok: false, error: 'COA payment not found.', code: 'COA_PAYMENT_NOT_FOUND' });
+      }
+      const payData = paySnap.data();
+      const nowIso = new Date().toISOString();
+      await payRef.set({ status: newStatus, updatedAt: nowIso, callbackCode: cleanText(payload.code || dataObj.state || '', 60) }, { merge: true });
+
+      if (newStatus === 'PAID' && payData.uid) {
+        const stuCol = getCoaCollection(firestore, COA_COLLECTION);
+        await stuCol.doc(payData.uid).set({ paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
+      }
+
+      return sendJson(res, 200, { ok: true, txnId, status: newStatus });
+    }
+
+    if (method === 'GET' && pathname.startsWith('/api/coa/payments/status/')) {
+      const txnId = decodeURIComponent(pathname.slice('/api/coa/payments/status/'.length)).trim();
+      if (!txnId || !txnId.startsWith('COA_')) {
+        throw createAppError('Valid COA_ transaction ID is required.', 400, 'INVALID_TXN_ID');
+      }
+      const firestore = firebaseAdmin.getFirestore();
+      const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
+      const payRef = payCol.doc(txnId);
+      const snap = await payRef.get();
+      if (!snap || !snap.exists) {
+        return sendJson(res, 404, { ok: false, error: 'COA payment not found.', code: 'COA_PAYMENT_NOT_FOUND' });
+      }
+      let payment = { txnId, ...snap.data() };
+      if (payment.status === 'PENDING' && (config.phonepeClientId || config.phonepeSaltKey || config.phonepeBridgeUrl)) {
+        try {
+          const check = await checkPhonePeOrderStatus({ config, merchantOrderId: txnId });
+          const checkedState = normalizePaymentStatus((check && (check.state || check.code)) || '');
+          if (checkedState !== 'PENDING') {
+            const nowIso = new Date().toISOString();
+            await payRef.set({ status: checkedState, updatedAt: nowIso }, { merge: true });
+            payment = { ...payment, status: checkedState, updatedAt: nowIso };
+            if (checkedState === 'PAID' && payment.uid) {
+              const stuCol = getCoaCollection(firestore, COA_COLLECTION);
+              await stuCol.doc(payment.uid).set({ paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
+            }
+          }
+        } catch {
+          // Keep stored status if gateway check is temporarily unreachable
+        }
+      }
+      return sendJson(res, 200, { ok: true, payment });
     }
 
     // 2. Admin Portal Backend Endpoints (/api/admin/coa/*)
@@ -402,7 +578,8 @@ function createCoaRouteHandler({
           strongestUnit: s.strongestUnit || null,
           weakestUnit: s.weakestUnit || null,
           currentStreak: Number(s.currentStreak || 0),
-          lastActiveAt: s.lastActiveAt || null
+          lastActiveAt: s.lastActiveAt || null,
+          paymentStatus: s.paymentStatus || 'free'
         }));
 
         const paged = paginateList(mapped, searchParams, 25);
@@ -410,6 +587,68 @@ function createCoaRouteHandler({
           ok: true,
           students: paged.items,
           pagination: paged.pagination
+        });
+      }
+
+      if (method === 'GET' && pathname === '/api/admin/coa/payments') {
+        const allPayments = await listAllCoaDocs(firebaseAdmin.getFirestore(), COA_PAYMENTS_COLLECTION);
+        const q = String(searchParams.get('search') || '').trim().toLowerCase();
+        const statusFilter = String(searchParams.get('status') || '').trim().toUpperCase();
+
+        let totalRevenue = 0;
+        let paidCount = 0;
+        let pendingCount = 0;
+        let failedCount = 0;
+
+        for (const p of allPayments) {
+          const st = normalizePaymentStatus(p.status);
+          if (st === 'PAID') {
+            paidCount += 1;
+            totalRevenue += Number(p.amount || 0);
+          } else if (st === 'FAILED') {
+            failedCount += 1;
+          } else {
+            pendingCount += 1;
+          }
+        }
+
+        const filtered = allPayments
+          .filter(p => {
+            if (statusFilter && normalizePaymentStatus(p.status) !== statusFilter) return false;
+            if (!q) return true;
+            return [p.txnId, p.email, p.fullName, p.mobile, p.uid]
+              .some(v => String(v || '').toLowerCase().includes(q));
+          })
+          .sort((a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0));
+
+        const paged = paginateList(filtered, searchParams, 25);
+        return sendJson(res, 200, {
+          ok: true,
+          summary: { totalRevenue, paidCount, pendingCount, failedCount, totalCount: allPayments.length },
+          payments: paged.items,
+          pagination: paged.pagination
+        });
+      }
+
+      if (method === 'DELETE' && pathname.startsWith('/api/admin/coa/students/')) {
+        const uid = decodeURIComponent(pathname.slice('/api/admin/coa/students/'.length)).trim();
+        if (!uid) {
+          throw createAppError('Student UID is required.', 400, 'INVALID_UID');
+        }
+        const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
+        const docRef = col.doc(uid);
+        const snap = await docRef.get();
+        if (!snap || !snap.exists) {
+          return sendJson(res, 404, {
+            ok: false,
+            error: 'COA student not found.',
+            code: 'COA_STUDENT_NOT_FOUND'
+          });
+        }
+        await docRef.delete();
+        return sendJson(res, 200, {
+          ok: true,
+          deletedUid: uid
         });
       }
 
@@ -453,6 +692,7 @@ function createCoaRouteHandler({
 
 module.exports = {
   COA_COLLECTION,
+  COA_PAYMENTS_COLLECTION,
   createCoaRouteHandler,
   buildStudentPayload,
   buildOverview

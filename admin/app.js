@@ -84,7 +84,8 @@ function switchSection(section) {
     purchases: 'Purchases & Payment Verification',
     students: 'Registered Students',
     courses: 'Course Catalog',
-    audit: 'Security & Audit Logs'
+    audit: 'Security & Audit Logs',
+    coa: 'COA App — Students & Payments'
   };
   document.getElementById('pageTitle').textContent = titles[section] || 'Admin Dashboard';
   toggleSidebar(false);
@@ -99,6 +100,7 @@ function refreshCurrentSection() {
   if (currentSection === 'students') return loadStudents();
   if (currentSection === 'courses') return loadCourses();
   if (currentSection === 'audit') return loadAuditLogs();
+  if (currentSection === 'coa') return loadCoaSection();
 }
 
 async function loadOverview() {
@@ -783,6 +785,228 @@ async function logoutAdmin() {
     await fetch('/api/admin/auth/logout', { method: 'POST', credentials: 'include' });
   } catch (_) {}
   window.location.replace('/admin/login');
+}
+
+// =========================================================================
+// ISOLATED COA APP ADMIN SECTION (coa_students & coa_payments only)
+// =========================================================================
+let currentCoaSubTab = 'students';
+let pendingDeleteCoaUid = null;
+
+function switchCoaSubTab(subTab) {
+  currentCoaSubTab = subTab;
+  const stView = document.getElementById('coaViewStudents');
+  const payView = document.getElementById('coaViewPayments');
+  const stBtn = document.getElementById('coaSubTabStudents');
+  const payBtn = document.getElementById('coaSubTabPayments');
+  const isStudents = subTab === 'students';
+  stView.style.display = isStudents ? '' : 'none';
+  payView.style.display = isStudents ? 'none' : '';
+  stBtn.className = `btn btn-sm ${isStudents ? 'btn-primary' : 'btn-ghost'}`;
+  payBtn.className = `btn btn-sm ${isStudents ? 'btn-ghost' : 'btn-primary'}`;
+  if (isStudents) {
+    loadCoaOverview();
+    loadCoaStudents();
+  } else {
+    loadCoaPayments();
+  }
+}
+
+function loadCoaSection() {
+  return switchCoaSubTab(currentCoaSubTab);
+}
+
+async function loadCoaOverview() {
+  try {
+    const data = await apiFetch('/api/admin/coa/overview');
+    const o = data.overview || {};
+    const pr = o.exam50PassRate || {};
+    const cards = [
+      ['Total COA Students', o.totalStudents ?? 0, `Active 7d: ${o.activeLast7Days ?? 0} · 30d: ${o.activeLast30Days ?? 0}`],
+      ['Total Quiz Attempts', o.totalQuizAttempts ?? 0, 'Across all COA quizzes'],
+      ['Average Score %', `${o.averageScorePct ?? 0}%`, 'Students with ≥1 quiz'],
+      ['50-Mark Exam Pass Rate', `${pr.passRatePct ?? 0}%`, `${pr.passedCount ?? 0} / ${pr.attemptedCount ?? 0} passed (≥20/50)`]
+    ];
+    document.getElementById('coaOverviewKpis').innerHTML = cards.map(([label, val, sub]) => `
+      <div class="kpi-card">
+        <div class="kpi-label">${esc(label)}</div>
+        <div class="kpi-val">${esc(val)}</div>
+        <div class="kpi-sub">${esc(sub)}</div>
+      </div>
+    `).join('');
+
+    const units = Array.isArray(o.mostAttemptedUnits) ? o.mostAttemptedUnits : [];
+    const uCard = document.getElementById('coaUnitsCard');
+    if (units.length) {
+      uCard.style.display = '';
+      document.getElementById('coaUnitsList').innerHTML = units.map(u => `
+        <span class="pill pill-primary">${esc(u.unit)}: ${esc(u.attempts)} attempts · ${esc(u.accuracy)}%</span>
+      `).join('');
+    } else {
+      uCard.style.display = 'none';
+    }
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
+}
+
+async function loadCoaStudents() {
+  try {
+    const search = encodeURIComponent(document.getElementById('coaStudentSearch').value.trim());
+    const sort = encodeURIComponent(document.getElementById('coaStudentSort').value);
+    const data = await apiFetch(`/api/admin/coa/students?search=${search}&sort=${sort}&limit=100`);
+    const rows = data.students || [];
+    const tbody = document.getElementById('coaStudentsTableBody');
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#64748b;padding:24px;">No COA students found yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(s => {
+      const payBadge = s.paymentStatus === 'paid'
+        ? '<span class="pill pill-success">Paid</span>'
+        : '<span class="pill pill-muted">Free</span>';
+      return `
+        <tr>
+          <td>
+            <div style="font-weight:700;color:#0f172a;">${esc(s.fullName || 'Unnamed')}</div>
+            <div style="font-size:12px;color:#64748b;">${esc(s.email || '—')}</div>
+          </td>
+          <td>
+            <div>${esc(s.area || '—')}</div>
+            <div style="font-size:12px;color:#64748b;">${esc(s.mobile || '—')}</div>
+          </td>
+          <td><strong>${esc(s.quizzesCompleted)}</strong></td>
+          <td><strong>${esc(s.totalBestMarks)}</strong></td>
+          <td>${esc(s.overallAccuracy)}%</td>
+          <td style="font-size:12px;">
+            <span style="color:#15803d;font-weight:700;">${esc(s.strongestUnit || '—')}</span> /
+            <span style="color:#b45309;font-weight:700;">${esc(s.weakestUnit || '—')}</span>
+          </td>
+          <td>${esc(s.currentStreak)}d</td>
+          <td>${fmtDate(s.lastActiveAt)}</td>
+          <td>${payBadge}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-ghost btn-sm" onclick="openCoaStudentReport('${esc(s.uid)}')">📊 View Report</button>
+            <button class="btn btn-danger btn-sm" onclick="promptDeleteCoaStudent('${esc(s.uid)}', '${esc((s.fullName || 'Student').replace(/'/g, ''))}', '${esc((s.email || '').replace(/'/g, ''))}')">🗑️ Remove</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
+}
+
+async function openCoaStudentReport(uid) {
+  try {
+    const data = await apiFetch(`/api/admin/coa/students/${encodeURIComponent(uid)}`);
+    const s = data.student || {};
+    document.getElementById('coaReportTitle').textContent = `${s.fullName || 'COA Student'} — Performance Report`;
+    const quizRows = (data.quizBreakdown || []).map(q => `
+      <tr>
+        <td><strong>${esc(q.quizId)}</strong></td>
+        <td>${esc(q.bestScore)} / ${esc(q.maxMarks)}</td>
+        <td>${esc(q.attempts)}</td>
+        <td>${q.passed ? '<span class="pill pill-success">Pass</span>' : '<span class="pill pill-warning">Retry</span>'}</td>
+        <td>${fmtDate(q.lastAttemptedAt)}</td>
+      </tr>
+    `).join('');
+    const unitBadges = Object.entries(data.unitBreakdown || {}).map(([u, rec]) => `
+      <span class="pill pill-primary">${esc(u)}: ${esc(rec.accuracy ?? 0)}% (${esc(rec.earned ?? 0)}/${esc(rec.total ?? 0)})</span>
+    `).join(' ') || '<span style="color:#64748b;">No unit data yet.</span>';
+    const mistakeItems = ((data.mistakeSummary && data.mistakeSummary.topMistakes) || []).slice(0, 10).map(m => `
+      <span class="pill pill-danger">${esc(m.questionId)} (${esc(m.wrongCount)}×)</span>
+    `).join(' ') || '<span style="color:#64748b;">No tracked mistakes.</span>';
+
+    document.getElementById('coaReportBody').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">Email</div><div style="font-size:13px;font-weight:700;word-break:break-all;">${esc(s.email || '—')}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Quizzes</div><div class="kpi-val">${esc(s.quizzesCompleted ?? 0)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Best Marks</div><div class="kpi-val">${esc(s.totalBestMarks ?? 0)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Accuracy</div><div class="kpi-val">${esc(s.overallAccuracy ?? 0)}%</div></div>
+      </div>
+      <h3 style="font-size:13px;margin:10px 0 6px;">Unit-Wise Accuracy</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">${unitBadges}</div>
+      <h3 style="font-size:13px;margin:10px 0 6px;">Top Mistakes (${esc((data.mistakeSummary && data.mistakeSummary.totalTracked) || 0)})</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${mistakeItems}</div>
+      <h3 style="font-size:13px;margin:10px 0 6px;">Quiz Attempts</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Quiz ID</th><th>Best Score</th><th>Attempts</th><th>Status</th><th>Last Attempt</th></tr></thead>
+          <tbody>${quizRows || '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No quiz attempts recorded.</td></tr>'}</tbody>
+        </table>
+      </div>
+    `;
+    document.getElementById('coaReportModal').classList.add('open');
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
+}
+
+function promptDeleteCoaStudent(uid, name, email) {
+  pendingDeleteCoaUid = uid;
+  document.getElementById('coaDeleteText').innerHTML =
+    `Are you sure you want to permanently remove <strong>${esc(name)}</strong> (${esc(email || uid)}) from the COA App? This only deletes their COA record and will not affect Typing App accounts.`;
+  document.getElementById('coaDeleteModal').classList.add('open');
+}
+
+async function confirmDeleteCoaStudent() {
+  if (!pendingDeleteCoaUid) return;
+  const uid = pendingDeleteCoaUid;
+  try {
+    await apiFetch(`/api/admin/coa/students/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+    closeModal('coaDeleteModal');
+    pendingDeleteCoaUid = null;
+    showGlobalAlert('COA student removed successfully.');
+    loadCoaOverview();
+    loadCoaStudents();
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
+}
+
+async function loadCoaPayments() {
+  try {
+    const search = encodeURIComponent(document.getElementById('coaPaySearch').value.trim());
+    const status = encodeURIComponent(document.getElementById('coaPayStatusFilter').value);
+    const data = await apiFetch(`/api/admin/coa/payments?search=${search}&status=${status}&limit=100`);
+    const s = data.summary || {};
+    const cards = [
+      ['COA Total Revenue', `₹${s.totalRevenue ?? 0}`, 'Isolated from Typing App'],
+      ['Paid', s.paidCount ?? 0, 'Verified COA transactions'],
+      ['Pending', s.pendingCount ?? 0, 'Awaiting confirmation'],
+      ['Failed', s.failedCount ?? 0, 'Cancelled or failed']
+    ];
+    document.getElementById('coaPaymentsKpis').innerHTML = cards.map(([label, val, sub]) => `
+      <div class="kpi-card">
+        <div class="kpi-label">${esc(label)}</div>
+        <div class="kpi-val">${esc(val)}</div>
+        <div class="kpi-sub">${esc(sub)}</div>
+      </div>
+    `).join('');
+
+    const rows = data.payments || [];
+    const tbody = document.getElementById('coaPaymentsTableBody');
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:24px;">No COA payment transactions yet (all modules are currently free).</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(p => `
+      <tr>
+        <td><code style="font-size:12px;">${esc(p.txnId)}</code></td>
+        <td>
+          <div style="font-weight:700;">${esc(p.fullName || '—')}</div>
+          <div style="font-size:12px;color:#64748b;">${esc(p.email || '—')} · ${esc(p.mobile || '—')}</div>
+        </td>
+        <td><strong>₹${esc(p.amount ?? 0)}</strong></td>
+        <td>${statusPill(String(p.status || 'pending').toLowerCase())}</td>
+        <td>${esc(p.planId || 'coa_full_access')}</td>
+        <td>${fmtDate(p.createdAt)}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
 }
 
 (async function initAdminDashboard() {
