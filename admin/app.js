@@ -551,19 +551,78 @@ async function archiveCentralExam(id) {
 }
 
 let cachedStudentsList = [];
+const selectedStuIds = new Set();
+let pendingStuExpiryIds = [];
+let pendingStuDeleteIds = [];
+
+function getEffectiveTypingExpiry(s) {
+  if (s.accessExpiresAt || s.expiresAt) return s.accessExpiresAt || s.expiresAt;
+  const dates = (s.enrollments || []).map(e => e.expiresAt).filter(Boolean).sort().reverse();
+  return dates[0] || null;
+}
+
+function updateStuBulkBar() {
+  const bar = document.getElementById('stuBulkBar');
+  const countEl = document.getElementById('stuBulkCount');
+  const selectAll = document.getElementById('stuSelectAll');
+  const count = selectedStuIds.size;
+  if (bar) bar.classList.toggle('show', count > 0);
+  if (countEl) countEl.textContent = `${count} student${count === 1 ? '' : 's'} selected`;
+  if (selectAll) {
+    const visibleIds = cachedStudentsList.map(s => s.id);
+    const checkedVisible = visibleIds.filter(id => selectedStuIds.has(id)).length;
+    selectAll.checked = visibleIds.length > 0 && checkedVisible === visibleIds.length;
+    selectAll.indeterminate = checkedVisible > 0 && checkedVisible < visibleIds.length;
+  }
+}
+
+function toggleStuSelection(id, checked) {
+  if (checked) selectedStuIds.add(id);
+  else selectedStuIds.delete(id);
+  updateStuBulkBar();
+}
+
+function toggleSelectAllStudents(checked) {
+  if (checked) cachedStudentsList.forEach(s => selectedStuIds.add(s.id));
+  else cachedStudentsList.forEach(s => selectedStuIds.delete(s.id));
+  document.querySelectorAll('.stu-row-cb').forEach(cb => { cb.checked = checked; });
+  updateStuBulkBar();
+}
+
+function clearStuSelection() {
+  selectedStuIds.clear();
+  document.querySelectorAll('.stu-row-cb').forEach(cb => { cb.checked = false; });
+  updateStuBulkBar();
+}
 
 async function loadStudents() {
   try {
     const q = encodeURIComponent(document.getElementById('stuSearch').value.trim());
     const data = await apiFetch(`/api/admin/students?q=${q}`);
     cachedStudentsList = Array.isArray(data.students) ? data.students : [];
+    const validIds = new Set(cachedStudentsList.map(s => s.id));
+    [...selectedStuIds].forEach(id => { if (!validIds.has(id)) selectedStuIds.delete(id); });
     const tbody = document.getElementById('studentsTableBody');
     if (!cachedStudentsList.length) {
-      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;">No students registered yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);text-align:center;padding:24px;">No students registered yet.</td></tr>';
+      updateStuBulkBar();
       return;
     }
-    tbody.innerHTML = cachedStudentsList.map(s => `
+    tbody.innerHTML = cachedStudentsList.map(s => {
+      const effExp = getEffectiveTypingExpiry(s);
+      const isExpired = effExp && Date.parse(effExp) < Date.now();
+      const expBadge = effExp
+        ? (isExpired
+            ? `<span class="pill pill-danger">Expired · ${fmtDate(effExp)}</span>`
+            : `<span class="pill pill-success">${fmtDate(effExp)}</span>`)
+        : '<span style="color:#94a3b8;font-size:12px;">No Expiry</span>';
+      const expVal = effExp ? String(effExp).slice(0, 10) : '';
+      const safeName = esc((s.name || 'Student').replace(/'/g, ''));
+      const safeEmail = esc((s.email || '').replace(/'/g, ''));
+      const checked = selectedStuIds.has(s.id) ? 'checked' : '';
+      return `
       <tr>
+        <td><input type="checkbox" class="bulk-cb stu-row-cb" ${checked} aria-label="Select ${safeName}" onchange="toggleStuSelection('${esc(s.id)}', this.checked)" /></td>
         <td><b>${esc(s.name)}</b><br><span style="font-size:11px;color:var(--muted);">${esc(s.email)} ${s.phone ? '• ' + esc(s.phone) : ''}</span></td>
         <td>${esc(s.city || '—')}</td>
         <td>${(s.authProviders || []).map(pr => `<span class="pill pill-primary">${esc(pr)}</span>`).join(' ')}</td>
@@ -573,9 +632,111 @@ async function loadStudents() {
             : '<span style="color:var(--muted);">No enrollments yet</span>'}
         </td>
         <td>${s.couponsUsed.length ? s.couponsUsed.map(c => `<span class="pill pill-purple">${esc(c)}</span>`).join(' ') : '—'}</td>
+        <td>${expBadge}</td>
         <td>${fmtDate(s.createdAt)}</td>
-      </tr>
-    `).join('');
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="openStuSingleExpiryModal('${esc(s.id)}', '${safeName}', '${safeEmail}', '${esc(expVal)}')">📅 Expiry</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="promptDeleteSingleTypingStudent('${esc(s.id)}', '${safeName}', '${safeEmail}')">🗑️ Delete</button>
+        </td>
+      </tr>`;
+    }).join('');
+    updateStuBulkBar();
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
+}
+
+function openStuSingleExpiryModal(id, name, email, currentDate) {
+  pendingStuExpiryIds = [id];
+  document.getElementById('stuExpiryTitle').textContent = 'Set Student Expiry Date';
+  document.getElementById('stuExpirySubtitle').textContent = `${name}${email ? ' (' + email + ')' : ''}`;
+  document.getElementById('stuExpiryDateInput').value = currentDate || '';
+  document.getElementById('stuExpiryModal').classList.add('open');
+}
+
+function openStuBulkExpiryModal() {
+  if (!selectedStuIds.size) return;
+  pendingStuExpiryIds = [...selectedStuIds];
+  document.getElementById('stuExpiryTitle').textContent = `Bulk Set Expiry (${pendingStuExpiryIds.length} Students)`;
+  document.getElementById('stuExpirySubtitle').textContent =
+    `Applies this expiry date to all ${pendingStuExpiryIds.length} selected Typing App student${pendingStuExpiryIds.length === 1 ? '' : 's'} and their enrollments.`;
+  document.getElementById('stuExpiryDateInput').value = '';
+  document.getElementById('stuExpiryModal').classList.add('open');
+}
+
+async function saveStuExpiry(clear) {
+  if (!pendingStuExpiryIds.length) return;
+  const dateVal = document.getElementById('stuExpiryDateInput').value.trim();
+  if (!clear && !dateVal) {
+    showGlobalAlert('Please choose an expiry date or click Clear Expiry.', 'error');
+    return;
+  }
+  try {
+    const res = await apiFetch('/api/admin/students/bulk-expiry', {
+      method: 'POST',
+      body: JSON.stringify({
+        studentIds: pendingStuExpiryIds,
+        expiryDate: clear ? null : dateVal,
+        clear: Boolean(clear)
+      })
+    });
+    closeModal('stuExpiryModal');
+    const n = res.updatedCount ?? pendingStuExpiryIds.length;
+    pendingStuExpiryIds = [];
+    clearStuSelection();
+    showGlobalAlert(clear ? `Cleared expiry for ${n} student(s).` : `Set expiry date (${dateVal}) for ${n} student(s).`);
+    loadStudents();
+    if (currentSection === 'overview') loadOverview();
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
+}
+
+function promptDeleteSingleTypingStudent(id, name, email) {
+  pendingStuDeleteIds = [id];
+  document.getElementById('stuDeleteTitle').textContent = 'Delete Typing App Student?';
+  document.getElementById('stuDeleteText').innerHTML =
+    `Permanently remove <strong>${esc(name)}</strong> (${esc(email || id)}) from the Typing App? This does not affect COA App accounts.`;
+  const prev = document.getElementById('stuDeletePreview');
+  prev.style.display = 'none';
+  prev.innerHTML = '';
+  document.getElementById('stuDeleteConfirmBtn').textContent = '🗑️ Delete Student';
+  document.getElementById('stuDeleteModal').classList.add('open');
+}
+
+function promptStuBulkDelete() {
+  if (!selectedStuIds.size) return;
+  pendingStuDeleteIds = [...selectedStuIds];
+  const victims = cachedStudentsList.filter(s => selectedStuIds.has(s.id));
+  document.getElementById('stuDeleteTitle').textContent = `Delete ${pendingStuDeleteIds.length} Typing App Students?`;
+  document.getElementById('stuDeleteText').innerHTML =
+    `You are about to permanently delete <strong>${pendingStuDeleteIds.length} selected Typing App student${pendingStuDeleteIds.length === 1 ? '' : 's'}</strong>. This only removes Typing App accounts and will never touch COA App records.`;
+  const prev = document.getElementById('stuDeletePreview');
+  prev.style.display = 'block';
+  prev.innerHTML = victims.map(v => `• <strong>${esc(v.name || 'Student')}</strong> (${esc(v.email || v.id)})`).join('<br>');
+  document.getElementById('stuDeleteConfirmBtn').textContent = `🗑️ Delete ${pendingStuDeleteIds.length} Selected`;
+  document.getElementById('stuDeleteModal').classList.add('open');
+}
+
+async function confirmDeleteTypingStudents() {
+  if (!pendingStuDeleteIds.length) return;
+  const ids = [...pendingStuDeleteIds];
+  try {
+    if (ids.length === 1) {
+      await apiFetch(`/api/admin/students/${encodeURIComponent(ids[0])}`, { method: 'DELETE' });
+      showGlobalAlert('Typing App student deleted successfully.');
+    } else {
+      const res = await apiFetch('/api/admin/students/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ studentIds: ids })
+      });
+      showGlobalAlert(`Deleted ${res.deletedCount ?? ids.length} Typing App students.`);
+    }
+    closeModal('stuDeleteModal');
+    pendingStuDeleteIds = [];
+    clearStuSelection();
+    loadStudents();
+    if (currentSection === 'overview') loadOverview();
   } catch (err) {
     showGlobalAlert(err.message, 'error');
   }
@@ -791,8 +952,44 @@ async function logoutAdmin() {
 // ISOLATED COA APP ADMIN SECTION (coa_students & coa_payments only)
 // =========================================================================
 let currentCoaSubTab = 'students';
-let pendingDeleteCoaUid = null;
-let pendingExpiryCoaUid = null;
+let cachedCoaStudents = [];
+const selectedCoaUids = new Set();
+let pendingDeleteCoaUids = [];
+let pendingExpiryCoaUids = [];
+
+function updateCoaBulkBar() {
+  const bar = document.getElementById('coaBulkBar');
+  const countEl = document.getElementById('coaBulkCount');
+  const selectAll = document.getElementById('coaSelectAll');
+  const count = selectedCoaUids.size;
+  if (bar) bar.classList.toggle('show', count > 0);
+  if (countEl) countEl.textContent = `${count} student${count === 1 ? '' : 's'} selected`;
+  if (selectAll) {
+    const visibleIds = cachedCoaStudents.map(s => s.uid);
+    const checkedVisible = visibleIds.filter(id => selectedCoaUids.has(id)).length;
+    selectAll.checked = visibleIds.length > 0 && checkedVisible === visibleIds.length;
+    selectAll.indeterminate = checkedVisible > 0 && checkedVisible < visibleIds.length;
+  }
+}
+
+function toggleCoaSelection(uid, checked) {
+  if (checked) selectedCoaUids.add(uid);
+  else selectedCoaUids.delete(uid);
+  updateCoaBulkBar();
+}
+
+function toggleSelectAllCoaStudents(checked) {
+  if (checked) cachedCoaStudents.forEach(s => selectedCoaUids.add(s.uid));
+  else cachedCoaStudents.forEach(s => selectedCoaUids.delete(s.uid));
+  document.querySelectorAll('.coa-row-cb').forEach(cb => { cb.checked = checked; });
+  updateCoaBulkBar();
+}
+
+function clearCoaSelection() {
+  selectedCoaUids.clear();
+  document.querySelectorAll('.coa-row-cb').forEach(cb => { cb.checked = false; });
+  updateCoaBulkBar();
+}
 
 function switchCoaSubTab(subTab) {
   currentCoaSubTab = subTab;
@@ -877,9 +1074,13 @@ async function loadCoaStudents() {
     const sort = encodeURIComponent(document.getElementById('coaStudentSort').value);
     const data = await apiFetch(`/api/admin/coa/students?search=${search}&sort=${sort}&limit=100`);
     const rows = data.students || [];
+    cachedCoaStudents = rows;
+    const validUids = new Set(rows.map(s => s.uid));
+    [...selectedCoaUids].forEach(uid => { if (!validUids.has(uid)) selectedCoaUids.delete(uid); });
     const tbody = document.getElementById('coaStudentsTableBody');
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#64748b;padding:24px;">No COA students found yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:#64748b;padding:24px;">No COA students found yet.</td></tr>';
+      updateCoaBulkBar();
       return;
     }
     tbody.innerHTML = rows.map(s => {
@@ -898,16 +1099,19 @@ async function loadCoaStudents() {
       const payBadge = modBadges || (s.paymentStatus === 'paid'
         ? '<span class="pill pill-success">Paid</span>'
         : '<span class="pill pill-muted">Free</span>');
-      const expBadge = s.expiresAt
+      const effExp = s.accessExpiresAt || s.expiresAt || null;
+      const expBadge = effExp
         ? (s.isExpired
-            ? `<span class="pill pill-danger">Expired · ${fmtDate(s.expiresAt)}</span>`
-            : `<span class="pill pill-success">${fmtDate(s.expiresAt)}</span>`)
+            ? `<span class="pill pill-danger">Expired · ${fmtDate(effExp)}</span>`
+            : `<span class="pill pill-success">${fmtDate(effExp)}</span>`)
         : '<span style="color:#94a3b8;font-size:12px;">No Expiry</span>';
-      const expInputVal = s.expiresAt ? String(s.expiresAt).slice(0, 10) : '';
+      const expInputVal = effExp ? String(effExp).slice(0, 10) : '';
       const safeName = esc((s.fullName || 'Student').replace(/'/g, ''));
       const safeEmail = esc((s.email || '').replace(/'/g, ''));
+      const checked = selectedCoaUids.has(s.uid) ? 'checked' : '';
       return `
         <tr>
+          <td><input type="checkbox" class="bulk-cb coa-row-cb" ${checked} aria-label="Select ${safeName}" onchange="toggleCoaSelection('${esc(s.uid)}', this.checked)" /></td>
           <td>
             <div style="font-weight:700;color:#0f172a;">${esc(s.fullName || 'Unnamed')}</div>
             <div style="font-size:12px;color:#64748b;">${esc(s.email || '—')}</div>
@@ -928,13 +1132,14 @@ async function loadCoaStudents() {
           <td>${payBadge}</td>
           <td>${expBadge}</td>
           <td style="white-space:nowrap;">
-            <button class="btn btn-ghost btn-sm" onclick="openCoaStudentReport('${esc(s.uid)}')">📊 Report</button>
-            <button class="btn btn-ghost btn-sm" onclick="openCoaExpiryModal('${esc(s.uid)}', '${safeName}', '${safeEmail}', '${esc(expInputVal)}')">📅 Expiry</button>
-            <button class="btn btn-danger btn-sm" onclick="promptDeleteCoaStudent('${esc(s.uid)}', '${safeName}', '${safeEmail}')">🗑️ Remove</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="openCoaStudentReport('${esc(s.uid)}')">📊 Report</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="openCoaExpiryModal('${esc(s.uid)}', '${safeName}', '${safeEmail}', '${esc(expInputVal)}')">📅 Expiry</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="promptDeleteCoaStudent('${esc(s.uid)}', '${safeName}', '${safeEmail}')">🗑️ Remove</button>
           </td>
         </tr>
       `;
     }).join('');
+    updateCoaBulkBar();
   } catch (err) {
     showGlobalAlert(err.message, 'error');
   }
@@ -987,28 +1192,52 @@ async function openCoaStudentReport(uid) {
 }
 
 function openCoaExpiryModal(uid, name, email, currentDate) {
-  pendingExpiryCoaUid = uid;
+  pendingExpiryCoaUids = [uid];
+  document.getElementById('coaExpiryTitle').textContent = 'Set COA Student Expiry Date';
   document.getElementById('coaExpirySubtitle').textContent = `${name}${email ? ' (' + email + ')' : ''}`;
   document.getElementById('coaExpiryDateInput').value = currentDate || '';
   document.getElementById('coaExpiryModal').classList.add('open');
 }
 
+function openCoaBulkExpiryModal() {
+  if (!selectedCoaUids.size) return;
+  pendingExpiryCoaUids = [...selectedCoaUids];
+  document.getElementById('coaExpiryTitle').textContent = `Bulk Set COA Expiry (${pendingExpiryCoaUids.length} Students)`;
+  document.getElementById('coaExpirySubtitle').textContent =
+    `Applies this expiry date to all ${pendingExpiryCoaUids.length} selected COA App student${pendingExpiryCoaUids.length === 1 ? '' : 's'}. Click Clear Expiry for lifetime access.`;
+  document.getElementById('coaExpiryDateInput').value = '';
+  document.getElementById('coaExpiryModal').classList.add('open');
+}
+
 async function saveCoaExpiry(clear) {
-  if (!pendingExpiryCoaUid) return;
-  const uid = pendingExpiryCoaUid;
+  if (!pendingExpiryCoaUids.length) return;
+  const uids = [...pendingExpiryCoaUids];
   const dateVal = document.getElementById('coaExpiryDateInput').value.trim();
   if (!clear && !dateVal) {
     showGlobalAlert('Please choose an expiry date or click Clear Expiry.', 'error');
     return;
   }
   try {
-    await apiFetch(`/api/admin/coa/students/${encodeURIComponent(uid)}/expiry`, {
-      method: 'PATCH',
-      body: JSON.stringify(clear ? { clear: true, expiresAt: null } : { expiresAt: dateVal })
-    });
+    if (uids.length === 1) {
+      await apiFetch(`/api/admin/coa/students/${encodeURIComponent(uids[0])}/expiry`, {
+        method: 'PATCH',
+        body: JSON.stringify(clear ? { clear: true, expiresAt: null } : { expiresAt: dateVal })
+      });
+      showGlobalAlert(clear ? 'Expiry date cleared.' : `Expiry date set to ${dateVal}.`);
+    } else {
+      const res = await apiFetch('/api/admin/coa/students/bulk-expiry', {
+        method: 'POST',
+        body: JSON.stringify({ uids, expiryDate: clear ? null : dateVal, clear: Boolean(clear) })
+      });
+      showGlobalAlert(
+        clear
+          ? `Cleared expiry for ${res.updatedCount ?? uids.length} COA student(s).`
+          : `Set expiry date (${dateVal}) for ${res.updatedCount ?? uids.length} COA student(s).`
+      );
+    }
     closeModal('coaExpiryModal');
-    pendingExpiryCoaUid = null;
-    showGlobalAlert(clear ? 'Expiry date cleared.' : `Expiry date set to ${dateVal}.`);
+    pendingExpiryCoaUids = [];
+    clearCoaSelection();
     loadCoaStudents();
   } catch (err) {
     showGlobalAlert(err.message, 'error');
@@ -1016,20 +1245,48 @@ async function saveCoaExpiry(clear) {
 }
 
 function promptDeleteCoaStudent(uid, name, email) {
-  pendingDeleteCoaUid = uid;
+  pendingDeleteCoaUids = [uid];
+  document.getElementById('coaDeleteTitle').textContent = 'Remove COA Student?';
   document.getElementById('coaDeleteText').innerHTML =
     `Are you sure you want to permanently remove <strong>${esc(name)}</strong> (${esc(email || uid)}) from the COA App? This only deletes their COA record and will not affect Typing App accounts.`;
+  const prev = document.getElementById('coaDeletePreview');
+  prev.style.display = 'none';
+  prev.innerHTML = '';
+  document.getElementById('coaDeleteConfirmBtn').textContent = '🗑️ Remove Student';
+  document.getElementById('coaDeleteModal').classList.add('open');
+}
+
+function promptCoaBulkDelete() {
+  if (!selectedCoaUids.size) return;
+  pendingDeleteCoaUids = [...selectedCoaUids];
+  const victims = cachedCoaStudents.filter(s => selectedCoaUids.has(s.uid));
+  document.getElementById('coaDeleteTitle').textContent = `Remove ${pendingDeleteCoaUids.length} COA Students?`;
+  document.getElementById('coaDeleteText').innerHTML =
+    `Are you sure you want to permanently delete <strong>${pendingDeleteCoaUids.length} selected COA App student${pendingDeleteCoaUids.length === 1 ? '' : 's'}</strong>? This only removes COA App records and will never affect Typing App students.`;
+  const prev = document.getElementById('coaDeletePreview');
+  prev.style.display = 'block';
+  prev.innerHTML = victims.map(v => `• <strong>${esc(v.fullName || 'Unnamed')}</strong> (${esc(v.email || v.uid)})`).join('<br>');
+  document.getElementById('coaDeleteConfirmBtn').textContent = `🗑️ Remove ${pendingDeleteCoaUids.length} Selected`;
   document.getElementById('coaDeleteModal').classList.add('open');
 }
 
 async function confirmDeleteCoaStudent() {
-  if (!pendingDeleteCoaUid) return;
-  const uid = pendingDeleteCoaUid;
+  if (!pendingDeleteCoaUids.length) return;
+  const uids = [...pendingDeleteCoaUids];
   try {
-    await apiFetch(`/api/admin/coa/students/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+    if (uids.length === 1) {
+      await apiFetch(`/api/admin/coa/students/${encodeURIComponent(uids[0])}`, { method: 'DELETE' });
+      showGlobalAlert('COA student removed successfully.');
+    } else {
+      const res = await apiFetch('/api/admin/coa/students/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ uids })
+      });
+      showGlobalAlert(`Removed ${res.deletedCount ?? uids.length} COA students.`);
+    }
     closeModal('coaDeleteModal');
-    pendingDeleteCoaUid = null;
-    showGlobalAlert('COA student removed successfully.');
+    pendingDeleteCoaUids = [];
+    clearCoaSelection();
     loadCoaOverview();
     loadCoaStudents();
   } catch (err) {

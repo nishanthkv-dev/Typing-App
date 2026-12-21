@@ -952,7 +952,8 @@ function createCoaRouteHandler({
         });
 
         const mapped = filtered.map(s => {
-          const expMs = s.expiresAt ? Date.parse(s.expiresAt) : NaN;
+          const effExpiry = s.accessExpiresAt || s.expiresAt || null;
+          const expMs = effExpiry ? Date.parse(effExpiry) : NaN;
           const isExpired = Number.isFinite(expMs) && expMs < Date.now();
           return {
             uid: s.uid,
@@ -969,7 +970,8 @@ function createCoaRouteHandler({
             lastActiveAt: s.lastActiveAt || null,
             paymentStatus: s.paymentStatus || 'free',
             unlockedModules: normalizeUnlockedModules(s.unlockedModules),
-            expiresAt: s.expiresAt || null,
+            expiresAt: effExpiry,
+            accessExpiresAt: effExpiry,
             isExpired
           };
         });
@@ -1022,6 +1024,71 @@ function createCoaRouteHandler({
         });
       }
 
+      // COA APP: BULK SET EXPIRY DATE (strictly coa_students; supports setting date or clearing to null)
+      if (method === 'POST' && pathname === '/api/admin/coa/students/bulk-expiry') {
+        const body = await readJsonBody(req, 64 * 1024);
+        const rawUids = Array.isArray(body && body.uids) ? body.uids : [];
+        const uids = [...new Set(rawUids.map(u => String(u || '').trim()).filter(Boolean))].slice(0, 500);
+        if (!uids.length) {
+          throw createAppError('uids must be a non-empty array.', 400, 'INVALID_UIDS');
+        }
+        const clearFlag = Boolean(body && body.clear) || (body && (body.expiryDate === null || body.expiresAt === null));
+        const rawDate = body ? String(body.expiryDate ?? body.expiresAt ?? '').trim() : '';
+        let expiresAt = null;
+        if (!clearFlag) {
+          if (!rawDate) {
+            throw createAppError('expiryDate is required (YYYY-MM-DD or ISO date) or null to clear.', 400, 'MISSING_EXPIRY');
+          }
+          const normalized = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? `${rawDate}T23:59:59+05:30` : rawDate;
+          const parsed = new Date(normalized);
+          if (Number.isNaN(parsed.getTime())) {
+            throw createAppError('Invalid expiry date format. Use YYYY-MM-DD or ISO date.', 400, 'INVALID_EXPIRY_DATE');
+          }
+          expiresAt = parsed.toISOString();
+        }
+        const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
+        const updatedUids = [];
+        const nowIso = new Date().toISOString();
+        for (const uid of uids) {
+          const docRef = col.doc(uid);
+          const snap = await docRef.get();
+          if (!snap || !snap.exists) continue;
+          await docRef.set({ expiresAt, accessExpiresAt: expiresAt, expiryUpdatedAt: nowIso }, { merge: true });
+          updatedUids.push(uid);
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          updatedCount: updatedUids.length,
+          updatedUids,
+          expiresAt,
+          accessExpiresAt: expiresAt
+        });
+      }
+
+      // COA APP: BULK DELETE STUDENTS (strictly coa_students; never touches Typing App students)
+      if (method === 'POST' && pathname === '/api/admin/coa/students/bulk-delete') {
+        const body = await readJsonBody(req, 64 * 1024);
+        const rawUids = Array.isArray(body && body.uids) ? body.uids : [];
+        const uids = [...new Set(rawUids.map(u => String(u || '').trim()).filter(Boolean))].slice(0, 500);
+        if (!uids.length) {
+          throw createAppError('uids must be a non-empty array.', 400, 'INVALID_UIDS');
+        }
+        const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
+        const deletedUids = [];
+        for (const uid of uids) {
+          const docRef = col.doc(uid);
+          const snap = await docRef.get();
+          if (!snap || !snap.exists) continue;
+          await docRef.delete();
+          deletedUids.push(uid);
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          deletedCount: deletedUids.length,
+          deletedUids
+        });
+      }
+
       if (method === 'PATCH' && pathname.startsWith('/api/admin/coa/students/') && pathname.endsWith('/expiry')) {
         const uid = decodeURIComponent(
           pathname.slice('/api/admin/coa/students/'.length, -'/expiry'.length)
@@ -1031,9 +1098,9 @@ function createCoaRouteHandler({
         }
         const body = await readJsonBody(req, 16 * 1024);
         let expiresAt = null;
-        if (body && body.expiresAt && !body.clear) {
-          const raw = String(body.expiresAt).trim();
-          const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59.999Z` : raw;
+        if (body && (body.expiresAt || body.expiryDate) && !body.clear) {
+          const raw = String(body.expiresAt ?? body.expiryDate).trim();
+          const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59+05:30` : raw;
           const parsed = new Date(normalized);
           if (Number.isNaN(parsed.getTime())) {
             throw createAppError('Invalid expiry date format. Use YYYY-MM-DD or ISO date.', 400, 'INVALID_EXPIRY_DATE');
@@ -1050,10 +1117,10 @@ function createCoaRouteHandler({
             code: 'COA_STUDENT_NOT_FOUND'
           });
         }
-        await docRef.set({ expiresAt, expiryUpdatedAt: new Date().toISOString() }, { merge: true });
+        await docRef.set({ expiresAt, accessExpiresAt: expiresAt, expiryUpdatedAt: new Date().toISOString() }, { merge: true });
         const expMs = expiresAt ? Date.parse(expiresAt) : NaN;
         const isExpired = Number.isFinite(expMs) && expMs < Date.now();
-        return sendJson(res, 200, { ok: true, uid, expiresAt, isExpired });
+        return sendJson(res, 200, { ok: true, uid, expiresAt, accessExpiresAt: expiresAt, isExpired });
       }
 
       if (method === 'DELETE' && pathname.startsWith('/api/admin/coa/students/')) {

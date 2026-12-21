@@ -1747,6 +1747,173 @@ function createServer(options = {}) {
           return sendJson(res, 200, { students: paged.items, pagination: paged.pagination });
         }
 
+        // TYPING APP: BULK SET EXPIRY DATE (strictly Typing App users & enrollments; never touches coa_students)
+        if (method === 'POST' && pathname === '/api/admin/students/bulk-expiry') {
+          const body = await readJsonBody(req);
+          const rawIds = Array.isArray(body.studentIds) ? body.studentIds : [];
+          const studentIds = [...new Set(rawIds.map(id => String(id || '').trim()).filter(Boolean))].slice(0, 500);
+          if (!studentIds.length) {
+            throw createAppError('studentIds must be a non-empty array.', 400, 'INVALID_STUDENT_IDS');
+          }
+          const clearFlag = Boolean(body.clear) || body.expiryDate === null || body.expiresAt === null;
+          const rawExpiry = String(body.expiryDate ?? body.expiresAt ?? '').trim();
+          let parsedIso = null;
+          if (!clearFlag) {
+            if (!rawExpiry) {
+              throw createAppError('expiryDate is required (YYYY-MM-DD or ISO date).', 400, 'MISSING_EXPIRY');
+            }
+            const dt = /^\d{4}-\d{2}-\d{2}$/.test(rawExpiry)
+              ? new Date(`${rawExpiry}T23:59:59+05:30`)
+              : new Date(rawExpiry);
+            if (Number.isNaN(dt.getTime())) {
+              throw createAppError('Invalid expiryDate format. Use YYYY-MM-DD or ISO date.', 400, 'INVALID_EXPIRY_DATE');
+            }
+            parsedIso = dt.toISOString();
+          }
+
+          const result = await db.runTransaction((draft) => {
+            const idSet = new Set(studentIds);
+            const updatedIds = [];
+            let updatedEnrollments = 0;
+            const nowIso = new Date().toISOString();
+            for (const u of draft.users) {
+              if (u.role !== 'student' || !idSet.has(u.id)) continue;
+              u.expiresAt = parsedIso;
+              u.accessExpiresAt = parsedIso;
+              u.updatedAt = nowIso;
+              updatedIds.push(u.id);
+            }
+            const updatedSet = new Set(updatedIds);
+            for (const enr of draft.enrollments || []) {
+              if (updatedSet.has(enr.userId)) {
+                enr.expiresAt = parsedIso;
+                enr.updatedAt = nowIso;
+                updatedEnrollments += 1;
+              }
+            }
+            addAuditLog(draft, {
+              actor: admin,
+              action: 'ADMIN_STUDENTS_BULK_EXPIRY_UPDATED',
+              entityType: 'student',
+              entityId: updatedIds.length === 1 ? updatedIds[0] : 'bulk',
+              details: { count: updatedIds.length, studentIds: updatedIds, updatedEnrollments, expiresAt: parsedIso },
+              ipAddress
+            });
+            return { updatedCount: updatedIds.length, updatedIds, updatedEnrollments };
+          });
+          return sendJson(res, 200, { ok: true, ...result, expiresAt: parsedIso, accessExpiresAt: parsedIso });
+        }
+
+        // TYPING APP: BULK DELETE STUDENTS (strictly Typing App users; never touches admins or coa_students)
+        if (method === 'POST' && pathname === '/api/admin/students/bulk-delete') {
+          const body = await readJsonBody(req);
+          const rawIds = Array.isArray(body.studentIds) ? body.studentIds : [];
+          const studentIds = [...new Set(rawIds.map(id => String(id || '').trim()).filter(Boolean))].slice(0, 500);
+          if (!studentIds.length) {
+            throw createAppError('studentIds must be a non-empty array.', 400, 'INVALID_STUDENT_IDS');
+          }
+          const result = await db.runTransaction((draft) => {
+            const idSet = new Set(studentIds);
+            const victims = draft.users.filter(u => u.role === 'student' && idSet.has(u.id));
+            if (!victims.length) return { deletedCount: 0, deletedIds: [] };
+            const victimIds = new Set(victims.map(v => v.id));
+            const victimEmails = new Set(victims.map(v => v.email).filter(Boolean));
+            const scrubPiiFields = (rec) => {
+              if (!rec || !victimIds.has(rec.userId)) return;
+              if ('userName' in rec) rec.userName = 'Deleted Student';
+              if ('userEmail' in rec) rec.userEmail = '';
+              if ('email' in rec) rec.email = '';
+              if ('userPhone' in rec) rec.userPhone = '';
+              if ('studentName' in rec) rec.studentName = 'Deleted Student';
+              if ('studentEmail' in rec) rec.studentEmail = '';
+              if ('studentPhone' in rec) rec.studentPhone = '';
+              if ('studentRegNumber' in rec) rec.studentRegNumber = '';
+              rec.anonymized = true;
+            };
+            draft.users = draft.users.filter(u => !victimIds.has(u.id));
+            if (Array.isArray(draft.notifications)) {
+              draft.notifications = draft.notifications.filter(n => !victimIds.has(n.userId));
+            }
+            if (Array.isArray(draft.passwordResets)) {
+              draft.passwordResets = draft.passwordResets.filter(r => !victimIds.has(r.userId) && !victimEmails.has(r.email));
+            }
+            (draft.purchases || []).forEach(scrubPiiFields);
+            (draft.enrollments || []).forEach(scrubPiiFields);
+            (draft.examSchedules || []).forEach(scrubPiiFields);
+            (draft.examAttempts || []).forEach(scrubPiiFields);
+            (draft.couponRedemptions || []).forEach(scrubPiiFields);
+            if (Array.isArray(draft.auditLogs)) {
+              for (const log of draft.auditLogs) {
+                if (victimIds.has(log.actorId)) log.actorEmail = '[deleted]';
+              }
+            }
+            const deletedIds = [...victimIds];
+            addAuditLog(draft, {
+              actor: admin,
+              action: 'ADMIN_STUDENTS_BULK_DELETED',
+              entityType: 'student',
+              entityId: deletedIds.length === 1 ? deletedIds[0] : 'bulk',
+              details: { deletedCount: deletedIds.length, deletedIds },
+              ipAddress
+            });
+            return { deletedCount: deletedIds.length, deletedIds };
+          });
+          return sendJson(res, 200, { ok: true, ...result });
+        }
+
+        // TYPING APP: SINGLE DELETE STUDENT (strictly Typing App user; never touches admins or coa_students)
+        const delStudentMatch = pathname.match(/^\/api\/admin\/students\/([^/]+)$/);
+        if (method === 'DELETE' && delStudentMatch) {
+          const targetId = decodeURIComponent(delStudentMatch[1]).trim();
+          if (!targetId) throw createAppError('Student ID is required.', 400, 'INVALID_STUDENT_ID');
+          const result = await db.runTransaction((draft) => {
+            const victim = draft.users.find(u => u.id === targetId && u.role === 'student');
+            if (!victim) return null;
+            const scrubPiiFields = (rec) => {
+              if (!rec || rec.userId !== victim.id) return;
+              if ('userName' in rec) rec.userName = 'Deleted Student';
+              if ('userEmail' in rec) rec.userEmail = '';
+              if ('email' in rec) rec.email = '';
+              if ('userPhone' in rec) rec.userPhone = '';
+              if ('studentName' in rec) rec.studentName = 'Deleted Student';
+              if ('studentEmail' in rec) rec.studentEmail = '';
+              if ('studentPhone' in rec) rec.studentPhone = '';
+              if ('studentRegNumber' in rec) rec.studentRegNumber = '';
+              rec.anonymized = true;
+            };
+            draft.users = draft.users.filter(u => u.id !== victim.id);
+            if (Array.isArray(draft.notifications)) {
+              draft.notifications = draft.notifications.filter(n => n.userId !== victim.id);
+            }
+            if (Array.isArray(draft.passwordResets)) {
+              draft.passwordResets = draft.passwordResets.filter(r => r.userId !== victim.id && r.email !== victim.email);
+            }
+            (draft.purchases || []).forEach(scrubPiiFields);
+            (draft.enrollments || []).forEach(scrubPiiFields);
+            (draft.examSchedules || []).forEach(scrubPiiFields);
+            (draft.examAttempts || []).forEach(scrubPiiFields);
+            (draft.couponRedemptions || []).forEach(scrubPiiFields);
+            if (Array.isArray(draft.auditLogs)) {
+              for (const log of draft.auditLogs) {
+                if (log.actorId === victim.id) log.actorEmail = '[deleted]';
+              }
+            }
+            addAuditLog(draft, {
+              actor: admin,
+              action: 'ADMIN_STUDENT_DELETED',
+              entityType: 'student',
+              entityId: victim.id,
+              details: { deletedEmail: victim.email, deletedName: victim.name },
+              ipAddress
+            });
+            return { deletedId: victim.id, deletedCount: 1 };
+          });
+          if (!result) {
+            return sendJson(res, 404, { ok: false, error: 'Typing App student not found.', code: 'STUDENT_NOT_FOUND' });
+          }
+          return sendJson(res, 200, { ok: true, ...result });
+        }
+
         // COURSES CRUD
         if (method === 'GET' && pathname === '/api/admin/courses') {
           const state = db.read();

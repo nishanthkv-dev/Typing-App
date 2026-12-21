@@ -343,3 +343,36 @@ tr:hover td { background: #f8fafc; }
   .toolbar .form-control { width: 100%; min-width: 0; }
   .modal-box { padding: 16px; }
 }
+
+.bulk-action-bar {
+  display: none;
+  position: sticky;
+  top: 8px;
+  z-index: 25;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.24);
+}
+.bulk-action-bar.show { display: flex; }
+.bulk-action-bar .bulk-count { font-size: 13px; font-weight: 800; color: #fde68a; }
+.bulk-action-bar .bulk-btns { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.bulk-cb { width: 16px; height: 16px; accent-color: #2563eb; cursor: pointer; vertical-align: middle; }
+.delete-preview-list {
+  max-height: 150px;
+  overflow-y: auto;
+  margin: 8px 0 14px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  font-size: 12px;
+  color: #7f1d1d;
+  line-height: 1.55;
+}

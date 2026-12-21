@@ -209,16 +209,27 @@
             <div class="toolbar">
               <input id="stuSearch" class="form-control" placeholder="Search name, email, phone, reg no..." oninput="loadStudents()" />
             </div>
+            <div id="stuBulkBar" class="bulk-action-bar">
+              <span id="stuBulkCount" class="bulk-count">0 students selected</span>
+              <div class="bulk-btns">
+                <button type="button" class="btn btn-primary btn-sm" onclick="openStuBulkExpiryModal()">📅 Set Expiry Date</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="promptStuBulkDelete()">🗑️ Delete Selected</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="background:#334155;color:#f8fafc;" onclick="clearStuSelection()">Clear Selection</button>
+              </div>
+            </div>
             <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
+                    <th style="width:36px;"><input type="checkbox" id="stuSelectAll" class="bulk-cb" aria-label="Select all Typing App students" onchange="toggleSelectAllStudents(this.checked)" /></th>
                     <th>Student</th>
                     <th>City</th>
                     <th>Providers</th>
                     <th>Enrollments &amp; Attempts</th>
                     <th>Coupons Used</th>
+                    <th>Expiry</th>
                     <th>Joined</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="studentsTableBody"></tbody>
@@ -308,10 +319,19 @@
                   <option value="quizzesCompleted">Sort: Quizzes Completed</option>
                 </select>
               </div>
+              <div id="coaBulkBar" class="bulk-action-bar">
+                <span id="coaBulkCount" class="bulk-count">0 students selected</span>
+                <div class="bulk-btns">
+                  <button type="button" class="btn btn-primary btn-sm" onclick="openCoaBulkExpiryModal()">📅 Set Expiry Date</button>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="promptCoaBulkDelete()">🗑️ Delete Selected</button>
+                  <button type="button" class="btn btn-ghost btn-sm" style="background:#334155;color:#f8fafc;" onclick="clearCoaSelection()">Clear Selection</button>
+                </div>
+              </div>
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
+                      <th style="width:36px;"><input type="checkbox" id="coaSelectAll" class="bulk-cb" aria-label="Select all COA students" onchange="toggleSelectAllCoaStudents(this.checked)" /></th>
                       <th>Student</th>
                       <th>Area / Mobile</th>
                       <th>Quizzes</th>
@@ -607,12 +627,50 @@
     </div>
   </div>
 
-  <!-- COA Expiry Date Modal -->
+  <!-- Typing App Student Expiry Date Modal (Single & Bulk) -->
+  <div id="stuExpiryModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-head">
+        <h3 id="stuExpiryTitle">Set Expiry Date</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('stuExpiryModal')">✕</button>
+      </div>
+      <p id="stuExpirySubtitle" style="color:#475569;font-size:13px;margin:0 0 14px;"></p>
+      <div class="form-group">
+        <label for="stuExpiryDateInput">Access Expiry Date (applies to student &amp; enrollments)</label>
+        <input id="stuExpiryDateInput" type="date" class="form-control" />
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost" onclick="saveStuExpiry(true)">Clear Expiry</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('stuExpiryModal')">Cancel</button>
+          <button type="button" class="btn btn-primary" onclick="saveStuExpiry(false)">💾 Save Expiry</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Typing App Delete Student Confirmation Modal (Single & Bulk) -->
+  <div id="stuDeleteModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:480px;">
+      <div class="modal-head">
+        <h3 id="stuDeleteTitle">Delete Typing App Student?</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('stuDeleteModal')">✕</button>
+      </div>
+      <p id="stuDeleteText" style="color:#475569;font-size:13.5px;margin:0 0 10px;"></p>
+      <div id="stuDeletePreview" class="delete-preview-list" style="display:none;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('stuDeleteModal')">Cancel</button>
+        <button id="stuDeleteConfirmBtn" type="button" class="btn btn-danger" onclick="confirmDeleteTypingStudents()">🗑️ Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COA Expiry Date Modal (Single & Bulk) -->
   <div id="coaExpiryModal" class="modal-backdrop">
     <div class="modal-box" style="max-width:440px;">
       <div class="modal-head">
-        <h3>Set Student Expiry Date</h3>
-        <button class="btn btn-ghost btn-sm" onclick="closeModal('coaExpiryModal')">✕</button>
+        <h3 id="coaExpiryTitle">Set Student Expiry Date</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('coaExpiryModal')">✕</button>
       </div>
       <p id="coaExpirySubtitle" style="color:#475569;font-size:13px;margin:0 0 14px;"></p>
       <div class="form-group">
@@ -629,17 +687,18 @@
     </div>
   </div>
 
-  <!-- COA Delete Student Confirmation Modal -->
+  <!-- COA Delete Student Confirmation Modal (Single & Bulk) -->
   <div id="coaDeleteModal" class="modal-backdrop">
-    <div class="modal-box" style="max-width:440px;">
+    <div class="modal-box" style="max-width:480px;">
       <div class="modal-head">
-        <h3>Remove COA Student?</h3>
-        <button class="btn btn-ghost btn-sm" onclick="closeModal('coaDeleteModal')">✕</button>
+        <h3 id="coaDeleteTitle">Remove COA Student?</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('coaDeleteModal')">✕</button>
       </div>
-      <p id="coaDeleteText" style="color:#475569;font-size:14px;margin:0 0 16px;"></p>
+      <p id="coaDeleteText" style="color:#475569;font-size:13.5px;margin:0 0 10px;"></p>
+      <div id="coaDeletePreview" class="delete-preview-list" style="display:none;"></div>
       <div style="display:flex;justify-content:flex-end;gap:10px;">
-        <button class="btn btn-ghost" onclick="closeModal('coaDeleteModal')">Cancel</button>
-        <button id="coaDeleteConfirmBtn" class="btn btn-danger" onclick="confirmDeleteCoaStudent()">🗑️ Remove Student</button>
+        <button type="button" class="btn btn-ghost" onclick="closeModal('coaDeleteModal')">Cancel</button>
+        <button id="coaDeleteConfirmBtn" type="button" class="btn btn-danger" onclick="confirmDeleteCoaStudent()">🗑️ Remove Student</button>
       </div>
     </div>
   </div>
