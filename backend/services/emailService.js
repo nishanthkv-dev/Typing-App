@@ -70,8 +70,92 @@ function sendViaResend({ apiKey, from, to, bcc, subject, html }) {
   });
 }
 
+function sendViaBrevo({ apiKey, senderEmail, senderName, replyToEmail, to, bcc, subject, html }) {
+  return new Promise((resolve, reject) => {
+    const toLower = String(to || '').trim().toLowerCase();
+    const bccList = (Array.isArray(bcc) ? bcc : (bcc ? [bcc] : []))
+      .map(e => String(e || '').trim().toLowerCase())
+      .filter(e => e && e !== toLower);
+
+    const bodyObj = {
+      sender: {
+        name: senderName || 'K V N TECHNO LABS',
+        email: senderEmail
+      },
+      to: [{ email: toLower }],
+      subject,
+      htmlContent: html
+    };
+    if (bccList.length > 0) {
+      bodyObj.bcc = bccList.map(email => ({ email }));
+    }
+    if (replyToEmail) {
+      bodyObj.replyTo = { email: String(replyToEmail).trim().toLowerCase() };
+    }
+
+    const payload = JSON.stringify(bodyObj);
+    const req = https.request(
+      {
+        hostname: 'api.brevo.com',
+        path: '/v3/smtp/email',
+        method: 'POST',
+        headers: {
+          'api-key': apiKey,
+          'accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload)
+        }
+      },
+      (res) => {
+        let body = '';
+        res.on('data', chunk => { body += chunk; });
+        res.on('end', () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            let parsed = null;
+            try { parsed = JSON.parse(body); } catch (_) {}
+            resolve({ sent: true, provider: 'brevo', messageId: (parsed && parsed.messageId) || null, deliveryStatus: 'api_accepted' });
+          } else {
+            reject(new Error(`Brevo API error (${res.statusCode}): ${body}`));
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
+function hasEmailProvider(config) {
+  return Boolean(config && (config.brevoApiKey || config.resendApiKey));
+}
+
+function dispatchEmail({ config, from, to, bcc, subject, html }) {
+  if (config && config.brevoApiKey) {
+    const senderEmail = config.brevoSenderEmail || from || 'support.kvntech@gmail.com';
+    return sendViaBrevo({
+      apiKey: config.brevoApiKey,
+      senderEmail,
+      senderName: config.brevoSenderName || 'K V N TECHNO LABS',
+      replyToEmail: config.brevoReplyToEmail || senderEmail,
+      to,
+      bcc,
+      subject,
+      html
+    });
+  }
+  return sendViaResend({
+    apiKey: config.resendApiKey,
+    from: from || config.emailFrom || 'no-reply@srikalaimagal.in',
+    to,
+    bcc,
+    subject,
+    html
+  });
+}
+
 async function sendPasswordResetEmail({ config, to, resetToken }) {
-  if (!config || !config.resendApiKey) {
+  if (!hasEmailProvider(config)) {
     return { sent: false, reason: 'no_email_provider_configured' };
   }
   const resetLink = config.appPublicUrl
@@ -88,8 +172,8 @@ async function sendPasswordResetEmail({ config, to, resetToken }) {
       <div style="background:#f8fafc;padding:10px 14px;border-radius:8px;font-family:monospace;font-size:14px;font-weight:bold;color:#0f172a;">${escHtml(resetToken)}</div>
     </div>
   `;
-  return sendViaResend({
-    apiKey: config.resendApiKey,
+  return dispatchEmail({
+    config,
     from: config.emailFrom || 'no-reply@srikalaimagal.in',
     to,
     subject: 'Typing Thalaiva — Password Reset Instructions',
@@ -104,7 +188,7 @@ async function sendPaymentConfirmationEmail({ config, student, purchase, enrollm
   if (!purchase || purchase.paymentStatus !== 'verified') {
     return { sent: false, reason: 'payment_not_verified' };
   }
-  if (!emailSendFn && (!config || !config.resendApiKey)) {
+  if (!emailSendFn && !hasEmailProvider(config)) {
     return { sent: false, reason: 'no_email_provider_configured' };
   }
 
@@ -155,14 +239,7 @@ async function sendPaymentConfirmationEmail({ config, student, purchase, enrollm
   if (typeof emailSendFn === 'function') {
     return await emailSendFn({ from, to, bcc, subject, html, purchaseId: purchase.id });
   }
-  return sendViaResend({
-    apiKey: config.resendApiKey,
-    from,
-    to,
-    bcc,
-    subject,
-    html
-  });
+  return dispatchEmail({ config, from, to, bcc, subject, html });
 }
 
 async function sendCoaPaymentConfirmationEmail({ config, payment, emailSendFn = null }) {
@@ -172,7 +249,7 @@ async function sendCoaPaymentConfirmationEmail({ config, payment, emailSendFn = 
   if (String(payment.status || '').toUpperCase() !== 'PAID') {
     return { sent: false, reason: 'payment_not_paid' };
   }
-  if (!emailSendFn && (!config || !config.resendApiKey)) {
+  if (!emailSendFn && !hasEmailProvider(config)) {
     return { sent: false, reason: 'no_email_provider_configured' };
   }
 
@@ -212,14 +289,7 @@ async function sendCoaPaymentConfirmationEmail({ config, payment, emailSendFn = 
   if (typeof emailSendFn === 'function') {
     return await emailSendFn({ from, to, bcc, subject, html, txnId: payment.txnId });
   }
-  return sendViaResend({
-    apiKey: config.resendApiKey,
-    from,
-    to,
-    bcc,
-    subject,
-    html
-  });
+  return dispatchEmail({ config, from, to, bcc, subject, html });
 }
 
 module.exports = {
