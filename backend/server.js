@@ -447,6 +447,23 @@ function createServer(options = {}) {
     // -----------------------------------------------------------------------
     // WEBSITE STUDENT PORTAL & SHARED BRAND ASSETS
     // -----------------------------------------------------------------------
+    // If PhonePe bridge redirects a COA_ order back to /courses, route cleanly to the COA payment return page
+    if (method === 'GET' && (pathname === '/courses' || pathname === '/api/payments/phonepe/redirect')) {
+      const maybeTxn = String(
+        parsedUrl.searchParams.get('txnId') ||
+        parsedUrl.searchParams.get('merchantOrderId') ||
+        parsedUrl.searchParams.get('orderId') ||
+        parsedUrl.searchParams.get('merchantTransactionId') ||
+        ''
+      ).trim();
+      if (maybeTxn.startsWith('COA_')) {
+        const statusParam = String(parsedUrl.searchParams.get('status') || parsedUrl.searchParams.get('state') || '').trim();
+        const target = `https://typing-app-docs.vercel.app/coa-payment-return.html?txnId=${encodeURIComponent(maybeTxn)}${statusParam ? `&status=${encodeURIComponent(statusParam)}` : ''}`;
+        res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+    }
     if (method === 'GET' && (pathname === '/' || pathname === '/courses' || pathname === '/checkout')) {
       return serveStaticFile(res, path.join(__dirname, 'web_portal.html'), 'text/html; charset=utf-8');
     }

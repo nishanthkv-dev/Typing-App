@@ -484,7 +484,8 @@ function createCoaRouteHandler({
           studentId: decoded.uid,
           studentPhone: mobile,
           redirectUrl,
-          callbackUrl
+          callbackUrl,
+          message: `COA Exam DoTE Prep - ${moduleSpec.label}`
         });
       } catch (pgErr) {
         pgResult = { configured: true, ok: false, error: pgErr.message, redirectUrl: null };

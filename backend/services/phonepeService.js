@@ -84,8 +84,10 @@ async function initiatePhonePePayment({
   studentPhone,
   redirectUrl,
   callbackUrl,
+  message,
   fetchImpl = global.fetch
 }) {
+  const checkoutMsg = message || 'Course Enrollment - Typing Thalaiva';
   if (config.phonepeBridgeUrl && config.phonepeBridgeSecret) {
     const resolvedRedirectUrl = redirectUrl || `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/courses`;
     const resp = await fetchImpl(`${config.phonepeBridgeUrl}/api/payment/phonepe/bridge/initiate`, {
@@ -98,7 +100,7 @@ async function initiatePhonePePayment({
         merchantOrderId,
         amountPaise: Math.round(Number(amountPaise)),
         returnUrl: resolvedRedirectUrl,
-        message: 'Course Enrollment - Typing Thalaiva'
+        message: checkoutMsg
       })
     });
     const data = await resp.json().catch(() => ({}));

@@ -3,50 +3,65 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-  <title>Payment Status — COA Exam DoTE Prep</title>
+  <title>Payment Status — COA Exam DoTE Prep | Typing Thalaiva</title>
   <style>
-    :root { --navy: #05166E; --bg: #f1f5f9; }
+    :root { --navy: #05166E; --gold: #f59e0b; --bg: #eef2ff; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
-    .header { background: linear-gradient(135deg, var(--navy), #1e3a8a); color: #fff; padding: 18px 16px; text-align: center; }
-    .header img { height: 46px; width: auto; display: block; margin: 0 auto 6px; }
-    .header h1 { margin: 0; font-size: 18px; font-weight: 800; }
-    .wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px 14px; }
-    .card { width: 100%; max-width: 460px; background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 26px 22px; text-align: center; box-shadow: 0 8px 24px rgba(15,23,42,0.08); }
-    .icon { width: 64px; height: 64px; border-radius: 999px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 30px; }
-    .icon-ok { background: #d1fae5; color: #065f46; }
-    .icon-err { background: #fee2e2; color: #991b1b; }
-    .icon-pend { background: #fef3c7; color: #92400e; }
-    h2 { margin: 0 0 8px; font-size: 20px; font-weight: 800; }
-    p { margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; color: #475569; }
-    .meta { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; text-align: left; font-size: 12.5px; margin-bottom: 18px; word-break: break-all; }
-    .meta div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
-    .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 13px 16px; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; margin-bottom: 10px; }
-    .btn-primary { background: var(--navy); color: #fff; }
-    .btn-ghost { background: #f1f5f9; color: #334155; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: radial-gradient(circle at top, #e0e7ff 0%, #f1f5f9 60%); color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
+    .header { background: linear-gradient(135deg, var(--navy) 0%, #1e3a8a 100%); color: #fff; padding: 22px 16px 26px; text-align: center; box-shadow: 0 4px 18px rgba(5,22,110,0.22); }
+    .header img { height: 64px; width: auto; display: block; margin: 0 auto 8px; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.28)); }
+    .badge { display: inline-block; background: rgba(251,191,36,0.18); color: #fde68a; border: 1px solid rgba(251,191,36,0.35); border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; padding: 3px 10px; margin-bottom: 6px; }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+    .header p { margin: 4px 0 0; font-size: 12px; color: #dbeafe; }
+    .wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 22px 14px 36px; }
+    .card { width: 100%; max-width: 450px; background: #fff; border: 1px solid #dbe4f3; border-radius: 24px; padding: 28px 22px; text-align: center; box-shadow: 0 14px 34px rgba(5,22,110,0.10); }
+    .icon { width: 70px; height: 70px; border-radius: 999px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 900; }
+    .icon-ok { background: #d1fae5; color: #059669; box-shadow: 0 0 0 6px #ecfdf5; }
+    .icon-err { background: #fee2e2; color: #dc2626; box-shadow: 0 0 0 6px #fef2f2; }
+    .icon-pend { background: #fef3c7; color: #d97706; box-shadow: 0 0 0 6px #fffbeb; }
+    h2 { margin: 0 0 8px; font-size: 21px; font-weight: 800; color: #0f172a; }
+    .desc { margin: 0 0 18px; font-size: 13.5px; line-height: 1.55; color: #475569; }
+    .meta { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; text-align: left; font-size: 12.5px; margin-bottom: 18px; word-break: break-word; }
+    .meta div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #e2e8f0; }
+    .meta div:last-child { border-bottom: 0; }
+    .meta span { color: #64748b; font-weight: 600; }
+    .meta strong { color: #0f172a; text-align: right; }
+    .btn { display: flex; align-items: center; justify-content: center; width: 100%; border: 0; border-radius: 14px; padding: 14px 16px; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; margin-bottom: 10px; transition: opacity .15s; }
+    .btn:active { opacity: 0.9; }
+    .btn-primary { background: linear-gradient(90deg, var(--navy), #1e40af); color: #fff; box-shadow: 0 4px 12px rgba(5,22,110,0.22); }
+    .btn-ghost { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
     .spin { width: 32px; height: 32px; border: 4px solid #fde68a; border-top-color: #d97706; border-radius: 50%; animation: sp .9s linear infinite; margin: 0 auto; }
+    .foot { text-align: center; font-size: 11px; color: #64748b; padding: 0 14px 20px; line-height: 1.5; }
     @keyframes sp { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
   <header class="header">
     <img src="https://typing-thalaiva-backend.onrender.com/img/logo-dark.png" alt="Typing Thalaiva" />
+    <div class="badge">Official PhonePe Checkout</div>
     <h1>COA Exam DoTE Prep</h1>
+    <p>By Typing Thalaiva • Powered by KVN Techno Labs</p>
   </header>
 
   <main class="wrap">
     <div class="card" id="statusCard">
       <div class="icon icon-pend"><div class="spin"></div></div>
       <h2>Verifying Payment...</h2>
-      <p>Please wait a moment while we confirm your transaction with PhonePe.</p>
+      <p class="desc">Please wait a moment while we confirm your transaction status with PhonePe.</p>
     </div>
   </main>
+
+  <footer class="foot">
+    Secured by <strong>PhonePe</strong> • Sri Kalaimagal Typewriting Institute<br />
+    Helpline: +91 93845 10098
+  </footer>
 
   <script>
     const API_BASE = 'https://typing-thalaiva-backend.onrender.com';
     const params = new URLSearchParams(window.location.search);
-    const txnId = (params.get('txnId') || '').trim();
+    const txnId = (params.get('txnId') || params.get('merchantOrderId') || params.get('orderId') || '').trim();
     const moduleKey = (params.get('moduleKey') || '').trim();
+    const hintStatus = (params.get('status') || params.get('state') || '').trim().toUpperCase();
     const MODULE_NAMES = {
       practical: 'COA Practical Book',
       theory: 'COA Theory Book',
@@ -63,24 +78,25 @@
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-ok">✓</div>
         <h2>Payment Successful!</h2>
-        <p><strong>${esc(name)}</strong> is now unlocked on your account. A receipt has been emailed to you.</p>
+        <p class="desc"><strong>${esc(name)}</strong> is now unlocked permanently on your account. A receipt has been emailed to you.</p>
         <div class="meta">
-          <div><span>Module</span><strong>${esc(name)}</strong></div>
-          <div><span>Amount</span><strong>₹${esc(p.amount)}</strong></div>
-          <div><span>Txn ID</span><strong>${esc(p.txnId)}</strong></div>
+          <div><span>Course</span><strong>${esc(name)}</strong></div>
+          <div><span>Amount Paid</span><strong style="color:#059669;">₹${esc(p.amount)}</strong></div>
+          <div><span>Status</span><strong style="color:#059669;">SUCCESSFUL</strong></div>
+          <div><span>Transaction ID</span><strong>${esc(p.txnId)}</strong></div>
         </div>
         <a class="btn btn-primary" href="./coa-buy-course.html">Back to COA Courses</a>
-        <p style="font-size:12px;margin:6px 0 0;color:#64748b;">You can now switch back to the <strong>COA Exam DoTE Prep</strong> app — your course unlocks automatically.</p>
+        <p class="desc" style="font-size:12px;margin:4px 0 0;">Return to the <strong>COA Exam DoTE Prep</strong> app anytime — your course unlocks automatically.</p>
       `;
     }
 
     function renderFailed(reason) {
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-err">✕</div>
-        <h2>Payment Cancelled or Failed</h2>
-        <p>${esc(reason || 'Payment cancelled or failed — no course was charged. You can try again anytime.')}</p>
-        ${txnId ? `<div class="meta"><div><span>Txn ID</span><strong>${esc(txnId)}</strong></div></div>` : ''}
-        <a class="btn btn-primary" href="./coa-buy-course.html">Try Again</a>
+        <h2>Payment Cancelled</h2>
+        <p class="desc">${esc(reason || 'No amount was charged. Your course stays safely locked until you complete checkout — you can try again anytime.')}</p>
+        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div><div><span>Status</span><strong style="color:#dc2626;">CANCELLED / FAILED</strong></div></div>` : ''}
+        <a class="btn btn-primary" href="./coa-buy-course.html">Try Payment Again</a>
         <button class="btn btn-ghost" onclick="window.close()">Return to COA App</button>
       `;
     }
@@ -89,20 +105,24 @@
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-pend">⏳</div>
         <h2>Payment Pending</h2>
-        <p>Your transaction is still awaiting confirmation from PhonePe. If you cancelled the payment, no amount was charged.</p>
-        ${txnId ? `<div class="meta"><div><span>Txn ID</span><strong>${esc(txnId)}</strong></div></div>` : ''}
-        <button class="btn btn-primary" onclick="verifyNow(true)">Refresh Status</button>
-        <a class="btn btn-ghost" href="./coa-buy-course.html">Back to COA Courses</a>
+        <p class="desc">We haven't received a final confirmation from PhonePe yet. If you pressed Back or cancelled, no amount was charged.</p>
+        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div></div>` : ''}
+        <button class="btn btn-primary" onclick="verifyNow(true)">Refresh Payment Status</button>
+        <a class="btn btn-ghost" href="./coa-buy-course.html">Try Again / Back to Courses</a>
       `;
     }
 
     async function verifyNow(manual) {
+      if (hintStatus === 'CANCELLED' || hintStatus === 'CANCELED' || hintStatus === 'FAILED') {
+        renderFailed('Payment was cancelled at PhonePe checkout — no amount was charged.');
+        return;
+      }
       if (!txnId || !txnId.startsWith('COA_')) {
-        renderFailed('Missing or invalid transaction reference.');
+        renderFailed('Payment cancelled or returned without a completed transaction. No amount was charged.');
         return;
       }
       if (manual) {
-        document.getElementById('statusCard').innerHTML = '<div class="icon icon-pend"><div class="spin"></div></div><h2>Checking Status...</h2><p>Contacting PhonePe gateway...</p>';
+        document.getElementById('statusCard').innerHTML = '<div class="icon icon-pend"><div class="spin"></div></div><h2>Checking Status...</h2><p class="desc">Contacting PhonePe gateway...</p>';
       }
       try {
         const r = await fetch(`${API_BASE}/api/coa/payments/status/${encodeURIComponent(txnId)}`);
@@ -117,7 +137,7 @@
           return;
         }
         if (st === 'FAILED' || st === 'CANCELLED') {
-          renderFailed('Payment cancelled or failed — no course was charged.');
+          renderFailed('Payment cancelled or failed — no amount was charged.');
           return;
         }
         pollCount += 1;
