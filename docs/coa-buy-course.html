@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>Buy COA Courses — COA Exam DoTE Prep by Typing Thalaiva</title>
   <style>
-    :root { --navy: #05166E; --indigo: #312e81; --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #475569; --green: #059669; }
+    :root { --navy: #05166E; --gold: #f59e0b; --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #475569; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); }
-    .header { background: linear-gradient(135deg, var(--navy), #1e3a8a); color: #fff; padding: 20px 16px; text-align: center; }
-    .header img { height: 52px; width: auto; display: block; margin: 0 auto 8px; }
+    .header { background: linear-gradient(135deg, var(--navy), #1e3a8a); color: #fff; padding: 22px 16px; text-align: center; }
+    .header img { height: 56px; width: auto; display: block; margin: 0 auto 8px; }
     .header h1 { margin: 0; font-size: 20px; font-weight: 800; }
     .header p { margin: 4px 0 0; font-size: 12px; color: #dbeafe; }
     .wrap { max-width: 560px; margin: 0 auto; padding: 18px 14px 48px; }
-    .auth-box { background: var(--card); border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px; margin-bottom: 16px; text-align: center; box-shadow: 0 2px 8px rgba(15,23,42,0.04); }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: 12px; padding: 13px 16px; font-size: 14px; font-weight: 800; cursor: pointer; transition: opacity .15s; }
+    .auth-box { background: var(--card); border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px; margin-bottom: 16px; text-align: center; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: 12px; padding: 13px 16px; font-size: 14px; font-weight: 800; cursor: pointer; }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-hero { background: linear-gradient(90deg, #f59e0b, #fbbf24); color: #05166E; box-shadow: 0 4px 14px rgba(245,158,11,0.35); }
     .btn-primary { background: linear-gradient(90deg, var(--navy), #1e40af); color: #fff; }
     .btn-google { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
     .btn-ghost { background: #f1f5f9; color: #334155; font-size: 12px; padding: 8px 12px; width: auto; }
@@ -24,12 +25,19 @@
     .alert-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
     .alert-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
     .card { background: var(--card); border: 1px solid #e2e8f0; border-radius: 18px; padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(15,23,42,0.05); }
+    .card-hero { background: linear-gradient(150deg, #05166E 0%, #1e3a8a 100%); color: #fff; border: 2px solid #f59e0b; box-shadow: 0 12px 28px rgba(5,22,110,0.25); }
+    .pill { display: inline-block; background: #fef3c7; color: #78350f; font-size: 10px; font-weight: 900; letter-spacing: .7px; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; margin-bottom: 8px; }
     .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-    .card h2 { margin: 0; font-size: 16px; font-weight: 800; }
-    .price { background: #e0e7ff; color: var(--navy); padding: 5px 10px; border-radius: 10px; font-size: 15px; font-weight: 800; white-space: nowrap; }
+    .card h2 { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.3; }
+    .price { background: #e0e7ff; color: var(--navy); padding: 5px 10px; border-radius: 10px; font-size: 15px; font-weight: 900; white-space: nowrap; }
+    .price-hero { background: rgba(251,191,36,0.2); color: #fde68a; border: 1px solid rgba(251,191,36,0.45); }
     .unlocked-badge { background: #d1fae5; color: #065f46; padding: 5px 10px; border-radius: 10px; font-size: 12px; font-weight: 800; }
-    .sub { margin: 6px 0 10px; font-size: 13px; color: var(--muted); line-height: 1.45; }
-    ul { margin: 0 0 14px; padding-left: 18px; font-size: 12.5px; color: #334155; line-height: 1.65; }
+    .sub { margin: 8px 0 10px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+    .card-hero .sub { color: #dbeafe; }
+    .anchor { font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.1); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; color: #fef08a; }
+    ul { margin: 0 0 14px; padding-left: 0; list-style: none; font-size: 12.5px; line-height: 1.65; }
+    li { margin-bottom: 4px; }
+    .con { color: #94a3b8; }
     .footer { text-align: center; font-size: 11.5px; color: #64748b; margin-top: 20px; }
     .user-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
   </style>
@@ -71,30 +79,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script>
     const API_BASE = 'https://typing-thalaiva-backend.onrender.com';
-    const MODULES = [
-      {
-        key: 'practical',
-        title: 'COA Practical Book',
-        price: 99,
-        sub: 'Full 112-page official practical exercises PDF with quick-jump & pinch-to-zoom.',
-        features: ['All 38 TN DoTE practical exercises', 'Unit-wise quick-jump drawer', 'G.O., Letters, Excel, PPT, e-Office & Internet labs']
-      },
-      {
-        key: 'theory',
-        title: 'COA Theory Book',
-        price: 49,
-        sub: 'Complete June 2025 pattern theory e-book inside your COA app reader.',
-        features: ['Units 1–7 quick-jump & offline reading', 'Smooth mobile vertical scrolling', 'Permanent access inside Theory tab']
-      },
-      {
-        key: 'quiz',
-        title: 'COA Complete Quiz Pack',
-        price: 49,
-        sub: 'Unlock all 2,000+ questions, 14 Unit Exams, 5 PYQs, 7 Govt Model Sets & 5 Full Mocks.',
-        features: ['All Units 1–7 subtopic quizzes (U1-ST1 is free)', 'All 5 Feb 2026 PYQ Papers', 'All 7 Govt Model Sets & 5 Full Model Tests', 'Full Explanations, Mistake Bank & Unlimited Retakes']
-      }
-    ];
-
     firebase.initializeApp({
       apiKey: 'AIzaSyD3YiNnU5KESSmxD6L7dwh2lN6dwG7lgis',
       authDomain: 'typingthalaiva.firebaseapp.com',
@@ -105,7 +89,7 @@
     });
 
     let currentUser = null;
-    let unlockedModules = { practical: false, theory: false, quiz: false };
+    let unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false };
     let busyKey = null;
 
     function showAlert(msg, ok) {
@@ -115,25 +99,68 @@
     }
 
     function renderCards() {
-      const el = document.getElementById('cardsContainer');
-      el.innerHTML = MODULES.map(m => {
-        const isOwned = Boolean(unlockedModules[m.key]);
-        const isBusy = busyKey === m.key;
-        return `
-          <div class="card">
-            <div class="card-top">
-              <h2>${m.title}</h2>
-              ${isOwned ? '<span class="unlocked-badge">✓ Unlocked</span>' : `<span class="price">₹${m.price}</span>`}
-            </div>
-            <p class="sub">${m.sub}</p>
-            <ul>${m.features.map(f => `<li>${f}</li>`).join('')}</ul>
-            ${isOwned
-              ? '<div style="font-size:12.5px;font-weight:700;color:#059669;">Already unlocked on your account. Open the COA app to access.</div>'
-              : `<button type="button" class="btn btn-primary" ${busyKey ? 'disabled' : ''} onclick="buyModule('${m.key}')">${isBusy ? 'Opening PhonePe...' : `Buy Now with PhonePe — ₹${m.price}`}</button>`
-            }
+      const hasCombo = Boolean(unlocked.theory && unlocked.quiz);
+      const isUpgrade = Boolean(unlocked.quiz && !unlocked.theory);
+      const comboPrice = isUpgrade ? 50 : 99;
+
+      const comboHtml = `
+        <div class="card card-hero">
+          <div class="pill">★ Recommended • Most Popular</div>
+          <div class="card-top">
+            <h2>Don't Just Guess Answers — Master Every Concept Before You Test</h2>
+            ${hasCombo ? '<span class="unlocked-badge">✓ Unlocked</span>' : `<span class="price price-hero">₹${comboPrice}</span>`}
           </div>
-        `;
-      }).join('');
+          <p class="sub">${isUpgrade ? 'Upgrade your Quiz Pack to unlock all 31 Theory & Revision Notes + Full Theory Book PDF.' : 'COA Theory Reading + Complete Quiz Combo (Units 1–7, PYQs, Govt Model & Full Mocks)'}</p>
+          ${!hasCombo ? `<div class="anchor">${isUpgrade ? 'Smart upgrade pricing applied — pay only ₹50 difference!' : 'For just ₹50 extra, study crisp June 2025 revision notes before every quiz and clear COA Paper I with confidence.'}</div>` : ''}
+          <ul>
+            <li>✓ All 31 High-Yield Study &amp; Revision Notes</li>
+            <li>✓ Mark-as-Complete Revision Tracker</li>
+            <li>✓ Full Theory Book PDF</li>
+            <li>✓ All 2,000+ Quizzes, 14 Unit Exams, 5 PYQs &amp; 5 Full Mocks</li>
+          </ul>
+          ${hasCombo
+            ? '<div style="font-size:12.5px;font-weight:700;color:#6ee7b7;">Already unlocked on your account! Open the COA app to study.</div>'
+            : `<button type="button" class="btn btn-hero" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isUpgrade ? 'Upgrade to Add Theory Notes — ₹50' : 'Unlock Theory + All Quizzes — ₹99')}</button>`
+          }
+        </div>
+      `;
+
+      const quizHtml = unlocked.quiz ? '' : `
+        <div class="card">
+          <div class="card-top">
+            <h2>COA Complete Quiz Pack Only</h2>
+            <span class="price">₹49</span>
+          </div>
+          <p class="sub">Quizzes, Unit Exams, PYQs, Govt Model Sets &amp; Full Mocks (U1-ST1 is free).</p>
+          <ul>
+            <li>✓ All 2,000+ Quizzes, PYQs &amp; Full Mocks</li>
+            <li class="con">✗ No Unit-Wise Theory &amp; Revision Notes</li>
+            <li class="con">✗ No Theory Book PDF</li>
+          </ul>
+          <button type="button" class="btn btn-primary" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Or Unlock Quizzes Only — ₹49'}</button>
+        </div>
+      `;
+
+      const pracHtml = `
+        <div class="card">
+          <div class="card-top">
+            <h2>COA Practical Book</h2>
+            ${unlocked.practical ? '<span class="unlocked-badge">✓ Unlocked</span>' : '<span class="price">₹99</span>'}
+          </div>
+          <p class="sub">All 38 Practical Exercises &amp; DoTE Model Forms inside your smooth PDF reader.</p>
+          <ul>
+            <li>✓ Official TN DoTE Practical Exercises PDF</li>
+            <li>✓ Quick-jump drawer &amp; pinch-to-zoom</li>
+            <li>✓ G.O., Letters, Excel, PPT, e-Office &amp; Internet labs</li>
+          </ul>
+          ${unlocked.practical
+            ? '<div style="font-size:12.5px;font-weight:700;color:#059669;">Already unlocked on your account! Open the Practical tab in the app.</div>'
+            : `<button type="button" class="btn btn-primary" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Buy Practical Book — ₹99'}</button>`
+          }
+        </div>
+      `;
+
+      document.getElementById('cardsContainer').innerHTML = comboHtml + quizHtml + pracHtml;
     }
 
     async function loadStudentStatus() {
@@ -144,7 +171,7 @@
         if (r.ok) {
           const d = await r.json();
           if (d.student && d.student.unlockedModules) {
-            unlockedModules = d.student.unlockedModules;
+            unlocked = d.student.unlockedModules;
             renderCards();
           }
         }
@@ -199,7 +226,7 @@
         });
         const d = await r.json().catch(() => ({}));
         if (r.status === 409 && d.unlockedModules) {
-          unlockedModules = d.unlockedModules;
+          unlocked = d.unlockedModules;
           showAlert('This course is already unlocked on your account!', true);
           return;
         }
@@ -225,7 +252,7 @@
         document.getElementById('userEmail').textContent = user.email || '';
         loadStudentStatus();
       } else {
-        unlockedModules = { practical: false, theory: false, quiz: false };
+        unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false };
       }
       renderCards();
     });

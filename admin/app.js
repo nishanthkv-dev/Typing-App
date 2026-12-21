@@ -885,9 +885,13 @@ async function loadCoaStudents() {
     tbody.innerHTML = rows.map(s => {
       const mods = s.unlockedModules || {};
       const modBadges = [
-        mods.practical ? '<span class="pill pill-success">Practical</span>' : '',
-        mods.theory ? '<span class="pill pill-primary">Theory</span>' : '',
-        mods.quiz ? '<span class="pill pill-purple">Quiz</span>' : ''
+        mods.theory_quiz_combo
+          ? '<span class="pill pill-purple">Theory+Quiz Combo</span>'
+          : [
+              mods.theory ? '<span class="pill pill-primary">Theory</span>' : '',
+              mods.quiz ? '<span class="pill pill-purple">Quiz Only</span>' : ''
+            ].filter(Boolean).join(' '),
+        mods.practical ? '<span class="pill pill-success">Practical</span>' : ''
       ].filter(Boolean).join(' ');
       const payBadge = modBadges || (s.paymentStatus === 'paid'
         ? '<span class="pill pill-success">Paid</span>'

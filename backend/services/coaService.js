@@ -17,20 +17,50 @@ const COA_PAYMENTS_COLLECTION = 'coa_payments';
 const KALAIMAGAL_BASE_URL = 'https://sri-kalaimagal-institute-gummidipoondi.in';
 const COA_RETURN_PAGE_URL = 'https://typing-app-docs.vercel.app/coa-payment-return.html';
 const COA_MODULES = {
-  practical: { key: 'practical', label: 'COA Practical Book', amount: 99 },
-  theory: { key: 'theory', label: 'COA Theory Book', amount: 49 },
-  quiz: { key: 'quiz', label: 'COA Complete Quiz Pack', amount: 49 }
+  theory_quiz_combo: {
+    key: 'theory_quiz_combo',
+    label: 'COA Theory Reading + Complete Quiz Combo',
+    amount: 99,
+    upgradeFromQuizAmount: 50,
+    unlocks: ['theory', 'quiz', 'theory_quiz_combo']
+  },
+  quiz: {
+    key: 'quiz',
+    label: 'COA Complete Quiz Pack Only',
+    amount: 49,
+    unlocks: ['quiz']
+  },
+  practical: {
+    key: 'practical',
+    label: 'COA Practical Book',
+    amount: 99,
+    unlocks: ['practical']
+  }
 };
 const MAX_QUIZ_ENTRIES = 500;
 const MAX_MISTAKES = 50;
 
 function normalizeUnlockedModules(raw) {
   const obj = raw && typeof raw === 'object' ? raw : {};
+  const theory = Boolean(obj.theory || obj.theory_quiz_combo);
+  const quiz = Boolean(obj.quiz || obj.theory_quiz_combo);
+  const combo = Boolean(obj.theory_quiz_combo || (theory && quiz));
   return {
     practical: Boolean(obj.practical),
-    theory: Boolean(obj.theory),
-    quiz: Boolean(obj.quiz)
+    theory,
+    quiz,
+    theory_quiz_combo: combo
   };
+}
+
+function normalizeCompletedTheorySubtopics(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  for (const item of raw) {
+    const id = cleanText(item, 32).toUpperCase();
+    if (id && /^U[1-7]-ST\d+$/.test(id)) seen.add(id);
+  }
+  return [...seen].sort();
 }
 
 function cleanText(val, maxLen = 120) {
@@ -240,6 +270,10 @@ function buildStudentPayload(decodedToken, body = {}, existing = null) {
     // TAMPER PROTECTION: unlockedModules & paymentStatus are ONLY updated by verified PhonePe payments or admin
     unlockedModules: normalizeUnlockedModules(existing && existing.unlockedModules),
     paymentStatus: (existing && existing.paymentStatus) || 'free',
+    completedTheorySubtopics: normalizeCompletedTheorySubtopics([
+      ...((existing && Array.isArray(existing.completedTheorySubtopics)) ? existing.completedTheorySubtopics : []),
+      ...(Array.isArray(body.completedTheorySubtopics) ? body.completedTheorySubtopics : [])
+    ]),
     quizScores,
     unitStats,
     topMistakes
@@ -394,18 +428,32 @@ function createCoaRouteHandler({
     const nowIso = new Date().toISOString();
     const mKey = cleanText(payData.moduleKey || payData.planId || '', 32).toLowerCase();
     const moduleSpec = COA_MODULES[mKey];
-    const expectedPaise = moduleSpec ? moduleSpec.amount * 100 : Number(payData.amountPaise || 0);
+    const allowedPaise = moduleSpec
+      ? [moduleSpec.amount * 100, ...(moduleSpec.upgradeFromQuizAmount ? [moduleSpec.upgradeFromQuizAmount * 100] : [])]
+      : [];
+    const storedPaise = Number(payData.amountPaise || (payData.amount ? Number(payData.amount) * 100 : 0));
+    const expectedPaise =
+      moduleSpec && allowedPaise.includes(storedPaise)
+        ? storedPaise
+        : (moduleSpec ? moduleSpec.amount * 100 : storedPaise);
 
     // Already verified PAID — strictly idempotent (never duplicate email or overwrite)
     if (payData.status === 'PAID' && payData.verifiedAt) {
       const stuRef = getCoaCollection(firestore, COA_COLLECTION).doc(payData.uid);
       const stuSnap = await stuRef.get();
       const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
-      if (moduleSpec && !curUnlocked[mKey]) {
-        curUnlocked[mKey] = true;
-        await stuRef.set({ unlockedModules: curUnlocked, paymentStatus: 'paid', paidAt: payData.verifiedAt, lastPaymentTxnId: txnId }, { merge: true });
+      const unlockKeys = moduleSpec ? moduleSpec.unlocks : [];
+      let changed = false;
+      for (const uk of unlockKeys) {
+        if (!curUnlocked[uk]) {
+          curUnlocked[uk] = true;
+          changed = true;
+        }
       }
-      return { verified: true, status: 'PAID', unlocked: Boolean(moduleSpec && curUnlocked[mKey]), unlockedModules: curUnlocked, amountMismatch: false, message: 'Payment already verified.' };
+      if (changed) {
+        await stuRef.set({ unlockedModules: normalizeUnlockedModules(curUnlocked), paymentStatus: 'paid', paidAt: payData.verifiedAt, lastPaymentTxnId: txnId }, { merge: true });
+      }
+      return { verified: true, status: 'PAID', unlocked: Boolean(moduleSpec), unlockedModules: normalizeUnlockedModules(curUnlocked), amountMismatch: false, message: 'Payment already verified.' };
     }
 
     // Already terminally FAILED
@@ -486,9 +534,13 @@ function createCoaRouteHandler({
       const stuRef = getCoaCollection(firestore, COA_COLLECTION).doc(payData.uid);
       const stuSnap = await stuRef.get();
       const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
-      if (moduleSpec) curUnlocked[mKey] = true;
-      unlockedModules = curUnlocked;
-      await stuRef.set({ unlockedModules: curUnlocked, paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
+      if (moduleSpec) {
+        for (const uk of moduleSpec.unlocks) {
+          curUnlocked[uk] = true;
+        }
+      }
+      unlockedModules = normalizeUnlockedModules(curUnlocked);
+      await stuRef.set({ unlockedModules, paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
     }
 
     if (!payData.receiptEmailSentAt) {
@@ -580,7 +632,7 @@ function createCoaRouteHandler({
       const moduleKey = cleanText(body.moduleKey || body.planId || '', 32).toLowerCase();
       const moduleSpec = COA_MODULES[moduleKey];
       if (!moduleSpec) {
-        throw createAppError('Invalid moduleKey. Must be practical, theory, or quiz.', 400, 'INVALID_MODULE_KEY');
+        throw createAppError('Invalid moduleKey. Must be theory_quiz_combo, quiz, or practical.', 400, 'INVALID_MODULE_KEY');
       }
 
       const firestore = firebaseAdmin.getFirestore();
@@ -588,7 +640,11 @@ function createCoaRouteHandler({
       const stuSnap = await stuCol.doc(decoded.uid).get();
       const stuData = stuSnap && stuSnap.exists ? stuSnap.data() : {};
       const existingUnlocked = normalizeUnlockedModules(stuData && stuData.unlockedModules);
-      if (existingUnlocked[moduleKey]) {
+      if (
+        (moduleKey === 'theory_quiz_combo' && existingUnlocked.theory && existingUnlocked.quiz) ||
+        (moduleKey === 'quiz' && existingUnlocked.quiz) ||
+        (moduleKey === 'practical' && existingUnlocked.practical)
+      ) {
         return sendJson(res, 409, {
           ok: false,
           error: `${moduleSpec.label} is already unlocked for your account.`,
@@ -598,7 +654,10 @@ function createCoaRouteHandler({
       }
 
       // Strictly enforce server-side pricing — NEVER trust client amount
-      const amount = moduleSpec.amount;
+      // Smart Upgrade Rule: if student already owns quiz (₹49), upgrading to combo charges exact ₹50!
+      const isUpgrade = moduleKey === 'theory_quiz_combo' && existingUnlocked.quiz && !existingUnlocked.theory;
+      const amount = isUpgrade ? moduleSpec.upgradeFromQuizAmount : moduleSpec.amount;
+      const moduleLabel = isUpgrade ? 'Upgrade to Theory Notes + PDF (Combo)' : moduleSpec.label;
       const amountPaise = amount * 100;
       const txnId = generateCoaTxnId();
       const nowIso = new Date().toISOString();
@@ -613,7 +672,8 @@ function createCoaRouteHandler({
         fullName: cleanText(body.fullName || body.name || decoded.name || (stuData && stuData.fullName) || '', 120),
         mobile,
         moduleKey,
-        moduleLabel: moduleSpec.label,
+        moduleLabel,
+        isUpgrade,
         planId: moduleKey,
         amount,
         amountPaise,

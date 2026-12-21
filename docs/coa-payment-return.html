@@ -63,9 +63,10 @@
     const moduleKey = (params.get('moduleKey') || '').trim();
     const hintStatus = (params.get('status') || params.get('state') || '').trim().toUpperCase();
     const MODULE_NAMES = {
+      theory_quiz_combo: 'COA Theory Reading + Complete Quiz Combo',
       practical: 'COA Practical Book',
       theory: 'COA Theory Book',
-      quiz: 'COA Complete Quiz Pack'
+      quiz: 'COA Complete Quiz Pack Only'
     };
     let pollCount = 0;
 
