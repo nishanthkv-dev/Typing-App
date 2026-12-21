@@ -507,7 +507,7 @@ function createCoaRouteHandler({
     const liveState = normalizePaymentStatus(check.status || check.state || check.code);
     if (liveState === 'FAILED') {
       await payRef.set({ status: 'FAILED', gatewayCode: cleanText(check.code || 'FAILED', 60), updatedAt: nowIso }, { merge: true });
-      return { verified: false, status: 'FAILED', unlocked: false, unlockedModules: null, amountMismatch: false, message: 'Payment cancelled or failed — no amount was charged.' };
+      return { verified: false, status: 'FAILED', unlocked: false, unlockedModules: null, amountMismatch: false, message: 'Payment was cancelled — no course was unlocked. Try again anytime.' };
     }
     if (liveState !== 'PAID') {
       return {
@@ -520,9 +520,20 @@ function createCoaRouteHandler({
       };
     }
 
-    // Strict amount check in paise before unlocking
+    // Strict fail-closed amount check in paise before unlocking
     const paidPaise = check.amountPaise !== undefined && check.amountPaise !== null ? Number(check.amountPaise) : null;
-    if (paidPaise !== null && Number.isFinite(paidPaise) && expectedPaise > 0 && paidPaise !== expectedPaise) {
+    if (paidPaise === null || !Number.isFinite(paidPaise) || paidPaise <= 0) {
+      return {
+        verified: false,
+        status: 'PENDING',
+        code: 'AMOUNT_UNVERIFIED',
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: false,
+        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.'
+      };
+    }
+    if (expectedPaise > 0 && paidPaise !== expectedPaise) {
       await payRef.set({ status: 'FAILED', failureReason: 'AMOUNT_MISMATCH', expectedPaise, receivedPaise: paidPaise, updatedAt: nowIso }, { merge: true });
       return {
         verified: false,

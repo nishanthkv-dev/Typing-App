@@ -116,52 +116,48 @@
       const deepLink = buildDeepLink('CANCELLED', moduleKey);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-err">✕</div>
-        <h2>Payment Cancelled</h2>
-        <p class="desc">${esc(reason || 'No amount was charged. Your course stays safely locked until you complete checkout — you can try again anytime.')}</p>
-        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div><div><span>Status</span><strong style="color:#dc2626;">CANCELLED / FAILED</strong></div></div>` : ''}
-        <a class="btn btn-primary" href="${esc(deepLink)}">Return to COA App</a>
-        <a class="btn btn-ghost" href="./coa-buy-course.html">Try Payment Again</a>
+        <h2>Payment Was Cancelled</h2>
+        <p class="desc">${esc(reason || 'Payment was cancelled — no course was unlocked. Try again anytime.')}</p>
+        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div><div><span>Status</span><strong style="color:#dc2626;">CANCELLED / FAILED</strong></div><div><span>Course Access</span><strong style="color:#475569;">Locked (No Charge)</strong></div></div>` : ''}
+        <a class="btn btn-primary" href="./coa-buy-course.html">Try Payment Again</a>
+        <a class="btn btn-ghost" href="${esc(deepLink)}">Return to COA App</a>
       `;
-      maybeAutoReturnToApp(deepLink);
     }
 
     function renderPending() {
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-pend">⏳</div>
         <h2>Payment Pending</h2>
-        <p class="desc">We haven't received a final confirmation from PhonePe yet. If you pressed Back or cancelled, no amount was charged.</p>
-        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div></div>` : ''}
+        <p class="desc">We haven't received a final confirmation from PhonePe yet. If you pressed Back or cancelled, no course was unlocked and no amount was charged.</p>
+        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div><div><span>Status</span><strong style="color:#b45309;">VERIFYING</strong></div></div>` : ''}
         <button class="btn btn-primary" onclick="verifyNow(true)">Refresh Payment Status</button>
-        <a class="btn btn-ghost" href="./coa-buy-course.html">Try Again / Back to Courses</a>
+        <a class="btn btn-ghost" href="./coa-buy-course.html">Back to COA Courses</a>
       `;
     }
 
     async function verifyNow(manual) {
-      if (hintStatus === 'CANCELLED' || hintStatus === 'CANCELED' || hintStatus === 'FAILED') {
-        renderFailed('Payment was cancelled at PhonePe checkout — no amount was charged.');
-        return;
-      }
+      // Security: NEVER trust URL status=PAID or status=CANCELLED — always verify server-side when txnId is present
       if (!txnId || !txnId.startsWith('COA_')) {
-        renderFailed('Payment cancelled or returned without a completed transaction. No amount was charged.');
+        renderFailed('Payment was cancelled — no course was unlocked. Try again anytime.');
         return;
       }
       if (manual) {
-        document.getElementById('statusCard').innerHTML = '<div class="icon icon-pend"><div class="spin"></div></div><h2>Checking Status...</h2><p class="desc">Contacting PhonePe gateway...</p>';
+        document.getElementById('statusCard').innerHTML = '<div class="icon icon-pend"><div class="spin"></div></div><h2>Checking Status...</h2><p class="desc">Confirming directly with PhonePe gateway...</p>';
       }
       try {
         const r = await fetch(`${API_BASE}/api/coa/payments/status/${encodeURIComponent(txnId)}`);
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.payment) {
-          renderFailed(d.error || 'Could not find this payment record.');
+          renderFailed(d.error || 'Could not find this payment record — no course was unlocked.');
           return;
         }
         const st = String(d.payment.status || '').toUpperCase();
-        if (st === 'PAID') {
+        if (st === 'PAID' && d.verified === true) {
           renderPaid(d.payment);
           return;
         }
         if (st === 'FAILED' || st === 'CANCELLED') {
-          renderFailed('Payment cancelled or failed — no amount was charged.');
+          renderFailed(d.message || 'Payment was cancelled — no course was unlocked. Try again anytime.');
           return;
         }
         pollCount += 1;
