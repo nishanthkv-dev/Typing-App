@@ -71,7 +71,13 @@
     <div id="cardsContainer"></div>
 
     <div class="footer">
-      One-time payment via <strong>PhonePe</strong> • Receipt emailed automatically<br />
+      ⚡ Instant Unlock • 🔒 Verified PhonePe UPI • ∞ Lifetime Exam Access<br />
+      <div style="margin:8px 0;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">
+        <a href="./coa-privacy-policy.html" style="color:#05166E;font-weight:700;text-decoration:none;">Privacy Policy</a>
+        <a href="./coa-terms.html" style="color:#05166E;font-weight:700;text-decoration:none;">Terms of Service</a>
+        <a href="./coa-refund-policy.html" style="color:#05166E;font-weight:700;text-decoration:none;">Refund Policy</a>
+        <a href="./coa-account-deletion.html" style="color:#dc2626;font-weight:700;text-decoration:none;">Delete Account</a>
+      </div>
       Typing Thalaiva • Powered by <strong>K V N Techno Labs</strong> • Helpline: +91 93845 10098
     </div>
   </main>
@@ -120,15 +126,14 @@
       const completeHtml = `
         <div class="card card-hero">
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;">
-            <div class="pill" style="margin-bottom:0;">★ Complete Exam Pack • Best Choice</div>
-            <div class="bonus-pill" style="margin-bottom:0;">Less than ₹3/day • Lifetime Exam Access</div>
+            <div class="pill" style="margin-bottom:0;">★ Best Choice • Complete Pass</div>
+            <div class="bonus-pill" style="margin-bottom:0;">${completePrice < 199 ? `Smart Upgrade — Only ₹${completePrice} More` : '🍗 Less than 1 Chicken Biryani'}</div>
           </div>
           <div class="card-top">
             <h2>All-in-One COA Mastery Pass</h2>
             ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<span class="price price-hero">₹${completePrice}</span>`}
           </div>
-          <p class="sub">Complete Paper I Theory + Paper II Practical + All 2,000+ Quizzes &amp; PYQs in One Place.</p>
-          ${!hasAll ? `<div class="anchor">${completeUpgradeMsg || 'Instant Activation • Verified PhonePe UPI • Lifetime Exam Access'}</div>` : ''}
+          <p class="sub">${completeUpgradeMsg || 'Skip 1 biryani, pass your entire TN DoTE COA Exam (Theory Notes + FREE Theory PDF + All 2,000+ Quizzes + Practical Book)!'}</p>
           <ul>
             <li>✓ All 31 Subtopic Study &amp; Revision Notes + Mark-as-Complete Tracker</li>
             <li>✓ Full COA Theory Book PDF — <strong>FREE Included</strong></li>
@@ -137,21 +142,25 @@
           </ul>
           ${hasAll
             ? '<div style="font-size:12.5px;font-weight:700;color:#6ee7b7;">Everything is unlocked on your account! Open the COA app to ace Paper I &amp; II.</div>'
-            : `<button type="button" class="btn btn-hero" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (completePrice < 199 ? `Upgrade to Complete COA Pass — ₹${completePrice}` : 'Unlock Complete COA Pass — ₹199')}</button>`
+            : `<button type="button" class="btn btn-hero" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (completePrice < 199 ? `Upgrade to Complete COA Pass — ₹${completePrice}` : 'Unlock Complete COA Pass — ₹199')}</button>
+               <div style="text-align:center;font-size:10.5px;color:#bfdbfe;margin-top:8px;font-weight:600;">⚡ Instant Unlock • 🔒 Verified PhonePe UPI • ∞ Lifetime Exam Access</div>`
           }
         </div>
       `;
 
-      const sectionLabel = !hasAll ? `<div style="font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#64748b;margin:16px 2px 8px;">Or Choose Individual Packs</div>` : '';
+      const sectionLabel = !hasAll ? `<div style="font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#64748b;margin:16px 2px 8px;">Or Pick an Individual Pack</div>` : '';
 
       const comboHtml = hasCombo ? '' : `
         <div class="card" style="border:1.5px solid #c7d2fe;">
-          <div class="bonus-pill" style="background:#d1fae5;color:#065f46;border-color:#6ee7b7;">+ FREE Full Theory Book PDF Included!</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+            <div class="bonus-pill" style="background:#fef3c7;color:#78350f;border-color:#fcd34d;margin-bottom:0;">🍕 Less than 1 Cafe Snack</div>
+            <div class="bonus-pill" style="background:#d1fae5;color:#065f46;border-color:#6ee7b7;margin-bottom:0;">+ FREE Theory PDF</div>
+          </div>
           <div class="card-top">
             <h2>COA Theory + Quiz Combo</h2>
             <span class="price">₹${comboPrice}</span>
           </div>
-          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add all 31 Study Notes + FREE Full Theory Book PDF.' : 'Paper I Theory Notes + Complete Quiz Pack + FREE Theory Book PDF.'}</p>
+          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add all 31 Study Notes + FREE Full Theory Book PDF.' : 'Master all 31 Study Notes + FREE Theory Book PDF + Every Quiz & PYQ.'}</p>
           <ul>
             <li>✓ Study Theory → Mark Complete → Attend Quiz (31 Subtopics)</li>
             <li>✓ Full COA Theory Book PDF — <strong>FREE Included</strong></li>
@@ -163,11 +172,12 @@
 
       const pracHtml = unlocked.practical ? '' : `
         <div class="card">
+          <div class="bonus-pill" style="background:#fef3c7;color:#78350f;border-color:#fcd34d;margin-bottom:6px;">☕ Less than 1 Cold Coffee</div>
           <div class="card-top">
             <h2>COA Practical Book</h2>
             <span class="price">₹99</span>
           </div>
-          <p class="sub">All 38 Practical Exercises &amp; DoTE Model Forms inside your smooth PDF reader.</p>
+          <p class="sub">All 38 Practical Exercises, NIC e-Office v7 &amp; DoTE Model Forms.</p>
           <ul>
             <li>✓ Official TN DoTE Practical Exercises PDF</li>
             <li>✓ Quick-jump drawer &amp; pinch-to-zoom</li>
@@ -179,11 +189,12 @@
 
       const quizHtml = unlocked.quiz ? '' : `
         <div class="card">
+          <div class="bonus-pill" style="background:#fef3c7;color:#78350f;border-color:#fcd34d;margin-bottom:6px;">🫖 Less than 2 Teas &amp; Snacks</div>
           <div class="card-top">
             <h2>COA Complete Quiz Pack Only</h2>
             <span class="price">₹49</span>
           </div>
-          <p class="sub">Quizzes, Unit Exams, PYQs, Govt Model Sets &amp; Full Mocks (U1-ST1 Theory + Quiz is free).</p>
+          <p class="sub">All 2,000+ Quizzes, 14 Unit Exams, 5 PYQs &amp; 5 Full Mocks (U1-ST1 Theory + Quiz is free).</p>
           <ul>
             <li>✓ All 2,000+ Quizzes, PYQs &amp; Full Mocks</li>
             <li class="con">✗ No Theory Study Notes</li>

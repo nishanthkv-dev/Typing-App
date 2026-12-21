@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Account Deletion Request — COA Exam DoTE Prep | Typing Thalaiva</title>
+  <style>
+    :root { --navy: #05166E; --bg: #f8fafc; --text: #0f172a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.65; }
+    header { background: linear-gradient(135deg, var(--navy), #1e3a8a); color: #fff; padding: 22px 16px; text-align: center; }
+    header img { height: 50px; width: auto; display: block; margin: 0 auto 8px; }
+    header h1 { margin: 0; font-size: 20px; font-weight: 800; }
+    header p { margin: 4px 0 0; font-size: 12px; color: #dbeafe; }
+    main { max-width: 680px; margin: 20px auto 48px; padding: 0 16px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 22px; box-shadow: 0 2px 10px rgba(15,23,42,.04); }
+    h2 { font-size: 16px; color: var(--navy); margin: 18px 0 8px; }
+    p, li { font-size: 14px; color: #334155; }
+    label { display: block; font-size: 12.5px; font-weight: 700; margin: 12px 0 4px; color: #0f172a; }
+    input, textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-family: inherit; }
+    .btn { margin-top: 14px; width: 100%; border: 0; border-radius: 12px; padding: 13px 16px; font-size: 14px; font-weight: 800; background: #dc2626; color: #fff; cursor: pointer; }
+    .nav { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; font-size: 12.5px; }
+    .nav a { color: var(--navy); font-weight: 700; text-decoration: none; }
+    .foot { text-align: center; font-size: 11.5px; color: #64748b; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="https://typing-thalaiva-backend.onrender.com/img/logo-dark.png" alt="Typing Thalaiva" />
+    <h1>Request Account Deletion</h1>
+    <p>COA Exam DoTE Prep • By Typing Thalaiva • Powered by KVN Techno Labs</p>
+  </header>
+  <main>
+    <div class="card">
+      <p>You can permanently request deletion of your <strong>COA Exam DoTE Prep</strong> account and associated personal data at any time. Requests are verified and completed within <strong>7 business days</strong>.</p>
+
+      <h2>What Will Be Deleted</h2>
+      <ul>
+        <li>Student profile (name, Google email ID, city/area, and mobile number)</li>
+        <li>Quiz attempts, scores, accuracy statistics, mistakes, and revision tracker</li>
+        <li>Active access tokens and local device progress (when you sign out / uninstall)</li>
+      </ul>
+      <p style="font-size:12.5px;color:#64748b;"><em>Note:</em> Minimal anonymized transaction records required by Indian tax/accounting regulations may be retained without linking to your personal profile.</p>
+
+      <h2>Submit Deletion Request</h2>
+      <form onsubmit="submitDeletion(event)">
+        <label for="delEmail">Registered Google Email ID</label>
+        <input id="delEmail" type="email" required placeholder="yourname@gmail.com" />
+        <label for="delReason">Reason (Optional)</label>
+        <textarea id="delReason" rows="2" placeholder="Optional feedback..."></textarea>
+        <button type="submit" class="btn">✉️ Send Account Deletion Email Request</button>
+      </form>
+      <p style="font-size:12px;color:#64748b;margin-top:10px;">Or email directly from your registered address to <a href="mailto:support.kvntech@gmail.com">support.kvntech@gmail.com</a> with subject <code>COA Account Deletion Request</code>.</p>
+    </div>
+
+    <div class="nav">
+      <a href="./coa-buy-course.html">COA Courses</a>
+      <a href="./coa-privacy-policy.html">Privacy Policy</a>
+      <a href="./coa-terms.html">Terms of Service</a>
+      <a href="./coa-refund-policy.html">Refund &amp; Cancellation</a>
+    </div>
+    <p class="foot">By Typing Thalaiva • Powered by KVN Techno Labs</p>
+  </main>
+  <script>
+    function submitDeletion(e) {
+      e.preventDefault();
+      var email = (document.getElementById('delEmail').value || '').trim();
+      var reason = (document.getElementById('delReason').value || '').trim();
+      var subject = encodeURIComponent('COA Account Deletion Request — ' + email);
+      var body = encodeURIComponent(
+        'Please permanently delete my COA Exam DoTE Prep account and personal data.\n\n' +
+        'Registered Email: ' + email + '\n' +
+        'Reason: ' + (reason || 'User request') + '\n'
+      );
+      window.location.href = 'mailto:support.kvntech@gmail.com?subject=' + subject + '&body=' + body;
+    }
+  </script>
+</body>
+</html>
