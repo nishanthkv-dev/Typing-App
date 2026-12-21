@@ -792,6 +792,7 @@ async function logoutAdmin() {
 // =========================================================================
 let currentCoaSubTab = 'students';
 let pendingDeleteCoaUid = null;
+let pendingExpiryCoaUid = null;
 
 function switchCoaSubTab(subTab) {
   currentCoaSubTab = subTab;
@@ -858,13 +859,21 @@ async function loadCoaStudents() {
     const rows = data.students || [];
     const tbody = document.getElementById('coaStudentsTableBody');
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#64748b;padding:24px;">No COA students found yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#64748b;padding:24px;">No COA students found yet.</td></tr>';
       return;
     }
     tbody.innerHTML = rows.map(s => {
       const payBadge = s.paymentStatus === 'paid'
         ? '<span class="pill pill-success">Paid</span>'
         : '<span class="pill pill-muted">Free</span>';
+      const expBadge = s.expiresAt
+        ? (s.isExpired
+            ? `<span class="pill pill-danger">Expired · ${fmtDate(s.expiresAt)}</span>`
+            : `<span class="pill pill-success">${fmtDate(s.expiresAt)}</span>`)
+        : '<span style="color:#94a3b8;font-size:12px;">No Expiry</span>';
+      const expInputVal = s.expiresAt ? String(s.expiresAt).slice(0, 10) : '';
+      const safeName = esc((s.fullName || 'Student').replace(/'/g, ''));
+      const safeEmail = esc((s.email || '').replace(/'/g, ''));
       return `
         <tr>
           <td>
@@ -885,9 +894,11 @@ async function loadCoaStudents() {
           <td>${esc(s.currentStreak)}d</td>
           <td>${fmtDate(s.lastActiveAt)}</td>
           <td>${payBadge}</td>
+          <td>${expBadge}</td>
           <td style="white-space:nowrap;">
-            <button class="btn btn-ghost btn-sm" onclick="openCoaStudentReport('${esc(s.uid)}')">📊 View Report</button>
-            <button class="btn btn-danger btn-sm" onclick="promptDeleteCoaStudent('${esc(s.uid)}', '${esc((s.fullName || 'Student').replace(/'/g, ''))}', '${esc((s.email || '').replace(/'/g, ''))}')">🗑️ Remove</button>
+            <button class="btn btn-ghost btn-sm" onclick="openCoaStudentReport('${esc(s.uid)}')">📊 Report</button>
+            <button class="btn btn-ghost btn-sm" onclick="openCoaExpiryModal('${esc(s.uid)}', '${safeName}', '${safeEmail}', '${esc(expInputVal)}')">📅 Expiry</button>
+            <button class="btn btn-danger btn-sm" onclick="promptDeleteCoaStudent('${esc(s.uid)}', '${safeName}', '${safeEmail}')">🗑️ Remove</button>
           </td>
         </tr>
       `;
@@ -938,6 +949,35 @@ async function openCoaStudentReport(uid) {
       </div>
     `;
     document.getElementById('coaReportModal').classList.add('open');
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
+}
+
+function openCoaExpiryModal(uid, name, email, currentDate) {
+  pendingExpiryCoaUid = uid;
+  document.getElementById('coaExpirySubtitle').textContent = `${name}${email ? ' (' + email + ')' : ''}`;
+  document.getElementById('coaExpiryDateInput').value = currentDate || '';
+  document.getElementById('coaExpiryModal').classList.add('open');
+}
+
+async function saveCoaExpiry(clear) {
+  if (!pendingExpiryCoaUid) return;
+  const uid = pendingExpiryCoaUid;
+  const dateVal = document.getElementById('coaExpiryDateInput').value.trim();
+  if (!clear && !dateVal) {
+    showGlobalAlert('Please choose an expiry date or click Clear Expiry.', 'error');
+    return;
+  }
+  try {
+    await apiFetch(`/api/admin/coa/students/${encodeURIComponent(uid)}/expiry`, {
+      method: 'PATCH',
+      body: JSON.stringify(clear ? { clear: true, expiresAt: null } : { expiresAt: dateVal })
+    });
+    closeModal('coaExpiryModal');
+    pendingExpiryCoaUid = null;
+    showGlobalAlert(clear ? 'Expiry date cleared.' : `Expiry date set to ${dateVal}.`);
+    loadCoaStudents();
   } catch (err) {
     showGlobalAlert(err.message, 'error');
   }

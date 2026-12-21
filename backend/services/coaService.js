@@ -566,21 +566,27 @@ function createCoaRouteHandler({
           return (Number(a[key] || 0) - Number(b[key] || 0)) * order;
         });
 
-        const mapped = filtered.map(s => ({
-          uid: s.uid,
-          fullName: s.fullName || '',
-          email: s.email || '',
-          area: s.area || '',
-          mobile: s.mobile || '',
-          quizzesCompleted: Number(s.quizzesCompleted || 0),
-          totalBestMarks: Number(s.totalBestMarks || 0),
-          overallAccuracy: Number(s.overallAccuracy || 0),
-          strongestUnit: s.strongestUnit || null,
-          weakestUnit: s.weakestUnit || null,
-          currentStreak: Number(s.currentStreak || 0),
-          lastActiveAt: s.lastActiveAt || null,
-          paymentStatus: s.paymentStatus || 'free'
-        }));
+        const mapped = filtered.map(s => {
+          const expMs = s.expiresAt ? Date.parse(s.expiresAt) : NaN;
+          const isExpired = Number.isFinite(expMs) && expMs < Date.now();
+          return {
+            uid: s.uid,
+            fullName: s.fullName || '',
+            email: s.email || '',
+            area: s.area || '',
+            mobile: s.mobile || '',
+            quizzesCompleted: Number(s.quizzesCompleted || 0),
+            totalBestMarks: Number(s.totalBestMarks || 0),
+            overallAccuracy: Number(s.overallAccuracy || 0),
+            strongestUnit: s.strongestUnit || null,
+            weakestUnit: s.weakestUnit || null,
+            currentStreak: Number(s.currentStreak || 0),
+            lastActiveAt: s.lastActiveAt || null,
+            paymentStatus: s.paymentStatus || 'free',
+            expiresAt: s.expiresAt || null,
+            isExpired
+          };
+        });
 
         const paged = paginateList(mapped, searchParams, 25);
         return sendJson(res, 200, {
@@ -628,6 +634,40 @@ function createCoaRouteHandler({
           payments: paged.items,
           pagination: paged.pagination
         });
+      }
+
+      if (method === 'PATCH' && pathname.startsWith('/api/admin/coa/students/') && pathname.endsWith('/expiry')) {
+        const uid = decodeURIComponent(
+          pathname.slice('/api/admin/coa/students/'.length, -'/expiry'.length)
+        ).trim();
+        if (!uid) {
+          throw createAppError('Student UID is required.', 400, 'INVALID_UID');
+        }
+        const body = await readJsonBody(req, 16 * 1024);
+        let expiresAt = null;
+        if (body && body.expiresAt && !body.clear) {
+          const raw = String(body.expiresAt).trim();
+          const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59.999Z` : raw;
+          const parsed = new Date(normalized);
+          if (Number.isNaN(parsed.getTime())) {
+            throw createAppError('Invalid expiry date format. Use YYYY-MM-DD or ISO date.', 400, 'INVALID_EXPIRY_DATE');
+          }
+          expiresAt = parsed.toISOString();
+        }
+        const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
+        const docRef = col.doc(uid);
+        const snap = await docRef.get();
+        if (!snap || !snap.exists) {
+          return sendJson(res, 404, {
+            ok: false,
+            error: 'COA student not found.',
+            code: 'COA_STUDENT_NOT_FOUND'
+          });
+        }
+        await docRef.set({ expiresAt, expiryUpdatedAt: new Date().toISOString() }, { merge: true });
+        const expMs = expiresAt ? Date.parse(expiresAt) : NaN;
+        const isExpired = Number.isFinite(expMs) && expMs < Date.now();
+        return sendJson(res, 200, { ok: true, uid, expiresAt, isExpired });
       }
 
       if (method === 'DELETE' && pathname.startsWith('/api/admin/coa/students/')) {

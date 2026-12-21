@@ -318,6 +318,7 @@
                       <th>Streak</th>
                       <th>Last Active</th>
                       <th>Payment</th>
+                      <th>Expiry</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -600,6 +601,25 @@
         <button class="btn btn-ghost btn-sm" onclick="closeModal('coaReportModal')">✕ Close</button>
       </div>
       <div id="coaReportBody"></div>
+    </div>
+  </div>
+
+  <!-- COA Expiry Date Modal -->
+  <div id="coaExpiryModal" class="modal">
+    <div class="modal-card" style="max-width:440px;">
+      <h2 style="margin:0 0 8px;">Set Student Expiry Date</h2>
+      <p id="coaExpirySubtitle" style="color:#475569;font-size:13px;margin:0 0 14px;"></p>
+      <div class="form-group">
+        <label for="coaExpiryDateInput">Access Expiry Date</label>
+        <input id="coaExpiryDateInput" type="date" class="form-control" />
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost" onclick="saveCoaExpiry(true)">Clear Expiry</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('coaExpiryModal')">Cancel</button>
+          <button type="button" class="btn btn-primary" onclick="saveCoaExpiry(false)">💾 Save Expiry</button>
+        </div>
+      </div>
     </div>
   </div>
 
