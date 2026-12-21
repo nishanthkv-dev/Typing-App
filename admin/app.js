@@ -813,6 +813,26 @@ function switchCoaSubTab(subTab) {
   }
 }
 
+async function sendSampleAlertEmails() {
+  const btn = document.getElementById('coaTestEmailBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const data = await apiFetch('/api/admin/coa/email/test', { method: 'POST' });
+    const t = data.results && data.results.typing;
+    const c = data.results && data.results.coa;
+    if (t && t.sent && c && c.sent) {
+      showGlobalAlert(`Sample Typing & COA receipts sent to ${(data.recipients || []).join(', ')}!`);
+    } else {
+      const reason = (t && (t.error || t.reason)) || (c && (c.error || c.reason)) || 'Check RESEND_API_KEY on Render';
+      showGlobalAlert(`Email test result: Typing=${t && t.sent ? 'sent' : 'failed'}, COA=${c && c.sent ? 'sent' : 'failed'} (${reason})`, 'error');
+    }
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function loadCoaSection() {
   return switchCoaSubTab(currentCoaSubTab);
 }

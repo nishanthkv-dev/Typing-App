@@ -6,7 +6,11 @@ const {
   initiatePhonePePayment,
   checkPhonePeOrderStatus
 } = require('./phonepeService');
-const { sendCoaPaymentConfirmationEmail } = require('./emailService');
+const {
+  sendPaymentConfirmationEmail,
+  sendCoaPaymentConfirmationEmail,
+  getAdminAlertEmails
+} = require('./emailService');
 
 const COA_COLLECTION = 'coa_students';
 const COA_PAYMENTS_COLLECTION = 'coa_payments';
@@ -562,6 +566,48 @@ function createCoaRouteHandler({
     // 2. Admin Portal Backend Endpoints (/api/admin/coa/*)
     if (pathname.startsWith('/api/admin/coa/')) {
       await requireAdmin(req);
+
+      if (method === 'POST' && pathname === '/api/admin/coa/email/test') {
+        const admins = getAdminAlertEmails();
+        const primaryTo = admins[0] || 'nishanthnarayanaoff@gmail.com';
+        const nowIso = new Date().toISOString();
+        const out = { typing: null, coa: null };
+        try {
+          out.typing = await sendPaymentConfirmationEmail({
+            config,
+            student: { name: 'Sample Student (TEST)', email: primaryTo },
+            purchase: {
+              id: `TEST_TYP_${Date.now()}`,
+              paymentStatus: 'verified',
+              courseTitle: 'English Junior Typewriting (SAMPLE TEST)',
+              finalAmount: 149,
+              orderId: `TEST_ORD_${Date.now()}`,
+              transactionRef: 'SAMPLE_PHONEPE_REF',
+              verifiedAt: nowIso
+            },
+            enrollment: { id: 'SAMPLE_ENR_001' }
+          });
+        } catch (err) {
+          out.typing = { sent: false, error: err.message };
+        }
+        try {
+          out.coa = await sendCoaPaymentConfirmationEmail({
+            config,
+            payment: {
+              txnId: `COA_TEST_${Date.now()}`,
+              email: primaryTo,
+              fullName: 'Sample Student (TEST)',
+              amount: 299,
+              status: 'PAID',
+              planId: 'coa_full_access (SAMPLE TEST)',
+              updatedAt: nowIso
+            }
+          });
+        } catch (err) {
+          out.coa = { sent: false, error: err.message };
+        }
+        return sendJson(res, 200, { ok: true, recipients: admins, results: out });
+      }
 
       if (method === 'GET' && pathname === '/api/admin/coa/overview') {
         const students = await listAllCoaStudents(firebaseAdmin.getFirestore());

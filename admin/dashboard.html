@@ -278,9 +278,12 @@
 
         <!-- SECTION: COA APP (STRICTLY SEPARATE FROM TYPING APP) -->
         <section id="sec-coa" class="section-view">
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
-            <button id="coaSubTabStudents" class="btn btn-primary btn-sm" onclick="switchCoaSubTab('students')">👥 COA Students &amp; Performance</button>
-            <button id="coaSubTabPayments" class="btn btn-ghost btn-sm" onclick="switchCoaSubTab('payments')">💳 COA Payments</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;justify-content:space-between;align-items:center;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="coaSubTabStudents" class="btn btn-primary btn-sm" onclick="switchCoaSubTab('students')">👥 COA Students &amp; Performance</button>
+              <button id="coaSubTabPayments" class="btn btn-ghost btn-sm" onclick="switchCoaSubTab('payments')">💳 COA Payments</button>
+            </div>
+            <button id="coaTestEmailBtn" class="btn btn-ghost btn-sm" onclick="sendSampleAlertEmails()">✉️ Send Sample Receipt Alerts</button>
           </div>
 
           <div id="coaViewStudents">
