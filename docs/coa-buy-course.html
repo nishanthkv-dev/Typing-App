@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Buy COA Courses — COA Exam DoTE Prep by Typing Thalaiva</title>
+  <style>
+    :root { --navy: #05166E; --indigo: #312e81; --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #475569; --green: #059669; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    .header { background: linear-gradient(135deg, var(--navy), #1e3a8a); color: #fff; padding: 20px 16px; text-align: center; }
+    .header img { height: 52px; width: auto; display: block; margin: 0 auto 8px; }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 800; }
+    .header p { margin: 4px 0 0; font-size: 12px; color: #dbeafe; }
+    .wrap { max-width: 560px; margin: 0 auto; padding: 18px 14px 48px; }
+    .auth-box { background: var(--card); border: 1px solid #cbd5e1; border-radius: 16px; padding: 16px; margin-bottom: 16px; text-align: center; box-shadow: 0 2px 8px rgba(15,23,42,0.04); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: 12px; padding: 13px 16px; font-size: 14px; font-weight: 800; cursor: pointer; transition: opacity .15s; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(90deg, var(--navy), #1e40af); color: #fff; }
+    .btn-google { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
+    .btn-ghost { background: #f1f5f9; color: #334155; font-size: 12px; padding: 8px 12px; width: auto; }
+    .alert { display: none; border-radius: 12px; padding: 11px 13px; font-size: 13px; font-weight: 600; margin-bottom: 14px; }
+    .alert.show { display: block; }
+    .alert-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .alert-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .card { background: var(--card); border: 1px solid #e2e8f0; border-radius: 18px; padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(15,23,42,0.05); }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .card h2 { margin: 0; font-size: 16px; font-weight: 800; }
+    .price { background: #e0e7ff; color: var(--navy); padding: 5px 10px; border-radius: 10px; font-size: 15px; font-weight: 800; white-space: nowrap; }
+    .unlocked-badge { background: #d1fae5; color: #065f46; padding: 5px 10px; border-radius: 10px; font-size: 12px; font-weight: 800; }
+    .sub { margin: 6px 0 10px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+    ul { margin: 0 0 14px; padding-left: 18px; font-size: 12.5px; color: #334155; line-height: 1.65; }
+    .footer { text-align: center; font-size: 11.5px; color: #64748b; margin-top: 20px; }
+    .user-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <img src="https://typing-thalaiva-backend.onrender.com/img/logo-dark.png" alt="Typing Thalaiva" />
+    <h1>COA Exam DoTE Prep</h1>
+    <p>By Typing Thalaiva • Powered by KVN Techno Labs</p>
+  </header>
+
+  <main class="wrap">
+    <div id="alertBox" class="alert"></div>
+
+    <div class="auth-box" id="authSignedOut">
+      <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:#334155;">Sign in with your Google account so your purchase unlocks inside the COA app automatically.</div>
+      <button type="button" class="btn btn-google" onclick="signInGoogle()">🔐 Continue with Google</button>
+    </div>
+
+    <div class="auth-box" id="authSignedIn" style="display:none;">
+      <div class="user-row">
+        <div>
+          <div id="userName" style="font-weight:800;font-size:14px;"></div>
+          <div id="userEmail" style="font-size:12px;color:#64748b;"></div>
+        </div>
+        <button type="button" class="btn btn-ghost" onclick="signOutUser()">Sign Out</button>
+      </div>
+    </div>
+
+    <div id="cardsContainer"></div>
+
+    <div class="footer">
+      One-time payment via <strong>PhonePe</strong> • Receipt emailed automatically<br />
+      Sri Kalaimagal Typewriting Institute • Helpline: +91 93845 10098
+    </div>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script>
+    const API_BASE = 'https://typing-thalaiva-backend.onrender.com';
+    const MODULES = [
+      {
+        key: 'practical',
+        title: 'COA Practical Book',
+        price: 99,
+        sub: 'Full 112-page official practical exercises PDF with quick-jump & pinch-to-zoom.',
+        features: ['All 38 TN DoTE practical exercises', 'Unit-wise quick-jump drawer', 'G.O., Letters, Excel, PPT, e-Office & Internet labs']
+      },
+      {
+        key: 'theory',
+        title: 'COA Theory Book',
+        price: 49,
+        sub: 'Complete June 2025 pattern theory e-book inside your COA app reader.',
+        features: ['Units 1–7 quick-jump & offline reading', 'Smooth mobile vertical scrolling', 'Permanent access inside Theory tab']
+      },
+      {
+        key: 'quiz',
+        title: 'COA Complete Quiz Pack',
+        price: 49,
+        sub: 'Unlock all 2,000+ questions, 14 Unit Exams, 5 PYQs, 7 Govt Model Sets & 5 Full Mocks.',
+        features: ['All Units 1–7 subtopic quizzes (U1-ST1 is free)', 'All 5 Feb 2026 PYQ Papers', 'All 7 Govt Model Sets & 5 Full Model Tests', 'Full Explanations, Mistake Bank & Unlimited Retakes']
+      }
+    ];
+
+    firebase.initializeApp({
+      apiKey: 'AIzaSyD3YiNnU5KESSmxD6L7dwh2lN6dwG7lgis',
+      authDomain: 'typingthalaiva.firebaseapp.com',
+      projectId: 'typingthalaiva',
+      storageBucket: 'typingthalaiva.firebasestorage.app',
+      messagingSenderId: '1063058977311',
+      appId: '1:1063058977311:web:726136ce2335c16acc5b2a'
+    });
+
+    let currentUser = null;
+    let unlockedModules = { practical: false, theory: false, quiz: false };
+    let busyKey = null;
+
+    function showAlert(msg, ok) {
+      const box = document.getElementById('alertBox');
+      box.textContent = msg;
+      box.className = 'alert show ' + (ok ? 'alert-ok' : 'alert-err');
+    }
+
+    function renderCards() {
+      const el = document.getElementById('cardsContainer');
+      el.innerHTML = MODULES.map(m => {
+        const isOwned = Boolean(unlockedModules[m.key]);
+        const isBusy = busyKey === m.key;
+        return `
+          <div class="card">
+            <div class="card-top">
+              <h2>${m.title}</h2>
+              ${isOwned ? '<span class="unlocked-badge">✓ Unlocked</span>' : `<span class="price">₹${m.price}</span>`}
+            </div>
+            <p class="sub">${m.sub}</p>
+            <ul>${m.features.map(f => `<li>${f}</li>`).join('')}</ul>
+            ${isOwned
+              ? '<div style="font-size:12.5px;font-weight:700;color:#059669;">Already unlocked on your account. Open the COA app to access.</div>'
+              : `<button type="button" class="btn btn-primary" ${busyKey ? 'disabled' : ''} onclick="buyModule('${m.key}')">${isBusy ? 'Opening PhonePe...' : `Buy Now with PhonePe — ₹${m.price}`}</button>`
+            }
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadStudentStatus() {
+      if (!currentUser) return;
+      try {
+        const tok = await currentUser.getIdToken();
+        const r = await fetch(`${API_BASE}/api/coa/student/me`, { headers: { Authorization: `Bearer ${tok}` } });
+        if (r.ok) {
+          const d = await r.json();
+          if (d.student && d.student.unlockedModules) {
+            unlockedModules = d.student.unlockedModules;
+            renderCards();
+          }
+        }
+      } catch (_) {}
+    }
+
+    async function signInGoogle() {
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        await firebase.auth().signInWithPopup(provider);
+      } catch (err) {
+        showAlert(err.message || 'Sign-in cancelled.', false);
+      }
+    }
+
+    function signOutUser() {
+      firebase.auth().signOut();
+    }
+
+    async function buyModule(moduleKey) {
+      if (!currentUser) {
+        showAlert('Please sign in with Google first to buy a course.', false);
+        return;
+      }
+      busyKey = moduleKey;
+      renderCards();
+      try {
+        const tok = await currentUser.getIdToken();
+        const r = await fetch(`${API_BASE}/api/coa/payments/initiate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+          body: JSON.stringify({
+            moduleKey,
+            email: currentUser.email || '',
+            fullName: currentUser.displayName || ''
+          })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 409 && d.unlockedModules) {
+          unlockedModules = d.unlockedModules;
+          showAlert('This course is already unlocked on your account!', true);
+          return;
+        }
+        if (!r.ok || !d.gateway || !d.gateway.redirectUrl) {
+          showAlert(d.error || (d.gateway && d.gateway.error) || 'Could not start PhonePe checkout. Please try again.', false);
+          return;
+        }
+        window.location.href = d.gateway.redirectUrl;
+      } catch (err) {
+        showAlert(err.message || 'Payment initiation failed.', false);
+      } finally {
+        busyKey = null;
+        renderCards();
+      }
+    }
+
+    firebase.auth().onAuthStateChanged(user => {
+      currentUser = user;
+      document.getElementById('authSignedOut').style.display = user ? 'none' : 'block';
+      document.getElementById('authSignedIn').style.display = user ? 'block' : 'none';
+      if (user) {
+        document.getElementById('userName').textContent = user.displayName || 'Student';
+        document.getElementById('userEmail').textContent = user.email || '';
+        loadStudentStatus();
+      } else {
+        unlockedModules = { practical: false, theory: false, quiz: false };
+      }
+      renderCards();
+    });
+
+    renderCards();
+  </script>
+</body>
+</html>

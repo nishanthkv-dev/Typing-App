@@ -15,6 +15,7 @@ const {
 const COA_COLLECTION = 'coa_students';
 const COA_PAYMENTS_COLLECTION = 'coa_payments';
 const KALAIMAGAL_BASE_URL = 'https://sri-kalaimagal-institute-gummidipoondi.in';
+const COA_RETURN_PAGE_URL = 'https://typing-app-docs.vercel.app/coa-payment-return.html';
 const COA_MODULES = {
   practical: { key: 'practical', label: 'COA Practical Book', amount: 99 },
   theory: { key: 'theory', label: 'COA Theory Book', amount: 49 },
@@ -467,10 +468,11 @@ function createCoaRouteHandler({
       const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
       await payCol.doc(txnId).set(payDoc, { merge: true });
 
-      // PhonePe only accepts our whitelisted Sri Kalaimagal domain
+      // PhonePe initiates through the whitelisted Sri Kalaimagal bridge (config.phonepeBridgeUrl)
+      // and redirects the user cleanly to our standalone Vercel payment-return page
       const kalaimagalBase = String(config.phonepeBridgeUrl || KALAIMAGAL_BASE_URL).replace(/\/+$/, '');
       const backendBase = String(config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com').replace(/\/+$/, '');
-      const redirectUrl = `${kalaimagalBase}/coa-payment-return?txnId=${encodeURIComponent(txnId)}&moduleKey=${encodeURIComponent(moduleKey)}`;
+      const redirectUrl = `${COA_RETURN_PAGE_URL}?txnId=${encodeURIComponent(txnId)}&moduleKey=${encodeURIComponent(moduleKey)}`;
       const callbackUrl = `${backendBase}/api/coa/payments/callback`;
 
       let pgResult = { configured: false, ok: false, redirectUrl: null };
@@ -499,7 +501,8 @@ function createCoaRouteHandler({
           configured: Boolean(pgResult.configured),
           initiated: Boolean(pgResult.ok),
           redirectUrl: pgResult.redirectUrl || null,
-          redirectBase: kalaimagalBase,
+          returnUrl: redirectUrl,
+          bridgeBase: kalaimagalBase,
           error: pgResult.error || null
         }
       });

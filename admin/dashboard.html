@@ -597,10 +597,10 @@
   </div>
 
   <!-- COA Student Detail Report Modal -->
-  <div id="coaReportModal" class="modal">
-    <div class="modal-card" style="max-width:720px;">
-      <div class="card-head" style="margin-bottom:12px;">
-        <h2 id="coaReportTitle" style="margin:0;">COA Student Report</h2>
+  <div id="coaReportModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:720px;">
+      <div class="modal-head">
+        <h3 id="coaReportTitle">COA Student Report</h3>
         <button class="btn btn-ghost btn-sm" onclick="closeModal('coaReportModal')">✕ Close</button>
       </div>
       <div id="coaReportBody"></div>
@@ -608,9 +608,12 @@
   </div>
 
   <!-- COA Expiry Date Modal -->
-  <div id="coaExpiryModal" class="modal">
-    <div class="modal-card" style="max-width:440px;">
-      <h2 style="margin:0 0 8px;">Set Student Expiry Date</h2>
+  <div id="coaExpiryModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-head">
+        <h3>Set Student Expiry Date</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('coaExpiryModal')">✕</button>
+      </div>
       <p id="coaExpirySubtitle" style="color:#475569;font-size:13px;margin:0 0 14px;"></p>
       <div class="form-group">
         <label for="coaExpiryDateInput">Access Expiry Date</label>
@@ -627,9 +630,12 @@
   </div>
 
   <!-- COA Delete Student Confirmation Modal -->
-  <div id="coaDeleteModal" class="modal">
-    <div class="modal-card" style="max-width:440px;">
-      <h2 style="margin:0 0 8px;">Remove COA Student?</h2>
+  <div id="coaDeleteModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-head">
+        <h3>Remove COA Student?</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('coaDeleteModal')">✕</button>
+      </div>
       <p id="coaDeleteText" style="color:#475569;font-size:14px;margin:0 0 16px;"></p>
       <div style="display:flex;justify-content:flex-end;gap:10px;">
         <button class="btn btn-ghost" onclick="closeModal('coaDeleteModal')">Cancel</button>
