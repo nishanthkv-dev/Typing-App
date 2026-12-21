@@ -42,6 +42,7 @@ const {
   upsertExamAttempt,
   upsertExamSchedule
 } = require('./services/enrollmentService');
+const { createCoaRouteHandler } = require('./services/coaService');
 
 function parseCookies(req) {
   const header = req.headers.cookie || '';
@@ -380,6 +381,15 @@ function createServer(options = {}) {
     return user;
   }
 
+  const handleCoaRoutes = createCoaRouteHandler({
+    firebaseAdmin,
+    verifyIncomingFirebaseToken,
+    requireAdmin,
+    readJsonBody,
+    sendJson,
+    paginateList
+  });
+
   function buildStudentDashboard(state, user) {
     const userEnrollments = state.enrollments
       .filter(e => e.userId === user.id)
@@ -565,6 +575,12 @@ function createServer(options = {}) {
           firebaseConfigured: Boolean(verifyFirebaseTokenFn || firebaseAdmin.isConfigured()),
           timestamp: new Date().toISOString()
         });
+      }
+
+      // Strictly isolated COA App module (dedicated Firestore collection: coa_students)
+      if (pathname.startsWith('/api/coa/') || pathname.startsWith('/api/admin/coa/')) {
+        const handled = await handleCoaRoutes(req, res, pathname, method, parsedUrl.searchParams);
+        if (handled !== false) return;
       }
 
       if (method === 'GET' && pathname === '/api/public-config') {
