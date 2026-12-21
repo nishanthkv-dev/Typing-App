@@ -102,7 +102,6 @@ function buildMobileEmailShell({ config, badgeText, title, innerHtml }) {
                 <tr>
                   <td align="center" style="padding-top:12px;font-size:11.5px;line-height:1.55;color:#64748b;text-align:center;">
                     <strong style="color:#0f172a;">Typing Thalaiva</strong> &bull; Powered by <strong style="color:#0f172a;">KVN Techno Labs</strong><br />
-                    Sri Kalaimagal Typewriting Institute, Gummidipoondi<br />
                     Faculty Helpline: <a href="tel:+919384510098" style="color:#1e3a8a;text-decoration:none;font-weight:700;">+91 93845 10098</a>
                   </td>
                 </tr>
