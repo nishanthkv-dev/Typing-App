@@ -1,6 +1,23 @@
 const https = require('https');
 
-const PAYMENT_RECEIPT_BCC = 'nishanthnarayanaoff@gmail.com';
+const DEFAULT_ADMIN_ALERT_EMAILS = [
+  'nishanthnarayanaoff@gmail.com',
+  'mail4kvnishanth@gmail.com'
+];
+
+function getAdminAlertEmails() {
+  const raw = process.env.ADMIN_ALERT_EMAILS;
+  if (raw && String(raw).trim()) {
+    const parsed = String(raw)
+      .split(',')
+      .map(s => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (parsed.length) return parsed;
+  }
+  return DEFAULT_ADMIN_ALERT_EMAILS;
+}
+
+const PAYMENT_RECEIPT_BCC = getAdminAlertEmails();
 
 function escHtml(val) {
   return String(val ?? '')
@@ -148,8 +165,67 @@ async function sendPaymentConfirmationEmail({ config, student, purchase, enrollm
   });
 }
 
+async function sendCoaPaymentConfirmationEmail({ config, payment, emailSendFn = null }) {
+  if (!payment || !payment.email) {
+    return { sent: false, reason: 'missing_student_email' };
+  }
+  if (String(payment.status || '').toUpperCase() !== 'PAID') {
+    return { sent: false, reason: 'payment_not_paid' };
+  }
+  if (!emailSendFn && (!config || !config.resendApiKey)) {
+    return { sent: false, reason: 'no_email_provider_configured' };
+  }
+
+  const from = (config && config.emailFrom) || 'no-reply@srikalaimagal.in';
+  const to = String(payment.email).trim().toLowerCase();
+  const bcc = getAdminAlertEmails();
+  const subject = 'COA Exam DoTE Prep – Payment Successful | Receipt & Access Confirmed';
+  const paidAt = payment.updatedAt || new Date().toISOString();
+
+  const html = `
+    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#f8fafc;padding:24px;">
+      <div style="background:linear-gradient(135deg,#05166E,#1e3a8a);color:#ffffff;padding:22px 24px;border-radius:12px 12px 0 0;">
+        <div style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:0.85;">Typing Thalaiva • Powered by KVN Techno Labs</div>
+        <h1 style="margin:6px 0 0;font-size:20px;font-weight:800;">COA Exam DoTE Prep — Payment Receipt</h1>
+      </div>
+      <div style="background:#ffffff;padding:24px;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 12px 12px;">
+        <p style="margin:0 0 14px;font-size:14px;color:#0f172a;">Dear <strong>${escHtml(payment.fullName || 'Student')}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#334155;line-height:1.5;">
+          Thank you for your purchase! Your payment for <strong>COA Exam DoTE Prep</strong> has been verified and confirmed.
+        </p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px;">
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Student Account</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#0f172a;">${escHtml(to)}</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">App / Plan</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#0f172a;"><strong>COA Exam DoTE Prep (${escHtml(payment.planId || 'Full Access')})</strong></td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Amount Paid</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#059669;font-weight:800;">₹${escHtml(payment.amount)} INR</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Payment Status</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#059669;font-weight:800;">SUCCESSFUL</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Transaction ID</td><td style="padding:8px 10px;border:1px solid #e2e8f0;font-family:monospace;color:#0f172a;">${escHtml(payment.txnId)}</td></tr>
+          <tr><td style="padding:8px 10px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;color:#475569;">Payment Date &amp; Time</td><td style="padding:8px 10px;border:1px solid #e2e8f0;color:#0f172a;">${escHtml(paidAt)}</td></tr>
+        </table>
+        <div style="border-top:1px solid #e2e8f0;padding-top:14px;font-size:11.5px;color:#64748b;line-height:1.5;">
+          <strong>Support:</strong> Sri Kalaimagal Typewriting Institute, Gummidipoondi • Faculty Helpline: +91 93845 10098<br>
+          This is an automated payment confirmation from COA Exam DoTE Prep by Typing Thalaiva.
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (typeof emailSendFn === 'function') {
+    return await emailSendFn({ from, to, bcc, subject, html, txnId: payment.txnId });
+  }
+  return sendViaResend({
+    apiKey: config.resendApiKey,
+    from,
+    to,
+    bcc,
+    subject,
+    html
+  });
+}
+
 module.exports = {
   PAYMENT_RECEIPT_BCC,
+  getAdminAlertEmails,
   sendPasswordResetEmail,
-  sendPaymentConfirmationEmail
+  sendPaymentConfirmationEmail,
+  sendCoaPaymentConfirmationEmail
 };

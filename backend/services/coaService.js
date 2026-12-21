@@ -6,6 +6,7 @@ const {
   initiatePhonePePayment,
   checkPhonePeOrderStatus
 } = require('./phonepeService');
+const { sendCoaPaymentConfirmationEmail } = require('./emailService');
 
 const COA_COLLECTION = 'coa_students';
 const COA_PAYMENTS_COLLECTION = 'coa_payments';
@@ -493,6 +494,19 @@ function createCoaRouteHandler({
       if (newStatus === 'PAID' && payData.uid) {
         const stuCol = getCoaCollection(firestore, COA_COLLECTION);
         await stuCol.doc(payData.uid).set({ paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
+        if (!payData.receiptEmailSentAt) {
+          try {
+            const mailRes = await sendCoaPaymentConfirmationEmail({
+              config,
+              payment: { ...payData, txnId, status: 'PAID', updatedAt: nowIso }
+            });
+            if (mailRes && mailRes.sent) {
+              await payRef.set({ receiptEmailSentAt: nowIso }, { merge: true });
+            }
+          } catch {
+            // Non-fatal: never fail payment confirmation if email provider hiccups
+          }
+        }
       }
 
       return sendJson(res, 200, { ok: true, txnId, status: newStatus });
@@ -522,6 +536,20 @@ function createCoaRouteHandler({
             if (checkedState === 'PAID' && payment.uid) {
               const stuCol = getCoaCollection(firestore, COA_COLLECTION);
               await stuCol.doc(payment.uid).set({ paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
+              if (!payment.receiptEmailSentAt) {
+                try {
+                  const mailRes = await sendCoaPaymentConfirmationEmail({
+                    config,
+                    payment: { ...payment, txnId, status: 'PAID', updatedAt: nowIso }
+                  });
+                  if (mailRes && mailRes.sent) {
+                    await payRef.set({ receiptEmailSentAt: nowIso }, { merge: true });
+                    payment = { ...payment, receiptEmailSentAt: nowIso };
+                  }
+                } catch {
+                  // Non-fatal
+                }
+              }
             }
           }
         } catch {
