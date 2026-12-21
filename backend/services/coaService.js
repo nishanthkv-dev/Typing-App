@@ -276,8 +276,40 @@ function generateCoaTxnId() {
 function normalizePaymentStatus(raw) {
   const s = String(raw || '').trim().toUpperCase();
   if (['PAID', 'COMPLETED', 'PAYMENT_SUCCESS', 'SUCCESS', 'VERIFIED'].includes(s)) return 'PAID';
-  if (['FAILED', 'PAYMENT_ERROR', 'ERROR', 'CANCELLED', 'CANCELED', 'EXPIRED'].includes(s)) return 'FAILED';
+  if (['FAILED', 'PAYMENT_ERROR', 'PAYMENT_DECLINED', 'ERROR', 'USER_CANCELLED', 'CANCELLED', 'CANCELED', 'TIMED_OUT', 'TIMEOUT', 'EXPIRED'].includes(s)) return 'FAILED';
   return 'PENDING';
+}
+
+function constantTimeEquals(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (!sa || !sb) return false;
+  const ba = Buffer.from(sa, 'utf8');
+  const bb = Buffer.from(sb, 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function verifyCoaCallbackAuth(req, rawBase64, config = {}) {
+  const xVerify = String(req.headers['x-verify'] || '').trim();
+  const bridgeSecretHeader = String(req.headers['x-tt-bridge-secret'] || '').trim();
+  const hasSalt = Boolean(config.phonepeSaltKey);
+  const hasBridge = Boolean(config.phonepeBridgeSecret);
+
+  if (rawBase64 && hasSalt && xVerify) {
+    if (verifyPhonePeWebhookSignature(rawBase64, xVerify, config.phonepeSaltKey, config.phonepeSaltIndex || '1')) {
+      return { valid: true, method: 'phonepe_x_verify' };
+    }
+    return { valid: false, reason: 'invalid_x_verify' };
+  }
+  if (hasBridge && bridgeSecretHeader) {
+    if (constantTimeEquals(bridgeSecretHeader, config.phonepeBridgeSecret)) {
+      return { valid: true, method: 'bridge_secret' };
+    }
+    return { valid: false, reason: 'invalid_bridge_secret' };
+  }
+  // Reject all unsigned / unverified callbacks
+  return { valid: false, reason: hasSalt || hasBridge ? 'missing_signature' : 'no_verification_secret_configured' };
 }
 
 function buildOverview(students) {
@@ -353,8 +385,135 @@ function createCoaRouteHandler({
   requireAdmin,
   readJsonBody,
   sendJson,
-  paginateList
+  paginateList,
+  initiatePaymentFn = initiatePhonePePayment,
+  checkOrderStatusFn = checkPhonePeOrderStatus,
+  sendCoaEmailFn = sendCoaPaymentConfirmationEmail
 }) {
+  async function verifyAndSettleCoaPayment({ firestore, payRef, txnId, payData }) {
+    const nowIso = new Date().toISOString();
+    const mKey = cleanText(payData.moduleKey || payData.planId || '', 32).toLowerCase();
+    const moduleSpec = COA_MODULES[mKey];
+    const expectedPaise = moduleSpec ? moduleSpec.amount * 100 : Number(payData.amountPaise || 0);
+
+    // Already verified PAID — strictly idempotent (never duplicate email or overwrite)
+    if (payData.status === 'PAID' && payData.verifiedAt) {
+      const stuRef = getCoaCollection(firestore, COA_COLLECTION).doc(payData.uid);
+      const stuSnap = await stuRef.get();
+      const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
+      if (moduleSpec && !curUnlocked[mKey]) {
+        curUnlocked[mKey] = true;
+        await stuRef.set({ unlockedModules: curUnlocked, paymentStatus: 'paid', paidAt: payData.verifiedAt, lastPaymentTxnId: txnId }, { merge: true });
+      }
+      return { verified: true, status: 'PAID', unlocked: Boolean(moduleSpec && curUnlocked[mKey]), unlockedModules: curUnlocked, amountMismatch: false, message: 'Payment already verified.' };
+    }
+
+    // Already terminally FAILED
+    if (payData.status === 'FAILED') {
+      return { verified: false, status: 'FAILED', unlocked: false, unlockedModules: null, amountMismatch: false, message: 'Payment failed or was cancelled.' };
+    }
+
+    // Mandatory server-to-server verification with PhonePe
+    let check = null;
+    try {
+      check = await checkOrderStatusFn({ config, merchantOrderId: txnId });
+    } catch (err) {
+      return {
+        verified: false,
+        status: 'PENDING',
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: false,
+        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.',
+        reason: err && err.message ? err.message : 'gateway_unreachable'
+      };
+    }
+
+    if (!check || check.blocked || !check.configured) {
+      return {
+        verified: false,
+        status: 'PENDING',
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: false,
+        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.',
+        reason: (check && check.code) || 'gateway_unverified'
+      };
+    }
+
+    const liveState = normalizePaymentStatus(check.status || check.state || check.code);
+    if (liveState === 'FAILED') {
+      await payRef.set({ status: 'FAILED', gatewayCode: cleanText(check.code || 'FAILED', 60), updatedAt: nowIso }, { merge: true });
+      return { verified: false, status: 'FAILED', unlocked: false, unlockedModules: null, amountMismatch: false, message: 'Payment cancelled or failed — no amount was charged.' };
+    }
+    if (liveState !== 'PAID') {
+      return {
+        verified: false,
+        status: 'PENDING',
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: false,
+        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.'
+      };
+    }
+
+    // Strict amount check in paise before unlocking
+    const paidPaise = check.amountPaise !== undefined && check.amountPaise !== null ? Number(check.amountPaise) : null;
+    if (paidPaise !== null && Number.isFinite(paidPaise) && expectedPaise > 0 && paidPaise !== expectedPaise) {
+      await payRef.set({ status: 'FAILED', failureReason: 'AMOUNT_MISMATCH', expectedPaise, receivedPaise: paidPaise, updatedAt: nowIso }, { merge: true });
+      return {
+        verified: false,
+        status: 'FAILED',
+        code: 'AMOUNT_MISMATCH',
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: true,
+        message: 'Payment amount mismatch detected. Access was not unlocked — please contact support.'
+      };
+    }
+
+    // Verified PAID — persist payment, unlock module, send email exactly once
+    await payRef.set({
+      status: 'PAID',
+      verifiedAt: nowIso,
+      gatewayTxnId: cleanText(check.gatewayTxnId || '', 120),
+      gatewayCode: cleanText(check.code || 'COMPLETED', 60),
+      updatedAt: nowIso
+    }, { merge: true });
+
+    let unlockedModules = null;
+    if (payData.uid) {
+      const stuRef = getCoaCollection(firestore, COA_COLLECTION).doc(payData.uid);
+      const stuSnap = await stuRef.get();
+      const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
+      if (moduleSpec) curUnlocked[mKey] = true;
+      unlockedModules = curUnlocked;
+      await stuRef.set({ unlockedModules: curUnlocked, paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
+    }
+
+    if (!payData.receiptEmailSentAt) {
+      try {
+        const mailRes = await sendCoaEmailFn({
+          config,
+          payment: { ...payData, txnId, status: 'PAID', updatedAt: nowIso }
+        });
+        if (mailRes && mailRes.sent) {
+          await payRef.set({ receiptEmailSentAt: nowIso }, { merge: true });
+        }
+      } catch {
+        // Non-fatal: email error must never block unlocking
+      }
+    }
+
+    return {
+      verified: true,
+      status: 'PAID',
+      unlocked: Boolean(moduleSpec),
+      unlockedModules,
+      amountMismatch: false,
+      message: 'Payment verified successfully!'
+    };
+  }
   return async function handleCoaRoutes(req, res, pathname, method, searchParams) {
     // 1. Student Auth & Sync Endpoints (/api/coa/*)
     if (method === 'POST' && pathname === '/api/coa/student/sync') {
@@ -477,7 +636,7 @@ function createCoaRouteHandler({
 
       let pgResult = { configured: false, ok: false, redirectUrl: null };
       try {
-        pgResult = await initiatePhonePePayment({
+        pgResult = await initiatePaymentFn({
           config,
           merchantOrderId: txnId,
           amountPaise,
@@ -512,13 +671,11 @@ function createCoaRouteHandler({
     if (method === 'POST' && pathname === '/api/coa/payments/callback') {
       const body = await readJsonBody(req, 256 * 1024);
       const rawBase64 = body && typeof body.response === 'string' ? body.response : null;
-      const xVerify = req.headers['x-verify'] || '';
 
-      if (rawBase64 && config.phonepeSaltKey) {
-        const valid = verifyPhonePeWebhookSignature(rawBase64, xVerify, config.phonepeSaltKey, config.phonepeSaltIndex || '1');
-        if (!valid) {
-          throw createAppError('Invalid PhonePe webhook signature.', 401, 'INVALID_SIGNATURE');
-        }
+      // STRICT cryptographic signature / bridge secret check — reject unsigned/forged callbacks
+      const authCheck = verifyCoaCallbackAuth(req, rawBase64, config);
+      if (!authCheck.valid) {
+        throw createAppError('Unauthorized or forged payment callback rejected.', 401, 'INVALID_SIGNATURE');
       }
 
       let payload = body || {};
@@ -536,44 +693,26 @@ function createCoaRouteHandler({
         throw createAppError('Valid COA_ transaction ID is required.', 400, 'INVALID_TXN_ID');
       }
 
-      const newStatus = normalizePaymentStatus(dataObj.state || dataObj.code || payload.code || body.status);
       const firestore = firebaseAdmin.getFirestore();
-      const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
-      const payRef = payCol.doc(txnId);
+      const payRef = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION).doc(txnId);
       const paySnap = await payRef.get();
       if (!paySnap || !paySnap.exists) {
         return sendJson(res, 404, { ok: false, error: 'COA payment not found.', code: 'COA_PAYMENT_NOT_FOUND' });
       }
       const payData = paySnap.data();
-      const nowIso = new Date().toISOString();
-      await payRef.set({ status: newStatus, updatedAt: nowIso, callbackCode: cleanText(payload.code || dataObj.state || '', 60) }, { merge: true });
 
-      let unlockedModules = null;
-      if (newStatus === 'PAID' && payData.uid) {
-        const stuCol = getCoaCollection(firestore, COA_COLLECTION);
-        const stuRef = stuCol.doc(payData.uid);
-        const stuSnap = await stuRef.get();
-        const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
-        const mKey = cleanText(payData.moduleKey || payData.planId || '', 32).toLowerCase();
-        if (COA_MODULES[mKey]) curUnlocked[mKey] = true;
-        unlockedModules = curUnlocked;
-        await stuRef.set({ unlockedModules: curUnlocked, paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
-        if (!payData.receiptEmailSentAt) {
-          try {
-            const mailRes = await sendCoaPaymentConfirmationEmail({
-              config,
-              payment: { ...payData, txnId, status: 'PAID', updatedAt: nowIso }
-            });
-            if (mailRes && mailRes.sent) {
-              await payRef.set({ receiptEmailSentAt: nowIso }, { merge: true });
-            }
-          } catch {
-            // Non-fatal
-          }
-        }
-      }
-
-      return sendJson(res, 200, { ok: true, txnId, status: newStatus, ...(unlockedModules ? { unlockedModules } : {}) });
+      // Mandatory server-to-server verification — NEVER trust callback body status alone
+      const settled = await verifyAndSettleCoaPayment({ firestore, payRef, txnId, payData });
+      return sendJson(res, settled.amountMismatch ? 409 : 200, {
+        ok: !settled.amountMismatch,
+        txnId,
+        verified: settled.verified,
+        status: settled.status,
+        unlocked: settled.unlocked,
+        ...(settled.code ? { code: settled.code } : {}),
+        message: settled.message,
+        ...(settled.unlockedModules ? { unlockedModules: settled.unlockedModules } : {})
+      });
     }
 
     if (method === 'GET' && pathname.startsWith('/api/coa/payments/status/')) {
@@ -582,55 +721,53 @@ function createCoaRouteHandler({
         throw createAppError('Valid COA_ transaction ID is required.', 400, 'INVALID_TXN_ID');
       }
       const firestore = firebaseAdmin.getFirestore();
-      const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
-      const payRef = payCol.doc(txnId);
+      const payRef = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION).doc(txnId);
       const snap = await payRef.get();
       if (!snap || !snap.exists) {
         return sendJson(res, 404, { ok: false, error: 'COA payment not found.', code: 'COA_PAYMENT_NOT_FOUND' });
       }
-      let payment = { txnId, ...snap.data() };
-      let unlockedModules = null;
-      if (payment.status === 'PENDING' && (config.phonepeClientId || config.phonepeSaltKey || config.phonepeBridgeUrl)) {
+      const payData = snap.data() || {};
+
+      // Check optional authenticated ownership before exposing unlockedModules
+      let callerUid = null;
+      const authHeader = req.headers.authorization || '';
+      if (authHeader.startsWith('Bearer ')) {
         try {
-          const check = await checkPhonePeOrderStatus({ config, merchantOrderId: txnId });
-          const checkedState = normalizePaymentStatus((check && (check.status || check.state || check.code)) || '');
-          if (checkedState !== 'PENDING') {
-            const nowIso = new Date().toISOString();
-            await payRef.set({ status: checkedState, updatedAt: nowIso }, { merge: true });
-            payment = { ...payment, status: checkedState, updatedAt: nowIso };
-          }
+          const decoded = await verifyIncomingFirebaseToken(authHeader.slice(7).trim());
+          callerUid = decoded && decoded.uid ? decoded.uid : null;
         } catch {
-          // Keep stored status if gateway check is temporarily unreachable
+          callerUid = null;
         }
       }
-      if (payment.status === 'PAID' && payment.uid) {
-        const stuCol = getCoaCollection(firestore, COA_COLLECTION);
-        const stuRef = stuCol.doc(payment.uid);
-        const stuSnap = await stuRef.get();
-        const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
-        const mKey = cleanText(payment.moduleKey || payment.planId || '', 32).toLowerCase();
-        if (COA_MODULES[mKey] && !curUnlocked[mKey]) {
-          curUnlocked[mKey] = true;
-          await stuRef.set({ unlockedModules: curUnlocked, paymentStatus: 'paid', paidAt: payment.updatedAt || new Date().toISOString(), lastPaymentTxnId: txnId }, { merge: true });
-        }
-        unlockedModules = curUnlocked;
-        if (!payment.receiptEmailSentAt) {
-          try {
-            const mailRes = await sendCoaPaymentConfirmationEmail({
-              config,
-              payment: { ...payment, txnId, status: 'PAID' }
-            });
-            if (mailRes && mailRes.sent) {
-              const sentAt = new Date().toISOString();
-              await payRef.set({ receiptEmailSentAt: sentAt }, { merge: true });
-              payment = { ...payment, receiptEmailSentAt: sentAt };
-            }
-          } catch {
-            // Non-fatal
-          }
-        }
-      }
-      return sendJson(res, 200, { ok: true, payment, ...(unlockedModules ? { unlockedModules } : {}) });
+      const isOwner = Boolean(callerUid && payData.uid && callerUid === payData.uid);
+
+      const settled = await verifyAndSettleCoaPayment({ firestore, payRef, txnId, payData });
+      const mKey = cleanText(payData.moduleKey || payData.planId || '', 32).toLowerCase();
+      const moduleSpec = COA_MODULES[mKey];
+
+      // Zero PII leak: NEVER expose email, mobile, fullName, or uid to unauthenticated callers
+      const safePayment = {
+        txnId,
+        moduleKey: mKey,
+        moduleLabel: moduleSpec ? moduleSpec.label : (payData.moduleLabel || 'COA Course'),
+        amount: Number(payData.amount || (moduleSpec ? moduleSpec.amount : 0)),
+        status: settled.status,
+        verified: settled.verified,
+        unlocked: settled.unlocked
+      };
+
+      return sendJson(res, 200, {
+        ok: true,
+        txnId,
+        moduleKey: mKey,
+        status: settled.status,
+        verified: settled.verified,
+        unlocked: settled.unlocked,
+        ...(settled.code ? { code: settled.code } : {}),
+        message: settled.message,
+        payment: safePayment,
+        ...(isOwner && settled.unlockedModules ? { unlockedModules: settled.unlockedModules } : {})
+      });
     }
 
     // 2. Admin Portal Backend Endpoints (/api/admin/coa/*)
