@@ -157,9 +157,23 @@
         provider.setCustomParameters({ prompt: 'select_account' });
         await firebase.auth().signInWithPopup(provider);
       } catch (err) {
+        const code = err && err.code ? String(err.code) : '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          try {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+            await firebase.auth().signInWithRedirect(provider);
+            return;
+          } catch (redirErr) {
+            showAlert(redirErr.message || 'Sign-in redirect failed.', false);
+            return;
+          }
+        }
         showAlert(err.message || 'Sign-in cancelled.', false);
       }
     }
+
+    firebase.auth().getRedirectResult().catch(() => {});
 
     function signOutUser() {
       firebase.auth().signOut();

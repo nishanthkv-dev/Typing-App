@@ -73,8 +73,26 @@
       return String(v || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
 
+    function buildDeepLink(statusVal, modKeyVal) {
+      const qs = new URLSearchParams();
+      if (txnId) qs.set('txnId', txnId);
+      if (modKeyVal || moduleKey) qs.set('moduleKey', modKeyVal || moduleKey);
+      if (statusVal) qs.set('status', statusVal);
+      return `coaprep://payment-return?${qs.toString()}`;
+    }
+
+    function maybeAutoReturnToApp(deepLinkUrl) {
+      if (/Android/i.test(navigator.userAgent || '')) {
+        setTimeout(() => {
+          try { window.location.href = deepLinkUrl; } catch (_) {}
+        }, 2000);
+      }
+    }
+
     function renderPaid(p) {
-      const name = MODULE_NAMES[p.moduleKey || moduleKey] || 'COA Course';
+      const modKey = p.moduleKey || moduleKey;
+      const name = MODULE_NAMES[modKey] || 'COA Course';
+      const deepLink = buildDeepLink('PAID', modKey);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-ok">✓</div>
         <h2>Payment Successful!</h2>
@@ -85,20 +103,24 @@
           <div><span>Status</span><strong style="color:#059669;">SUCCESSFUL</strong></div>
           <div><span>Transaction ID</span><strong>${esc(p.txnId)}</strong></div>
         </div>
-        <a class="btn btn-primary" href="./coa-buy-course.html">Back to COA Courses</a>
-        <p class="desc" style="font-size:12px;margin:4px 0 0;">Return to the <strong>COA Exam DoTE Prep</strong> app anytime — your course unlocks automatically.</p>
+        <a class="btn btn-primary" href="${esc(deepLink)}">Return to COA App</a>
+        <a class="btn btn-ghost" href="./coa-buy-course.html">Back to COA Courses</a>
+        <p class="desc" style="font-size:12px;margin:4px 0 0;">Opening the <strong>COA Exam DoTE Prep</strong> app automatically on Android...</p>
       `;
+      maybeAutoReturnToApp(deepLink);
     }
 
     function renderFailed(reason) {
+      const deepLink = buildDeepLink('CANCELLED', moduleKey);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-err">✕</div>
         <h2>Payment Cancelled</h2>
         <p class="desc">${esc(reason || 'No amount was charged. Your course stays safely locked until you complete checkout — you can try again anytime.')}</p>
         ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div><div><span>Status</span><strong style="color:#dc2626;">CANCELLED / FAILED</strong></div></div>` : ''}
-        <a class="btn btn-primary" href="./coa-buy-course.html">Try Payment Again</a>
-        <button class="btn btn-ghost" onclick="window.close()">Return to COA App</button>
+        <a class="btn btn-primary" href="${esc(deepLink)}">Return to COA App</a>
+        <a class="btn btn-ghost" href="./coa-buy-course.html">Try Payment Again</a>
       `;
+      maybeAutoReturnToApp(deepLink);
     }
 
     function renderPending() {
