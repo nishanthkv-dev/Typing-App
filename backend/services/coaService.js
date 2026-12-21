@@ -14,8 +14,23 @@ const {
 
 const COA_COLLECTION = 'coa_students';
 const COA_PAYMENTS_COLLECTION = 'coa_payments';
+const KALAIMAGAL_BASE_URL = 'https://sri-kalaimagal-institute-gummidipoondi.in';
+const COA_MODULES = {
+  practical: { key: 'practical', label: 'COA Practical Book', amount: 99 },
+  theory: { key: 'theory', label: 'COA Theory Book', amount: 49 },
+  quiz: { key: 'quiz', label: 'COA Complete Quiz Pack', amount: 49 }
+};
 const MAX_QUIZ_ENTRIES = 500;
 const MAX_MISTAKES = 50;
+
+function normalizeUnlockedModules(raw) {
+  const obj = raw && typeof raw === 'object' ? raw : {};
+  return {
+    practical: Boolean(obj.practical),
+    theory: Boolean(obj.theory),
+    quiz: Boolean(obj.quiz)
+  };
+}
 
 function cleanText(val, maxLen = 120) {
   if (val === null || val === undefined) return '';
@@ -221,6 +236,9 @@ function buildStudentPayload(decodedToken, body = {}, existing = null) {
     bestStreak,
     strongestUnit: cleanText(body.strongestUnit, 16) || strongestUnit,
     weakestUnit: cleanText(body.weakestUnit, 16) || weakestUnit,
+    // TAMPER PROTECTION: unlockedModules & paymentStatus are ONLY updated by verified PhonePe payments or admin
+    unlockedModules: normalizeUnlockedModules(existing && existing.unlockedModules),
+    paymentStatus: (existing && existing.paymentStatus) || 'free',
     quizScores,
     unitStats,
     topMistakes
@@ -378,13 +396,18 @@ function createCoaRouteHandler({
           code: 'COA_STUDENT_NOT_FOUND'
         });
       }
+      const rawData = snap.data() || {};
       return sendJson(res, 200, {
         ok: true,
-        student: { uid: decoded.uid, ...snap.data() }
+        student: {
+          uid: decoded.uid,
+          ...rawData,
+          unlockedModules: normalizeUnlockedModules(rawData.unlockedModules)
+        }
       });
     }
 
-    // 1b. Isolated COA Payments (PhonePe, dedicated coa_payments collection, COA_ prefix)
+    // 1b. Isolated COA Payments (PhonePe via whitelisted Sri Kalaimagal bridge, dedicated coa_payments collection)
     if (method === 'POST' && pathname === '/api/coa/payments/initiate') {
       const authHeader = req.headers.authorization || '';
       if (!authHeader.startsWith('Bearer ')) {
@@ -394,24 +417,44 @@ function createCoaRouteHandler({
       const decoded = await verifyIncomingFirebaseToken(token);
       const body = await readJsonBody(req, 64 * 1024);
 
-      const amount = Math.round(toSafeNum(body.amount, 0, 1, 100000));
-      if (!amount || amount < 1) {
-        throw createAppError('Valid positive payment amount (INR) is required.', 400, 'INVALID_AMOUNT');
+      const moduleKey = cleanText(body.moduleKey || body.planId || '', 32).toLowerCase();
+      const moduleSpec = COA_MODULES[moduleKey];
+      if (!moduleSpec) {
+        throw createAppError('Invalid moduleKey. Must be practical, theory, or quiz.', 400, 'INVALID_MODULE_KEY');
       }
+
+      const firestore = firebaseAdmin.getFirestore();
+      const stuCol = getCoaCollection(firestore, COA_COLLECTION);
+      const stuSnap = await stuCol.doc(decoded.uid).get();
+      const stuData = stuSnap && stuSnap.exists ? stuSnap.data() : {};
+      const existingUnlocked = normalizeUnlockedModules(stuData && stuData.unlockedModules);
+      if (existingUnlocked[moduleKey]) {
+        return sendJson(res, 409, {
+          ok: false,
+          error: `${moduleSpec.label} is already unlocked for your account.`,
+          code: 'ALREADY_UNLOCKED',
+          unlockedModules: existingUnlocked
+        });
+      }
+
+      // Strictly enforce server-side pricing — NEVER trust client amount
+      const amount = moduleSpec.amount;
+      const amountPaise = amount * 100;
       const txnId = generateCoaTxnId();
       const nowIso = new Date().toISOString();
-      const email = normalizeEmail(body.email || decoded.email || '');
-      const mobile = cleanText(body.mobile || body.mobileNumber || '', 20).replace(/[^\d+]/g, '');
-      const amountPaise = amount * 100;
+      const email = normalizeEmail(body.email || decoded.email || (stuData && stuData.email) || '');
+      const mobile = cleanText(body.mobile || body.mobileNumber || (stuData && stuData.mobile) || '', 20).replace(/[^\d+]/g, '');
 
       const payDoc = {
         app: 'coa',
         txnId,
         uid: decoded.uid,
         email,
-        fullName: cleanText(body.fullName || body.name || decoded.name || '', 120),
+        fullName: cleanText(body.fullName || body.name || decoded.name || (stuData && stuData.fullName) || '', 120),
         mobile,
-        planId: cleanText(body.planId || 'coa_full_access', 60),
+        moduleKey,
+        moduleLabel: moduleSpec.label,
+        planId: moduleKey,
         amount,
         amountPaise,
         currency: 'INR',
@@ -421,10 +464,15 @@ function createCoaRouteHandler({
         updatedAt: nowIso
       };
 
-      const payCol = getCoaCollection(firebaseAdmin.getFirestore(), COA_PAYMENTS_COLLECTION);
+      const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
       await payCol.doc(txnId).set(payDoc, { merge: true });
 
-      const appBase = config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com';
+      // PhonePe only accepts our whitelisted Sri Kalaimagal domain
+      const kalaimagalBase = String(config.phonepeBridgeUrl || KALAIMAGAL_BASE_URL).replace(/\/+$/, '');
+      const backendBase = String(config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com').replace(/\/+$/, '');
+      const redirectUrl = `${kalaimagalBase}/coa-payment-return?txnId=${encodeURIComponent(txnId)}&moduleKey=${encodeURIComponent(moduleKey)}`;
+      const callbackUrl = `${backendBase}/api/coa/payments/callback`;
+
       let pgResult = { configured: false, ok: false, redirectUrl: null };
       try {
         pgResult = await initiatePhonePePayment({
@@ -433,8 +481,8 @@ function createCoaRouteHandler({
           amountPaise,
           studentId: decoded.uid,
           studentPhone: mobile,
-          redirectUrl: cleanText(body.redirectUrl, 300) || `${appBase}/api/coa/payments/status/${txnId}`,
-          callbackUrl: `${appBase}/api/coa/payments/callback`
+          redirectUrl,
+          callbackUrl
         });
       } catch (pgErr) {
         pgResult = { configured: true, ok: false, error: pgErr.message, redirectUrl: null };
@@ -451,6 +499,7 @@ function createCoaRouteHandler({
           configured: Boolean(pgResult.configured),
           initiated: Boolean(pgResult.ok),
           redirectUrl: pgResult.redirectUrl || null,
+          redirectBase: kalaimagalBase,
           error: pgResult.error || null
         }
       });
@@ -495,9 +544,16 @@ function createCoaRouteHandler({
       const nowIso = new Date().toISOString();
       await payRef.set({ status: newStatus, updatedAt: nowIso, callbackCode: cleanText(payload.code || dataObj.state || '', 60) }, { merge: true });
 
+      let unlockedModules = null;
       if (newStatus === 'PAID' && payData.uid) {
         const stuCol = getCoaCollection(firestore, COA_COLLECTION);
-        await stuCol.doc(payData.uid).set({ paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
+        const stuRef = stuCol.doc(payData.uid);
+        const stuSnap = await stuRef.get();
+        const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
+        const mKey = cleanText(payData.moduleKey || payData.planId || '', 32).toLowerCase();
+        if (COA_MODULES[mKey]) curUnlocked[mKey] = true;
+        unlockedModules = curUnlocked;
+        await stuRef.set({ unlockedModules: curUnlocked, paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
         if (!payData.receiptEmailSentAt) {
           try {
             const mailRes = await sendCoaPaymentConfirmationEmail({
@@ -508,12 +564,12 @@ function createCoaRouteHandler({
               await payRef.set({ receiptEmailSentAt: nowIso }, { merge: true });
             }
           } catch {
-            // Non-fatal: never fail payment confirmation if email provider hiccups
+            // Non-fatal
           }
         }
       }
 
-      return sendJson(res, 200, { ok: true, txnId, status: newStatus });
+      return sendJson(res, 200, { ok: true, txnId, status: newStatus, ...(unlockedModules ? { unlockedModules } : {}) });
     }
 
     if (method === 'GET' && pathname.startsWith('/api/coa/payments/status/')) {
@@ -529,38 +585,48 @@ function createCoaRouteHandler({
         return sendJson(res, 404, { ok: false, error: 'COA payment not found.', code: 'COA_PAYMENT_NOT_FOUND' });
       }
       let payment = { txnId, ...snap.data() };
+      let unlockedModules = null;
       if (payment.status === 'PENDING' && (config.phonepeClientId || config.phonepeSaltKey || config.phonepeBridgeUrl)) {
         try {
           const check = await checkPhonePeOrderStatus({ config, merchantOrderId: txnId });
-          const checkedState = normalizePaymentStatus((check && (check.state || check.code)) || '');
+          const checkedState = normalizePaymentStatus((check && (check.status || check.state || check.code)) || '');
           if (checkedState !== 'PENDING') {
             const nowIso = new Date().toISOString();
             await payRef.set({ status: checkedState, updatedAt: nowIso }, { merge: true });
             payment = { ...payment, status: checkedState, updatedAt: nowIso };
-            if (checkedState === 'PAID' && payment.uid) {
-              const stuCol = getCoaCollection(firestore, COA_COLLECTION);
-              await stuCol.doc(payment.uid).set({ paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
-              if (!payment.receiptEmailSentAt) {
-                try {
-                  const mailRes = await sendCoaPaymentConfirmationEmail({
-                    config,
-                    payment: { ...payment, txnId, status: 'PAID', updatedAt: nowIso }
-                  });
-                  if (mailRes && mailRes.sent) {
-                    await payRef.set({ receiptEmailSentAt: nowIso }, { merge: true });
-                    payment = { ...payment, receiptEmailSentAt: nowIso };
-                  }
-                } catch {
-                  // Non-fatal
-                }
-              }
-            }
           }
         } catch {
           // Keep stored status if gateway check is temporarily unreachable
         }
       }
-      return sendJson(res, 200, { ok: true, payment });
+      if (payment.status === 'PAID' && payment.uid) {
+        const stuCol = getCoaCollection(firestore, COA_COLLECTION);
+        const stuRef = stuCol.doc(payment.uid);
+        const stuSnap = await stuRef.get();
+        const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
+        const mKey = cleanText(payment.moduleKey || payment.planId || '', 32).toLowerCase();
+        if (COA_MODULES[mKey] && !curUnlocked[mKey]) {
+          curUnlocked[mKey] = true;
+          await stuRef.set({ unlockedModules: curUnlocked, paymentStatus: 'paid', paidAt: payment.updatedAt || new Date().toISOString(), lastPaymentTxnId: txnId }, { merge: true });
+        }
+        unlockedModules = curUnlocked;
+        if (!payment.receiptEmailSentAt) {
+          try {
+            const mailRes = await sendCoaPaymentConfirmationEmail({
+              config,
+              payment: { ...payment, txnId, status: 'PAID' }
+            });
+            if (mailRes && mailRes.sent) {
+              const sentAt = new Date().toISOString();
+              await payRef.set({ receiptEmailSentAt: sentAt }, { merge: true });
+              payment = { ...payment, receiptEmailSentAt: sentAt };
+            }
+          } catch {
+            // Non-fatal
+          }
+        }
+      }
+      return sendJson(res, 200, { ok: true, payment, ...(unlockedModules ? { unlockedModules } : {}) });
     }
 
     // 2. Admin Portal Backend Endpoints (/api/admin/coa/*)
@@ -657,6 +723,7 @@ function createCoaRouteHandler({
             currentStreak: Number(s.currentStreak || 0),
             lastActiveAt: s.lastActiveAt || null,
             paymentStatus: s.paymentStatus || 'free',
+            unlockedModules: normalizeUnlockedModules(s.unlockedModules),
             expiresAt: s.expiresAt || null,
             isExpired
           };
@@ -807,6 +874,8 @@ function createCoaRouteHandler({
 module.exports = {
   COA_COLLECTION,
   COA_PAYMENTS_COLLECTION,
+  COA_MODULES,
+  KALAIMAGAL_BASE_URL,
   createCoaRouteHandler,
   buildStudentPayload,
   buildOverview

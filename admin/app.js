@@ -883,9 +883,15 @@ async function loadCoaStudents() {
       return;
     }
     tbody.innerHTML = rows.map(s => {
-      const payBadge = s.paymentStatus === 'paid'
+      const mods = s.unlockedModules || {};
+      const modBadges = [
+        mods.practical ? '<span class="pill pill-success">Practical</span>' : '',
+        mods.theory ? '<span class="pill pill-primary">Theory</span>' : '',
+        mods.quiz ? '<span class="pill pill-purple">Quiz</span>' : ''
+      ].filter(Boolean).join(' ');
+      const payBadge = modBadges || (s.paymentStatus === 'paid'
         ? '<span class="pill pill-success">Paid</span>'
-        : '<span class="pill pill-muted">Free</span>';
+        : '<span class="pill pill-muted">Free</span>');
       const expBadge = s.expiresAt
         ? (s.isExpired
             ? `<span class="pill pill-danger">Expired · ${fmtDate(s.expiresAt)}</span>`
@@ -1060,7 +1066,7 @@ async function loadCoaPayments() {
         </td>
         <td><strong>₹${esc(p.amount ?? 0)}</strong></td>
         <td>${statusPill(String(p.status || 'pending').toLowerCase())}</td>
-        <td>${esc(p.planId || 'coa_full_access')}</td>
+        <td>${esc(p.moduleLabel || p.moduleKey || p.planId || 'coa_full_access')}</td>
         <td>${fmtDate(p.createdAt)}</td>
       </tr>
     `).join('');
