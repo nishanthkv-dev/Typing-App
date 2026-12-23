@@ -76,6 +76,27 @@ function verifyPhonePeWebhookSignature(rawBodyBase64, xVerifyHeader, saltKey, sa
   }
 }
 
+async function fetchBridgeWithRetry(fetchImpl, url, options, maxRetries = 2) {
+  let lastResp = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    lastResp = await fetchImpl(url, options);
+    if (![429, 502, 503, 504].includes(lastResp.status) || attempt === maxRetries) {
+      return lastResp;
+    }
+    const retryAfterHeader = lastResp.headers && typeof lastResp.headers.get === 'function'
+      ? Number(lastResp.headers.get('retry-after'))
+      : NaN;
+    const delayMs = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+      ? Math.min(4000, Math.round(retryAfterHeader * 1000))
+      : (attempt === 0 ? 1200 : 2500);
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+  return lastResp;
+}
+
+const bridgeStatusCooldownCache = new Map();
+const BRIDGE_STATUS_COOLDOWN_MS = 3500;
+
 async function initiatePhonePePayment({
   config,
   merchantOrderId,
@@ -90,28 +111,40 @@ async function initiatePhonePePayment({
   const checkoutMsg = message || 'Course Enrollment - Typing Thalaiva';
   if (config.phonepeBridgeUrl && config.phonepeBridgeSecret) {
     const resolvedRedirectUrl = redirectUrl || `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/courses`;
-    const resp = await fetchImpl(`${config.phonepeBridgeUrl}/api/payment/phonepe/bridge/initiate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-tt-bridge-secret': config.phonepeBridgeSecret
-      },
-      body: JSON.stringify({
-        merchantOrderId,
-        amountPaise: Math.round(Number(amountPaise)),
-        returnUrl: resolvedRedirectUrl,
-        message: checkoutMsg
-      })
-    });
+    const resp = await fetchBridgeWithRetry(
+      fetchImpl,
+      `${config.phonepeBridgeUrl}/api/payment/phonepe/bridge/initiate`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-tt-bridge-secret': config.phonepeBridgeSecret
+        },
+        body: JSON.stringify({
+          merchantOrderId,
+          amountPaise: Math.round(Number(amountPaise)),
+          returnUrl: resolvedRedirectUrl,
+          message: checkoutMsg
+        })
+      }
+    );
     const data = await resp.json().catch(() => ({}));
     const redirectTarget = (data && data.redirectUrl) || null;
+    if (!resp.ok) {
+      console.warn(`[PhonePe Bridge] initiate failed: HTTP ${resp.status} for ${merchantOrderId}`);
+    }
+    const friendlyError = resp.status === 429
+      ? 'Payment gateway is momentarily busy. Please tap Retry in a few seconds.'
+      : (resp.status >= 500
+        ? 'Payment gateway is temporarily unavailable. Please retry shortly.'
+        : ((data && data.error) || `Payment initiation failed (HTTP ${resp.status}).`));
     return {
       configured: true,
       blocked: false,
       ok: Boolean(resp.ok && redirectTarget),
-      code: data && (data.error || (redirectTarget ? 'INITIATED' : 'BRIDGE_ERROR')),
+      code: data && (data.error || (redirectTarget ? 'INITIATED' : `BRIDGE_HTTP_${resp.status}`)),
       redirectUrl: redirectTarget,
-      error: !resp.ok ? (data && data.error) || `Bridge HTTP ${resp.status}` : undefined,
+      error: !resp.ok ? friendlyError : undefined,
       raw: data
     };
   }
@@ -235,21 +268,36 @@ function mapV2StatusPayload(data) {
 
 async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = global.fetch }) {
   if (config.phonepeBridgeUrl && config.phonepeBridgeSecret) {
-    const resp = await fetchImpl(`${config.phonepeBridgeUrl}/api/payment/phonepe/bridge/status/${encodeURIComponent(merchantOrderId)}`, {
-      method: 'GET',
-      headers: {
-        'x-tt-bridge-secret': config.phonepeBridgeSecret
+    const cached = bridgeStatusCooldownCache.get(merchantOrderId);
+    if (cached && (Date.now() - cached.at) < BRIDGE_STATUS_COOLDOWN_MS) {
+      return cached.result;
+    }
+    const resp = await fetchBridgeWithRetry(
+      fetchImpl,
+      `${config.phonepeBridgeUrl}/api/payment/phonepe/bridge/status/${encodeURIComponent(merchantOrderId)}`,
+      {
+        method: 'GET',
+        headers: {
+          'x-tt-bridge-secret': config.phonepeBridgeSecret
+        }
       }
-    });
+    );
     const payload = await resp.json().catch(() => ({}));
     if (!resp.ok || !payload || !payload.data) {
+      console.warn(`[PhonePe Bridge] status failed: HTTP ${resp.status} for ${merchantOrderId}`);
       return {
         configured: true,
         blocked: true,
         code: (payload && payload.error) || `BRIDGE_HTTP_${resp.status}`
       };
     }
-    return mapV2StatusPayload(payload.data);
+    const mapped = mapV2StatusPayload(payload.data);
+    bridgeStatusCooldownCache.set(merchantOrderId, { at: Date.now(), result: mapped });
+    if (bridgeStatusCooldownCache.size > 500) {
+      const oldestKey = bridgeStatusCooldownCache.keys().next().value;
+      if (oldestKey) bridgeStatusCooldownCache.delete(oldestKey);
+    }
+    return mapped;
   }
   if (config.phonepeClientId && config.phonepeClientSecret) {
     let data = null;
