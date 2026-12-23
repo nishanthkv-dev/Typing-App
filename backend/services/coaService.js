@@ -47,6 +47,23 @@ const COA_MODULES = {
 };
 const MAX_QUIZ_ENTRIES = 500;
 const MAX_MISTAKES = 50;
+const WEB_HANDOFF_TTL_MS = 60_000;
+const MAX_WEB_HANDOFF_ENTRIES = 500;
+const webHandoffCodes = new Map();
+
+function cleanupExpiredHandoffCodes() {
+  const now = Date.now();
+  for (const [k, v] of webHandoffCodes.entries()) {
+    if (!v || v.expiresAt <= now) {
+      webHandoffCodes.delete(k);
+    }
+  }
+  while (webHandoffCodes.size > MAX_WEB_HANDOFF_ENTRIES) {
+    const oldest = webHandoffCodes.keys().next().value;
+    if (!oldest) break;
+    webHandoffCodes.delete(oldest);
+  }
+}
 
 function normalizeUnlockedModules(raw) {
   const obj = raw && typeof raw === 'object' ? raw : {};
@@ -642,6 +659,49 @@ function createCoaRouteHandler({
           ...rawData,
           unlockedModules: normalizeUnlockedModules(rawData.unlockedModules)
         }
+      });
+    }
+
+    // 1a. Secure 60-second single-use App -> Browser Auto-Login Handoff
+    if (method === 'POST' && pathname === '/api/coa/auth/web-handoff') {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ')) {
+        throw createAppError('Firebase Bearer token is required.', 401, 'UNAUTHORIZED');
+      }
+      const token = authHeader.slice(7).trim();
+      const decoded = await verifyIncomingFirebaseToken(token);
+      cleanupExpiredHandoffCodes();
+      const code = crypto.randomBytes(32).toString('hex');
+      webHandoffCodes.set(code, {
+        uid: decoded.uid,
+        email: normalizeEmail(decoded.email || ''),
+        expiresAt: Date.now() + WEB_HANDOFF_TTL_MS
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        code,
+        expiresInSeconds: 60
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/coa/auth/exchange-handoff') {
+      const body = await readJsonBody(req, 16 * 1024);
+      const code = cleanText(body && body.code, 128).toLowerCase();
+      cleanupExpiredHandoffCodes();
+      const entry = code ? webHandoffCodes.get(code) : null;
+      // Strictly single-use: delete immediately on lookup
+      if (code) webHandoffCodes.delete(code);
+      if (!entry || !entry.uid || entry.expiresAt <= Date.now()) {
+        return sendJson(res, 401, {
+          ok: false,
+          error: 'Handoff expired. Please sign in with Google.',
+          code: 'HANDOFF_EXPIRED'
+        });
+      }
+      const customToken = await firebaseAdmin.getAuth().createCustomToken(entry.uid);
+      return sendJson(res, 200, {
+        ok: true,
+        customToken
       });
     }
 

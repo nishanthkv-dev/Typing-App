@@ -383,6 +383,15 @@
     const API_BASE = 'https://typing-thalaiva-backend.onrender.com';
     const urlParams = new URLSearchParams(window.location.search);
     const highlightedModule = (urlParams.get('module') || '').trim();
+    const handoffCode = (urlParams.get('handoff') || '').trim();
+
+    // Immediately strip single-use handoff token from address bar & history
+    if (handoffCode && window.history && window.history.replaceState) {
+      urlParams.delete('handoff');
+      const cleanQs = urlParams.toString();
+      const cleanUrl = window.location.pathname + (cleanQs ? '?' + cleanQs : '') + window.location.hash;
+      window.history.replaceState(null, '', cleanUrl);
+    }
 
     firebase.initializeApp({
       apiKey: 'AIzaSyD3YiNnU5KESSmxD6L7dwh2lN6dwG7lgis',
@@ -570,6 +579,29 @@
     }
 
     firebase.auth().getRedirectResult().catch(() => {});
+
+    async function tryExchangeHandoff() {
+      if (!handoffCode) return;
+      showToast('Signing you in automatically...', true);
+      try {
+        const r = await fetch(`${API_BASE}/api/coa/auth/exchange-handoff`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: handoffCode })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.customToken) {
+          showToast(d.error || 'Handoff expired. Please sign in with Google.', false);
+          return;
+        }
+        await firebase.auth().signInWithCustomToken(d.customToken);
+        showToast('Signed in automatically from COA App!', true);
+      } catch (_) {
+        showToast('Handoff expired. Please sign in with Google.', false);
+      }
+    }
+
+    tryExchangeHandoff();
 
     function signOutUser() {
       firebase.auth().signOut();
