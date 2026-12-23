@@ -4,34 +4,87 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>Payment Status — COA Exam DoTE Prep | Typing Thalaiva</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
   <style>
-    :root { --navy: #05166E; --gold: #f59e0b; --bg: #eef2ff; }
+    :root {
+      --bg: #08070d;
+      --surface: rgba(18, 16, 28, 0.78);
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f8fafc;
+      --muted: #a1a1aa;
+      --lime: #c6ff00;
+      --violet: #8b5cf6;
+      --gold: #facc15;
+      --emerald: #34d399;
+      --rose: #fb7185;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: radial-gradient(circle at top, #e0e7ff 0%, #f1f5f9 60%); color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
-    .header { background: linear-gradient(135deg, var(--navy) 0%, #1e3a8a 100%); color: #fff; padding: 22px 16px 26px; text-align: center; box-shadow: 0 4px 18px rgba(5,22,110,0.22); }
-    .header img { height: 64px; width: auto; display: block; margin: 0 auto 8px; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.28)); }
-    .badge { display: inline-block; background: rgba(251,191,36,0.18); color: #fde68a; border: 1px solid rgba(251,191,36,0.35); border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; padding: 3px 10px; margin-bottom: 6px; }
-    .header h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
-    .header p { margin: 4px 0 0; font-size: 12px; color: #dbeafe; }
-    .wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 22px 14px 36px; }
-    .card { width: 100%; max-width: 450px; background: #fff; border: 1px solid #dbe4f3; border-radius: 24px; padding: 28px 22px; text-align: center; box-shadow: 0 14px 34px rgba(5,22,110,0.10); }
-    .icon { width: 70px; height: 70px; border-radius: 999px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 900; }
-    .icon-ok { background: #d1fae5; color: #059669; box-shadow: 0 0 0 6px #ecfdf5; }
-    .icon-err { background: #fee2e2; color: #dc2626; box-shadow: 0 0 0 6px #fef2f2; }
-    .icon-pend { background: #fef3c7; color: #d97706; box-shadow: 0 0 0 6px #fffbeb; }
-    h2 { margin: 0 0 8px; font-size: 21px; font-weight: 800; color: #0f172a; }
-    .desc { margin: 0 0 18px; font-size: 13.5px; line-height: 1.55; color: #475569; }
-    .meta { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; text-align: left; font-size: 12.5px; margin-bottom: 18px; word-break: break-word; }
-    .meta div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #e2e8f0; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+      font-family: 'Inter', system-ui, sans-serif; color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(540px circle at 20% 12%, rgba(139,92,246,0.22), transparent 60%),
+        radial-gradient(480px circle at 85% 20%, rgba(198,255,0,0.12), transparent 62%),
+        radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+      overflow-x: hidden;
+    }
+    h1, h2 { font-family: 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -0.02em; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .header {
+      padding: 20px 16px; text-align: center;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8, 7, 13, 0.78); backdrop-filter: blur(18px);
+    }
+    .header img { height: 52px; width: auto; display: block; margin: 0 auto 8px; filter: drop-shadow(0 4px 14px rgba(198,255,0,0.2)); }
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+      background: rgba(198,255,0,0.12); color: var(--lime); border: 1px solid rgba(198,255,0,0.35);
+      margin-bottom: 6px;
+    }
+    .header h1 { margin: 0; font-size: 20px; }
+    .header p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+    .wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 26px 16px 36px; }
+    .card {
+      width: 100%; max-width: 460px;
+      background: var(--surface); backdrop-filter: blur(20px);
+      border: 1px solid var(--border); border-radius: 26px;
+      padding: 30px 22px; text-align: center;
+      box-shadow: 0 22px 54px rgba(0,0,0,0.5);
+    }
+    .icon {
+      width: 72px; height: 72px; border-radius: 999px; margin: 0 auto 16px;
+      display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 900;
+    }
+    .icon-ok { background: rgba(52,211,153,0.16); color: var(--emerald); border: 1px solid rgba(52,211,153,0.45); }
+    .icon-err { background: rgba(251,113,133,0.16); color: var(--rose); border: 1px solid rgba(251,113,133,0.45); }
+    .icon-pend { background: rgba(250,204,21,0.14); color: var(--gold); border: 1px solid rgba(250,204,21,0.4); }
+    h2 { margin: 0 0 8px; font-size: 22px; }
+    .desc { margin: 0 0 18px; font-size: 13.5px; line-height: 1.55; color: #cbd5e1; }
+    .meta {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 16px; padding: 12px 14px; text-align: left; font-size: 12.5px;
+      margin-bottom: 18px; word-break: break-word;
+    }
+    .meta div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed rgba(255,255,255,0.08); }
     .meta div:last-child { border-bottom: 0; }
-    .meta span { color: #64748b; font-weight: 600; }
-    .meta strong { color: #0f172a; text-align: right; }
-    .btn { display: flex; align-items: center; justify-content: center; width: 100%; border: 0; border-radius: 14px; padding: 14px 16px; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; margin-bottom: 10px; transition: opacity .15s; }
-    .btn:active { opacity: 0.9; }
-    .btn-primary { background: linear-gradient(90deg, var(--navy), #1e40af); color: #fff; box-shadow: 0 4px 12px rgba(5,22,110,0.22); }
-    .btn-ghost { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
-    .spin { width: 32px; height: 32px; border: 4px solid #fde68a; border-top-color: #d97706; border-radius: 50%; animation: sp .9s linear infinite; margin: 0 auto; }
-    .foot { text-align: center; font-size: 11px; color: #64748b; padding: 0 14px 20px; line-height: 1.5; }
+    .meta span { color: var(--muted); font-weight: 600; }
+    .meta strong { text-align: right; }
+    .btn {
+      display: flex; align-items: center; justify-content: center; width: 100%;
+      min-height: 48px; border: 0; border-radius: 14px; padding: 12px 16px;
+      font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer;
+      margin-bottom: 10px; transition: transform .16s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-neon { background: linear-gradient(120deg, var(--lime), var(--gold)); color: #08070d; }
+    .btn-ghost { background: rgba(255,255,255,0.06); color: #fff; border: 1px solid var(--border); }
+    .spin { width: 32px; height: 32px; border: 4px solid rgba(250,204,21,0.25); border-top-color: var(--gold); border-radius: 50%; animation: sp .9s linear infinite; margin: 0 auto; }
+    .foot { text-align: center; font-size: 12px; color: var(--muted); padding: 0 14px 22px; line-height: 1.5; }
     @keyframes sp { to { transform: rotate(360deg); } }
   </style>
 </head>
@@ -53,7 +106,7 @@
 
   <footer class="foot">
     Secured by <strong>PhonePe</strong> • Powered by <strong>K V N Techno Labs</strong><br />
-    Helpline: +91 93845 10098
+    Helpline: <span class="mono">+91 93845 10098</span>
   </footer>
 
   <script>
@@ -61,7 +114,6 @@
     const params = new URLSearchParams(window.location.search);
     const txnId = (params.get('txnId') || params.get('merchantOrderId') || params.get('orderId') || '').trim();
     const moduleKey = (params.get('moduleKey') || '').trim();
-    const hintStatus = (params.get('status') || params.get('state') || '').trim().toUpperCase();
     const MODULE_NAMES = {
       complete_pass: 'All-in-One COA Mastery Pass (Theory + Quiz + Practical + FREE PDF)',
       theory_quiz_combo: 'COA Theory + Quiz Combo (Incl. FREE Theory Book PDF)',
@@ -101,11 +153,11 @@
         <p class="desc"><strong>${esc(name)}</strong> is now unlocked permanently on your account. A receipt has been emailed to you.</p>
         <div class="meta">
           <div><span>Course</span><strong>${esc(name)}</strong></div>
-          <div><span>Amount Paid</span><strong style="color:#059669;">₹${esc(p.amount)}</strong></div>
-          <div><span>Status</span><strong style="color:#059669;">SUCCESSFUL</strong></div>
-          <div><span>Transaction ID</span><strong>${esc(p.txnId)}</strong></div>
+          <div><span>Amount Paid</span><strong class="mono" style="color:var(--emerald);">₹${esc(p.amount)}</strong></div>
+          <div><span>Status</span><strong class="mono" style="color:var(--emerald);">SUCCESSFUL</strong></div>
+          <div><span>Transaction ID</span><strong class="mono">${esc(p.txnId)}</strong></div>
         </div>
-        <a class="btn btn-primary" href="${esc(deepLink)}">Return to COA App</a>
+        <a class="btn btn-neon" href="${esc(deepLink)}">Open COA App &amp; Unlock Now →</a>
         <a class="btn btn-ghost" href="./coa-buy-course.html">Back to COA Courses</a>
         <p class="desc" style="font-size:12px;margin:4px 0 0;">Opening the <strong>COA Exam DoTE Prep</strong> app automatically on Android...</p>
       `;
@@ -118,9 +170,9 @@
         <div class="icon icon-err">✕</div>
         <h2>Payment Was Cancelled</h2>
         <p class="desc">${esc(reason || 'Payment was cancelled — no course was unlocked. Try again anytime.')}</p>
-        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div><div><span>Status</span><strong style="color:#dc2626;">CANCELLED / FAILED</strong></div><div><span>Course Access</span><strong style="color:#475569;">Locked (No Charge)</strong></div></div>` : ''}
-        <a class="btn btn-primary" href="./coa-buy-course.html">Try Payment Again</a>
-        <a class="btn btn-ghost" href="${esc(deepLink)}">Return to COA App</a>
+        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--rose);">CANCELLED / FAILED</strong></div><div><span>Course Access</span><strong style="color:var(--muted);">Locked (No Charge)</strong></div></div>` : ''}
+        <a class="btn btn-neon" href="./coa-buy-course.html">Try Payment Again</a>
+        <a class="btn btn-ghost" href="${esc(deepLink)}">Open COA App</a>
       `;
     }
 
@@ -129,14 +181,13 @@
         <div class="icon icon-pend">⏳</div>
         <h2>Payment Pending</h2>
         <p class="desc">We haven't received a final confirmation from PhonePe yet. If you pressed Back or cancelled, no course was unlocked and no amount was charged.</p>
-        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong>${esc(txnId)}</strong></div><div><span>Status</span><strong style="color:#b45309;">VERIFYING</strong></div></div>` : ''}
-        <button class="btn btn-primary" onclick="verifyNow(true)">Refresh Payment Status</button>
+        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--gold);">VERIFYING</strong></div></div>` : ''}
+        <button class="btn btn-neon" onclick="verifyNow(true)">Refresh Payment Status</button>
         <a class="btn btn-ghost" href="./coa-buy-course.html">Back to COA Courses</a>
       `;
     }
 
     async function verifyNow(manual) {
-      // Security: NEVER trust URL status=PAID or status=CANCELLED — always verify server-side when txnId is present
       if (!txnId || !txnId.startsWith('COA_')) {
         renderFailed('Payment was cancelled — no course was unlocked. Try again anytime.');
         return;
