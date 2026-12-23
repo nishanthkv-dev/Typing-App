@@ -114,6 +114,13 @@
     const params = new URLSearchParams(window.location.search);
     const txnId = (params.get('txnId') || params.get('merchantOrderId') || params.get('orderId') || '').trim();
     const moduleKey = (params.get('moduleKey') || '').trim();
+    const appParam = (params.get('app') || '').trim().toLowerCase();
+    // Strictly distinguish COA App vs Typing App so each payment returns to the right installed app
+    const isTypingApp = appParam === 'typing' || (Boolean(txnId) && !txnId.startsWith('COA_') && appParam !== 'coa');
+    const targetAppLabel = isTypingApp ? 'Typing Thalaiva App' : 'COA Exam DoTE Prep';
+    const targetPackage = isTypingApp ? 'in.srikalaimagal.typingthalaiva' : 'com.typingthalaiva.coaprep';
+    const targetScheme = isTypingApp ? 'typingthalaiva' : 'coaprep';
+
     const MODULE_NAMES = {
       complete_pass: 'All-in-One COA Mastery Pass (Theory + Quiz + Practical + FREE PDF)',
       theory_quiz_combo: 'COA Theory + Quiz Combo (Incl. FREE Theory Book PDF)',
@@ -127,26 +134,31 @@
       return String(v || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
 
-    function buildDeepLink(statusVal, modKeyVal) {
+    function buildDeepLink(statusVal, modKeyVal, useAndroidIntent) {
       const qs = new URLSearchParams();
       if (txnId) qs.set('txnId', txnId);
       if (modKeyVal || moduleKey) qs.set('moduleKey', modKeyVal || moduleKey);
       if (statusVal) qs.set('status', statusVal);
-      return `coaprep://payment-return?${qs.toString()}`;
+      qs.set('app', isTypingApp ? 'typing' : 'coa');
+      if (useAndroidIntent && /Android/i.test(navigator.userAgent || '')) {
+        return `intent://payment-return?${qs.toString()}#Intent;scheme=${targetScheme};package=${targetPackage};end`;
+      }
+      return `${targetScheme}://payment-return?${qs.toString()}`;
     }
 
-    function maybeAutoReturnToApp(deepLinkUrl) {
+    function maybeAutoReturnToApp(statusVal, modKeyVal) {
       if (/Android/i.test(navigator.userAgent || '')) {
+        const intentUrl = buildDeepLink(statusVal, modKeyVal, true);
         setTimeout(() => {
-          try { window.location.href = deepLinkUrl; } catch (_) {}
-        }, 2000);
+          try { window.location.href = intentUrl; } catch (_) {}
+        }, 1200);
       }
     }
 
     function renderPaid(p) {
       const modKey = p.moduleKey || moduleKey;
-      const name = MODULE_NAMES[modKey] || 'COA Course';
-      const deepLink = buildDeepLink('PAID', modKey);
+      const name = MODULE_NAMES[modKey] || (isTypingApp ? 'Typing Thalaiva Course' : 'COA Course');
+      const deepLink = buildDeepLink('PAID', modKey, true);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-ok">✓</div>
         <h2>Payment Successful!</h2>
@@ -157,33 +169,34 @@
           <div><span>Status</span><strong class="mono" style="color:var(--emerald);">SUCCESSFUL</strong></div>
           <div><span>Transaction ID</span><strong class="mono">${esc(p.txnId)}</strong></div>
         </div>
-        <a class="btn btn-neon" href="${esc(deepLink)}">Open COA App &amp; Unlock Now →</a>
-        <a class="btn btn-ghost" href="./coa-buy-course.html">Back to COA Courses</a>
-        <p class="desc" style="font-size:12px;margin:4px 0 0;">Opening the <strong>COA Exam DoTE Prep</strong> app automatically on Android...</p>
+        <a class="btn btn-neon" href="${esc(deepLink)}">Open ${esc(targetAppLabel)} &amp; Unlock →</a>
+        <a class="btn btn-ghost" href="${isTypingApp ? 'https://typing-thalaiva-backend.onrender.com/courses' : './coa-buy-course.html'}">Back to Courses</a>
+        <p class="desc" style="font-size:12px;margin:4px 0 0;">Redirecting back to <strong>${esc(targetAppLabel)}</strong> automatically...</p>
       `;
-      maybeAutoReturnToApp(deepLink);
+      maybeAutoReturnToApp('PAID', modKey);
     }
 
     function renderFailed(reason) {
-      const deepLink = buildDeepLink('CANCELLED', moduleKey);
+      const deepLink = buildDeepLink('CANCELLED', moduleKey, true);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-err">✕</div>
         <h2>Payment Was Cancelled</h2>
         <p class="desc">${esc(reason || 'Payment was cancelled — no course was unlocked. Try again anytime.')}</p>
         ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--rose);">CANCELLED / FAILED</strong></div><div><span>Course Access</span><strong style="color:var(--muted);">Locked (No Charge)</strong></div></div>` : ''}
-        <a class="btn btn-neon" href="./coa-buy-course.html">Try Payment Again</a>
-        <a class="btn btn-ghost" href="${esc(deepLink)}">Open COA App</a>
+        <a class="btn btn-neon" href="${isTypingApp ? 'https://typing-thalaiva-backend.onrender.com/courses' : './coa-buy-course.html'}">Try Payment Again</a>
+        <a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>
       `;
     }
 
     function renderPending() {
+      const deepLink = buildDeepLink('PENDING', moduleKey, true);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-pend">⏳</div>
         <h2>Payment Pending</h2>
         <p class="desc">We haven't received a final confirmation from PhonePe yet. If you pressed Back or cancelled, no course was unlocked and no amount was charged.</p>
         ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--gold);">VERIFYING</strong></div></div>` : ''}
         <button class="btn btn-neon" onclick="verifyNow(true)">Refresh Payment Status</button>
-        <a class="btn btn-ghost" href="./coa-buy-course.html">Back to COA Courses</a>
+        <a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>
       `;
     }
 
