@@ -381,6 +381,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script>
     const API_BASE = 'https://typing-thalaiva-backend.onrender.com';
+    // Non-blocking Render warm-up ping so cold starts finish before user taps Pay
+    fetch(`${API_BASE}/api/health`, { method: 'GET', cache: 'no-store' }).catch(() => {});
     const urlParams = new URLSearchParams(window.location.search);
     const highlightedModule = (urlParams.get('module') || '').trim();
     const handoffCode = (urlParams.get('handoff') || '').trim();

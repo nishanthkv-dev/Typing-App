@@ -158,7 +158,9 @@
     function renderPaid(p) {
       const modKey = p.moduleKey || moduleKey;
       const name = MODULE_NAMES[modKey] || (isTypingApp ? 'Typing Thalaiva Course' : 'COA Course');
+      const isAndroid = /Android/i.test(navigator.userAgent || '');
       const deepLink = buildDeepLink('PAID', modKey, true);
+      const backCoursesUrl = isTypingApp ? 'https://typing-thalaiva-backend.onrender.com/courses' : './coa-buy-course.html';
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-ok">✓</div>
         <h2>Payment Successful!</h2>
@@ -169,11 +171,18 @@
           <div><span>Status</span><strong class="mono" style="color:var(--emerald);">SUCCESSFUL</strong></div>
           <div><span>Transaction ID</span><strong class="mono">${esc(p.txnId)}</strong></div>
         </div>
-        <a class="btn btn-neon" href="${esc(deepLink)}">Open ${esc(targetAppLabel)} &amp; Unlock →</a>
-        <a class="btn btn-ghost" href="${isTypingApp ? 'https://typing-thalaiva-backend.onrender.com/courses' : './coa-buy-course.html'}">Back to Courses</a>
-        <p class="desc" style="font-size:12px;margin:4px 0 0;">Redirecting back to <strong>${esc(targetAppLabel)}</strong> automatically...</p>
+        ${isAndroid
+          ? `<a class="btn btn-neon" href="${esc(deepLink)}">Open ${esc(targetAppLabel)} &amp; Unlock →</a>
+             <a class="btn btn-ghost" href="${backCoursesUrl}">Back to Courses</a>
+             <p class="desc" style="font-size:12px;margin:4px 0 0;">Redirecting back to <strong>${esc(targetAppLabel)}</strong> automatically...</p>`
+          : `<div class="meta" style="border-color:rgba(52,211,153,0.4);background:rgba(52,211,153,0.08);text-align:center;">
+               <strong style="color:var(--emerald);display:block;">Course Unlocked!</strong>
+               <span style="color:#e2e8f0;font-size:12.5px;">Open <strong>${esc(targetAppLabel)}</strong> on your Android phone and sign in with the same Google account.</span>
+             </div>
+             <a class="btn btn-neon" href="${backCoursesUrl}">Back to Courses</a>`
+        }
       `;
-      maybeAutoReturnToApp('PAID', modKey);
+      if (isAndroid) maybeAutoReturnToApp('PAID', modKey);
     }
 
     function renderFailed(reason) {
