@@ -447,19 +447,88 @@ function createServer(options = {}) {
     // -----------------------------------------------------------------------
     // WEBSITE STUDENT PORTAL & SHARED BRAND ASSETS
     // -----------------------------------------------------------------------
-    // If PhonePe bridge redirects a COA_ order back to /courses, route cleanly to the COA payment return page
-    if (method === 'GET' && (pathname === '/courses' || pathname === '/api/payments/phonepe/redirect')) {
-      const maybeTxn = String(
+    // If PhonePe bridge redirects a COA_ order back to /courses, /api/payments/phonepe/redirect, or /api/coa/payments/return,
+    // immediately 302 redirect to the standalone COA payment return page (NEVER leave a COA buyer on Typing App /courses)
+    if (
+      (method === 'GET' || method === 'POST') &&
+      (pathname === '/courses' || pathname === '/api/payments/phonepe/redirect' || pathname === '/api/coa/payments/return')
+    ) {
+      let maybeTxn = String(
         parsedUrl.searchParams.get('txnId') ||
         parsedUrl.searchParams.get('merchantOrderId') ||
         parsedUrl.searchParams.get('orderId') ||
         parsedUrl.searchParams.get('merchantTransactionId') ||
+        parsedUrl.searchParams.get('transactionId') ||
+        parsedUrl.searchParams.get('txId') ||
+        parsedUrl.searchParams.get('order_id') ||
         ''
       ).trim();
+      let statusParam = String(parsedUrl.searchParams.get('status') || parsedUrl.searchParams.get('state') || '').trim();
+      const moduleKeyParam = String(parsedUrl.searchParams.get('moduleKey') || '').trim();
+
+      if (!maybeTxn && method === 'POST') {
+        try {
+          const rawBody = await new Promise((resolve, reject) => {
+            const chunks = [];
+            let size = 0;
+            req.on('data', (chunk) => {
+              size += chunk.length;
+              if (size > 64 * 1024) {
+                reject(new Error('Body too large'));
+                return;
+              }
+              chunks.push(chunk);
+            });
+            req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+            req.on('error', reject);
+          });
+          let parsedBody = {};
+          if (rawBody.trim().startsWith('{')) {
+            parsedBody = JSON.parse(rawBody);
+          } else if (rawBody) {
+            const form = new URLSearchParams(rawBody);
+            for (const [k, v] of form.entries()) parsedBody[k] = v;
+          }
+          if (parsedBody.response && typeof parsedBody.response === 'string') {
+            try {
+              const dec = JSON.parse(Buffer.from(parsedBody.response, 'base64').toString('utf8'));
+              const inner = (dec && dec.data) || dec || {};
+              parsedBody = { ...inner, ...parsedBody };
+            } catch (_) {}
+          }
+          maybeTxn = String(
+            parsedBody.txnId ||
+            parsedBody.merchantOrderId ||
+            parsedBody.orderId ||
+            parsedBody.merchantTransactionId ||
+            parsedBody.transactionId ||
+            parsedBody.txId ||
+            ''
+          ).trim();
+          if (!statusParam) {
+            statusParam = String(parsedBody.status || parsedBody.state || parsedBody.code || '').trim();
+          }
+        } catch (_) {}
+      }
+
+      if (!maybeTxn) {
+        const refHeader = String(req.headers.referer || req.headers.referrer || '');
+        const refMatch = refHeader.match(/\b(COA_[A-Za-z0-9_-]+)\b/);
+        if (refMatch) maybeTxn = refMatch[1];
+      }
+
       if (maybeTxn.startsWith('COA_')) {
-        const statusParam = String(parsedUrl.searchParams.get('status') || parsedUrl.searchParams.get('state') || '').trim();
-        const target = `https://typing-app-docs.vercel.app/coa-payment-return.html?txnId=${encodeURIComponent(maybeTxn)}${statusParam ? `&status=${encodeURIComponent(statusParam)}` : ''}`;
+        const qs = new URLSearchParams();
+        qs.set('txnId', maybeTxn);
+        if (moduleKeyParam) qs.set('moduleKey', moduleKeyParam);
+        if (statusParam) qs.set('status', statusParam);
+        const target = `https://typing-app-docs.vercel.app/coa-payment-return.html?${qs.toString()}`;
         res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      if (pathname === '/api/coa/payments/return') {
+        res.writeHead(302, { Location: 'https://typing-app-docs.vercel.app/coa-payment-return.html', 'Cache-Control': 'no-store' });
         res.end();
         return;
       }

@@ -110,7 +110,11 @@ async function initiatePhonePePayment({
 }) {
   const checkoutMsg = message || 'Course Enrollment - Typing Thalaiva';
   if (config.phonepeBridgeUrl && config.phonepeBridgeSecret) {
-    const resolvedRedirectUrl = redirectUrl || `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/courses`;
+    const isCoaOrder = String(merchantOrderId || '').startsWith('COA_');
+    const defaultReturn = isCoaOrder
+      ? `https://typing-app-docs.vercel.app/coa-payment-return.html?txnId=${encodeURIComponent(merchantOrderId)}`
+      : `${config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com'}/courses`;
+    const resolvedRedirectUrl = redirectUrl || defaultReturn;
     const resp = await fetchBridgeWithRetry(
       fetchImpl,
       `${config.phonepeBridgeUrl}/api/payment/phonepe/bridge/initiate`,
@@ -124,6 +128,9 @@ async function initiatePhonePePayment({
           merchantOrderId,
           amountPaise: Math.round(Number(amountPaise)),
           returnUrl: resolvedRedirectUrl,
+          redirectUrl: resolvedRedirectUrl,
+          redirectMode: 'REDIRECT',
+          callbackUrl: callbackUrl || undefined,
           message: checkoutMsg
         })
       }
