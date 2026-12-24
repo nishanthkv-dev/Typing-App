@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Unlock Your TN DoTE COA Course — Typing Thalaiva</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,7 +23,7 @@
       --rose: #fb7185;
     }
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; overflow-x: hidden; }
     body {
       margin: 0;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -36,6 +36,7 @@
       color: var(--text);
       overflow-x: hidden;
       min-height: 100vh;
+      min-height: 100dvh;
     }
     h1, h2, h3 { font-family: 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -0.025em; margin: 0; }
     .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
@@ -105,7 +106,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 240px;
+      max-width: min(240px, 52vw);
     }
     .pill-btn {
       display: inline-flex;
@@ -199,7 +200,8 @@
     .pill-food { background: rgba(250, 204, 21, 0.16); color: #fde68a; border: 1px solid rgba(250, 204, 21, 0.42); }
     .pill-emerald { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
 
-    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; min-width: 0; }
+    .card-top h2, .card-top h3 { min-width: 0; overflow-wrap: break-word; }
     .card-hero h2 { font-size: clamp(1.25rem, 3.2vw, 1.55rem); line-height: 1.2; color: #fff; }
     .card h3 { font-size: 1.08rem; line-height: 1.25; color: #fff; }
     .price-badge {
@@ -274,11 +276,22 @@
     }
     .foot-links a:hover { color: var(--gold-soft); }
 
-    @media (max-width: 780px) {
+    @media (max-width: 900px) {
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 639px) {
       .grid-3 { grid-template-columns: 1fr; }
-      .hero { padding: 20px 0 14px; }
-      .card-hero { padding: 20px; }
+      .hero { padding: 18px 0 12px; }
+      .card-hero { padding: 18px 16px; }
+      .card { padding: 18px 16px; }
       .price-hero { font-size: 21px; }
+    }
+    @media (max-width: 380px) {
+      .auth-pill { border-radius: 18px; padding: 8px 10px; width: 100%; justify-content: center; }
+      .auth-pill > div { flex-wrap: wrap; justify-content: center; width: 100%; }
+      .auth-pill-text { max-width: 100%; }
+      .card-top { flex-wrap: wrap; }
+      .foot-links a { min-height: 44px; }
     }
   </style>
 </head>
