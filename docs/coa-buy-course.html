@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-  <title>Typing Thalaiva — COA Exam DoTE Prep &amp; Courses</title>
+  <title>Unlock Your TN DoTE COA Course — Typing Thalaiva</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #08070d;
-      --surface: rgba(18, 16, 28, 0.72);
-      --surface-solid: #110f1b;
-      --border: rgba(255, 255, 255, 0.1);
+      --navy: #05166e;
+      --navy-2: #0f258f;
+      --surface: rgba(18, 16, 28, 0.82);
+      --border: rgba(255, 255, 255, 0.11);
       --text: #f8fafc;
       --muted: #a1a1aa;
-      --lime: #c6ff00;
-      --violet: #8b5cf6;
-      --gold: #facc15;
-      --emerald: #34d399;
+      --gold: #f59e0b;
+      --gold-soft: #facc15;
+      --emerald: #10b981;
+      --emerald-soft: #34d399;
       --rose: #fb7185;
     }
     * { box-sizing: border-box; }
@@ -28,222 +29,217 @@
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: var(--bg);
       background-image:
-        radial-gradient(600px circle at 12% 8%, rgba(139, 92, 246, 0.22), transparent 60%),
-        radial-gradient(520px circle at 88% 18%, rgba(198, 255, 0, 0.12), transparent 62%),
-        radial-gradient(480px circle at 50% 90%, rgba(250, 204, 21, 0.08), transparent 60%),
-        radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-      background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+        radial-gradient(640px circle at 50% 0%, rgba(5, 22, 110, 0.55), transparent 62%),
+        radial-gradient(480px circle at 85% 20%, rgba(245, 158, 11, 0.14), transparent 60%),
+        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
       color: var(--text);
       overflow-x: hidden;
       min-height: 100vh;
     }
-    h1, h2, h3 { font-family: 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -0.025em; }
+    h1, h2, h3 { font-family: 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -0.025em; margin: 0; }
     .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
     a { color: inherit; }
-    :focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; border-radius: 10px; }
+    :focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 2px; border-radius: 10px; }
 
-    /* Sticky Glass Navbar */
-    .nav {
-      position: sticky; top: 0; z-index: 40;
-      background: rgba(8, 7, 13, 0.8);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-bottom: 1px solid var(--border);
-    }
-    .nav-inner {
-      max-width: 1120px; margin: 0 auto; padding: 12px 18px;
-      display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; min-width: 0; }
-    .brand img { height: 38px; width: auto; filter: drop-shadow(0 2px 10px rgba(198,255,0,0.22)); }
-    .brand-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px; line-height: 1.1; }
-    .brand-sub { font-size: 11px; color: var(--muted); }
-    .nav-links { display: flex; align-items: center; gap: 6px; }
-    .nav-links a {
-      text-decoration: none; font-size: 13px; font-weight: 600; color: #d4d4d8;
-      padding: 10px 14px; border-radius: 10px; transition: background .18s, color .18s;
-      min-height: 44px; display: inline-flex; align-items: center;
-    }
-    .nav-links a:hover { background: rgba(255,255,255,0.08); color: #fff; }
-    .menu-btn {
-      display: none; min-width: 44px; min-height: 44px;
-      border-radius: 12px; border: 1px solid var(--border);
-      background: rgba(255,255,255,0.06); color: #fff; font-size: 20px; cursor: pointer;
-    }
-    .mobile-drawer {
-      display: none; padding: 10px 18px 16px;
-      border-top: 1px solid var(--border);
-      background: rgba(12, 10, 20, 0.96);
-    }
-    .mobile-drawer.open { display: grid; gap: 6px; }
-    .mobile-drawer a {
-      text-decoration: none; padding: 12px 14px; border-radius: 12px;
-      font-weight: 600; font-size: 14px; background: rgba(255,255,255,0.04);
-      min-height: 44px; display: flex; align-items: center;
-    }
+    .container { max-width: 960px; margin: 0 auto; padding: 0 16px; }
 
-    .container { max-width: 1120px; margin: 0 auto; padding: 0 18px; }
-
-    /* Hero */
-    .hero { padding: 48px 0 32px; text-align: center; }
-    .eyebrow {
-      display: inline-flex; align-items: center; gap: 8px;
-      background: rgba(198,255,0,0.1); border: 1px solid rgba(198,255,0,0.35);
-      color: var(--lime); padding: 6px 14px; border-radius: 999px;
-      font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    /* Ultra-Minimal COA-Only Header */
+    .hero {
+      padding: 28px 0 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-mark img {
+      height: 44px;
+      width: auto;
+      filter: drop-shadow(0 4px 14px rgba(250, 204, 21, 0.25));
+    }
+    .brand-mark span {
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      font-size: 16px;
+      color: #e2e8f0;
+      letter-spacing: -0.01em;
     }
     .hero h1 {
-      margin: 18px auto 0; max-width: 780px;
-      font-size: clamp(2.1rem, 5.8vw, 3.6rem); line-height: 1.05;
-      background: linear-gradient(120deg, #ffffff 15%, #e9d5ff 55%, var(--lime) 100%);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
+      font-size: clamp(1.65rem, 4.8vw, 2.5rem);
+      line-height: 1.1;
+      color: #fff;
+      max-width: 680px;
     }
-    .hero p {
-      margin: 16px auto 0; max-width: 600px;
-      font-size: clamp(0.95rem, 2.2vw, 1.08rem); line-height: 1.6; color: #cbd5e1;
+    .trust-bar {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      line-height: 1.5;
     }
-    .hero-cta {
-      margin-top: 26px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px;
+
+    /* Compact Google Account Pill */
+    .auth-pill {
+      margin-top: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 6px 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      max-width: 100%;
     }
-    .trust-row {
-      margin-top: 22px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+    .auth-pill-text {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #e2e8f0;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 240px;
     }
-    .trust-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      font-size: 12px; font-weight: 600; color: #e2e8f0;
-      padding: 7px 12px; border-radius: 999px;
-      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 36px;
+      padding: 0 14px;
+      border-radius: 999px;
+      font-family: 'Inter', sans-serif;
+      font-size: 12.5px;
+      font-weight: 800;
+      border: 0;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform .15s ease, opacity .15s ease;
     }
+    .pill-btn:active { transform: scale(0.97); }
+    .pill-btn-google { background: #fff; color: #0f172a; }
+    .pill-btn-ghost { background: rgba(255, 255, 255, 0.1); color: #f8fafc; border: 1px solid rgba(255,255,255,0.12); }
 
     /* Buttons */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      min-height: 48px; padding: 12px 22px; border-radius: 14px;
-      font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 800;
-      text-decoration: none; border: 0; cursor: pointer;
-      transition: transform .16s ease, box-shadow .2s ease, background .2s ease;
+      min-height: 50px; padding: 12px 20px; border-radius: 14px;
+      font-family: 'Inter', sans-serif; font-size: 14.5px; font-weight: 800;
+      text-decoration: none; border: 0; cursor: pointer; width: 100%;
+      transition: transform .16s ease, box-shadow .2s ease, opacity .2s ease;
     }
-    .btn:active { transform: scale(0.98); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-block { width: 100%; }
-    .btn-neon {
-      background: linear-gradient(120deg, var(--lime) 0%, var(--gold) 100%);
-      color: #08070d;
-      box-shadow: 0 8px 28px rgba(198, 255, 0, 0.25);
+    .btn:active { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-gold {
+      background: linear-gradient(120deg, #facc15 0%, #f59e0b 100%);
+      color: var(--navy);
+      box-shadow: 0 10px 26px rgba(245, 158, 11, 0.3);
     }
-    .btn-neon:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(198, 255, 0, 0.38); }
-    .btn-violet {
-      background: linear-gradient(120deg, var(--violet) 0%, #6366f1 100%);
+    .btn-gold:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(245, 158, 11, 0.42); }
+    .btn-navy {
+      background: linear-gradient(120deg, var(--navy-2) 0%, #1d4ed8 100%);
       color: #fff;
-      box-shadow: 0 8px 24px rgba(139, 92, 246, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.14);
     }
-    .btn-violet:hover:not(:disabled) { transform: translateY(-2px); }
+    .btn-navy:hover:not(:disabled) { transform: translateY(-2px); }
     .btn-ghost {
-      background: rgba(255,255,255,0.06); color: #fff;
+      background: rgba(255, 255, 255, 0.06);
+      color: #f1f5f9;
       border: 1px solid var(--border);
     }
-    .btn-ghost:hover:not(:disabled) { background: rgba(255,255,255,0.12); transform: translateY(-1px); }
-    .btn-google {
-      background: #fff; color: #0f172a;
-      box-shadow: 0 6px 20px rgba(255,255,255,0.12);
-    }
+    .btn-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.11); }
 
-    /* Glass Bento Auth Box */
-    .auth-box {
-      max-width: 680px; margin: 12px auto 34px;
-      background: var(--surface);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid var(--border);
-      border-radius: 22px; padding: 18px 20px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
-    }
-    .user-meta { min-width: 0; }
-    .user-name { font-weight: 800; font-size: 15px; }
-    .user-email { font-size: 12.5px; color: var(--muted); word-break: break-word; }
-
-    /* Bento Grid */
-    .bento-grid {
-      display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 16px;
-      margin-bottom: 34px;
-    }
+    /* Cards Grid */
+    .cards-wrap { padding: 8px 0 36px; }
     .card {
       position: relative;
       background: var(--surface);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--border);
-      border-radius: 24px; padding: 22px;
-      display: flex; flex-direction: column;
-      transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+      border-radius: 24px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
     }
     .card:hover {
-      transform: translateY(-4px);
-      border-color: rgba(198,255,0,0.4);
-      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+      border-color: rgba(250, 204, 21, 0.45);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.45);
     }
-    .span-12 { grid-column: span 12; }
-    .span-6 { grid-column: span 6; }
-    .span-4 { grid-column: span 4; }
     .card-hero {
-      background: linear-gradient(145deg, rgba(139,92,246,0.22) 0%, rgba(17,15,27,0.92) 55%, rgba(198,255,0,0.10) 100%);
-      border: 1.5px solid rgba(198,255,0,0.5);
-      box-shadow: 0 20px 50px rgba(139,92,246,0.16);
+      background: linear-gradient(145deg, #05166e 0%, #0b1f7a 52%, #13122a 100%);
+      border: 2px solid var(--gold);
+      box-shadow: 0 22px 54px rgba(5, 22, 110, 0.55), 0 0 0 1px rgba(250, 204, 21, 0.2);
+      padding: 24px;
     }
-    .card-highlight { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(250,204,21,0.35), 0 18px 42px rgba(0,0,0,0.5); }
+    .card-highlight {
+      border-color: var(--gold-soft);
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35), 0 18px 42px rgba(0, 0, 0, 0.5);
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
 
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
     .pill {
       display: inline-flex; align-items: center; gap: 5px;
       padding: 4px 10px; border-radius: 999px;
-      font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.03em;
     }
-    .pill-lime { background: rgba(198,255,0,0.15); color: var(--lime); border: 1px solid rgba(198,255,0,0.35); }
-    .pill-gold { background: rgba(250,204,21,0.14); color: var(--gold); border: 1px solid rgba(250,204,21,0.35); }
-    .pill-emerald { background: rgba(52,211,153,0.14); color: var(--emerald); border: 1px solid rgba(52,211,153,0.35); }
-    .pill-violet { background: rgba(139,92,246,0.18); color: #ddd6fe; border: 1px solid rgba(139,92,246,0.4); }
+    .pill-crown { background: var(--gold); color: var(--navy); text-transform: uppercase; }
+    .pill-food { background: rgba(250, 204, 21, 0.16); color: #fde68a; border: 1px solid rgba(250, 204, 21, 0.42); }
+    .pill-emerald { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
 
     .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-    .card h2 { margin: 0; font-size: clamp(1.15rem, 2.5vw, 1.45rem); line-height: 1.2; }
+    .card-hero h2 { font-size: clamp(1.25rem, 3.2vw, 1.55rem); line-height: 1.2; color: #fff; }
+    .card h3 { font-size: 1.08rem; line-height: 1.25; color: #fff; }
     .price-badge {
       padding: 6px 12px; border-radius: 12px;
-      font-size: 18px; font-weight: 800; white-space: nowrap;
-      background: rgba(255,255,255,0.08); color: #fff; border: 1px solid var(--border);
+      font-size: 19px; font-weight: 800; white-space: nowrap;
+      background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--border);
     }
-    .price-hero { background: rgba(198,255,0,0.16); color: var(--lime); border-color: rgba(198,255,0,0.45); }
+    .price-hero {
+      font-size: 24px;
+      background: rgba(250, 204, 21, 0.18);
+      color: var(--gold-soft);
+      border-color: rgba(250, 204, 21, 0.5);
+    }
     .unlocked-badge {
       padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 800;
-      background: rgba(52,211,153,0.16); color: var(--emerald); border: 1px solid rgba(52,211,153,0.4);
+      background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45);
+      white-space: nowrap;
     }
-    .sub { margin: 10px 0 14px; font-size: 13.5px; line-height: 1.55; color: #cbd5e1; }
-    .features { margin: 0 0 18px; padding: 0; list-style: none; font-size: 13px; line-height: 1.6; color: #e2e8f0; flex: 1; }
-    .features li { display: flex; gap: 8px; margin-bottom: 6px; }
+
+    .sub { margin: 8px 0 14px; font-size: 13px; line-height: 1.5; color: #cbd5e1; }
+    .features { margin: 0 0 18px; padding: 0; list-style: none; font-size: 13px; line-height: 1.55; color: #f1f5f9; flex: 1; }
+    .features li { display: flex; gap: 8px; margin-bottom: 6px; align-items: flex-start; }
+    .features .chk { color: var(--emerald-soft); font-weight: 800; flex-shrink: 0; }
     .features li.con { color: #71717a; }
-    .section-title {
-      font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
-      color: var(--muted); margin: 8px 0 14px;
+    .hero-trust {
+      margin-top: 10px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #bfdbfe;
     }
 
-    /* Animated Metrics Strip */
-    .metrics {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
-      margin: 26px 0 40px;
-    }
-    .metric {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
-      padding: 16px; text-align: center;
-    }
-    .metric-val { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 800; color: var(--lime); }
-    .metric-lbl { margin-top: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
-
-    /* Typing App Companion Banner */
-    .companion-card {
-      background: linear-gradient(125deg, rgba(139,92,246,0.18), rgba(18,16,28,0.88));
-      border: 1px solid rgba(139,92,246,0.35); border-radius: 24px; padding: 24px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;
-      margin-bottom: 40px;
+    .section-label {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 22px 0 12px;
+      text-align: center;
     }
 
     /* Toast */
@@ -253,114 +249,63 @@
     }
     .toast {
       background: #141222; color: #fff; border: 1px solid var(--border);
-      border-left: 4px solid var(--lime);
+      border-left: 4px solid var(--gold);
       border-radius: 14px; padding: 12px 16px; font-size: 13px; font-weight: 600;
-      box-shadow: 0 14px 30px rgba(0,0,0,0.5);
-      animation: slideIn .22s ease;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
+      animation: slideIn .2s ease;
     }
     .toast.err { border-left-color: var(--rose); }
-    @keyframes slideIn { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes slideIn { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 
     /* Footer */
     footer {
-      border-top: 1px solid var(--border); padding: 26px 18px 40px;
-      text-align: center; font-size: 12.5px; color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding: 20px 16px 32px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
     }
     .foot-links {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 18px; margin: 12px 0;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin: 10px 0;
     }
-    .foot-links a { text-decoration: none; font-weight: 600; color: #d4d4d8; min-height: 44px; display: inline-flex; align-items: center; }
-    .foot-links a:hover { color: var(--lime); }
+    .foot-links a {
+      text-decoration: none; font-weight: 600; color: #d4d4d8;
+      min-height: 36px; display: inline-flex; align-items: center;
+    }
+    .foot-links a:hover { color: var(--gold-soft); }
 
-    @media (max-width: 860px) {
-      .span-6, .span-4 { grid-column: span 12; }
-      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 720px) {
-      .nav-links { display: none; }
-      .menu-btn { display: inline-flex; align-items: center; justify-content: center; }
-      .hero { padding: 34px 0 22px; }
-      .auth-box { flex-direction: column; align-items: stretch; text-align: center; }
+    @media (max-width: 780px) {
+      .grid-3 { grid-template-columns: 1fr; }
+      .hero { padding: 20px 0 14px; }
+      .card-hero { padding: 20px; }
+      .price-hero { font-size: 21px; }
     }
   </style>
 </head>
 <body>
-  <header class="nav">
-    <div class="nav-inner">
-      <a class="brand" href="#top">
+  <main class="container">
+    <header class="hero">
+      <div class="brand-mark">
         <img src="https://typing-thalaiva-backend.onrender.com/img/logo-dark.png" alt="Typing Thalaiva" />
-        <div>
-          <div class="brand-title">Typing Thalaiva</div>
-          <div class="brand-sub">COA &amp; Typewriting • KVN Techno Labs</div>
+        <span>Typing Thalaiva</span>
+      </div>
+      <h1>Unlock Your TN DoTE COA Course</h1>
+      <div class="trust-bar">Sign in with Google • Verified PhonePe UPI • Instant Sync to COA App</div>
+
+      <div class="auth-pill" id="authPill" aria-label="Google account status">
+        <div id="authSignedOut" style="display:flex;align-items:center;gap:10px;">
+          <span class="auth-pill-text">Not signed in</span>
+          <button type="button" class="pill-btn pill-btn-google" onclick="signInGoogle()">Sign in with Google</button>
         </div>
-      </a>
-      <nav class="nav-links" aria-label="Main navigation">
-        <a href="#courses">COA Courses</a>
-        <a href="#typing-app">Typing App</a>
-        <a href="#legal">Policies</a>
-        <a href="https://typing-thalaiva-backend.onrender.com/courses">All Courses</a>
-      </nav>
-      <button class="menu-btn" type="button" aria-label="Toggle menu" aria-expanded="false" onclick="toggleMenu()">☰</button>
-    </div>
-    <nav class="mobile-drawer" id="mobileDrawer" aria-label="Mobile navigation">
-      <a href="#courses" onclick="closeMenu()">COA Courses</a>
-      <a href="#typing-app" onclick="closeMenu()">Typing App</a>
-      <a href="#legal" onclick="closeMenu()">Policies &amp; Help</a>
-      <a href="https://typing-thalaiva-backend.onrender.com/courses">All Courses</a>
-    </nav>
-  </header>
-
-  <main id="top" class="container">
-    <section class="hero">
-      <div class="eyebrow">⚡ June 2025 DoTE Syllabus • Instant Unlock</div>
-      <h1>Ace TN DoTE COA &amp; Typewriting Without the Guesswork.</h1>
-      <p>Study crisp visual notes, practice 2,000+ exam-style quizzes, and unlock your entire course in 1 tap with verified PhonePe UPI. Sign in with Google and everything syncs straight to your Android app.</p>
-      <div class="hero-cta">
-        <a class="btn btn-neon" href="#courses">Explore COA Passes →</a>
-        <a class="btn btn-ghost" href="#typing-app">Typing Thalaiva App</a>
-      </div>
-      <div class="trust-row">
-        <span class="trust-pill">🔒 Verified PhonePe UPI</span>
-        <span class="trust-pill">⚡ Instant Account Unlock</span>
-        <span class="trust-pill">∞ Lifetime Exam Access</span>
-      </div>
-    </section>
-
-    <section class="metrics" aria-label="Course highlights">
-      <div class="metric"><div class="metric-val">2,030+</div><div class="metric-lbl">COA Questions</div></div>
-      <div class="metric"><div class="metric-val">31/31</div><div class="metric-lbl">Visual Notes</div></div>
-      <div class="metric"><div class="metric-val">38</div><div class="metric-lbl">Practical Labs</div></div>
-      <div class="metric"><div class="metric-val">62</div><div class="metric-lbl">Quizzes &amp; Mocks</div></div>
-    </section>
-
-    <section class="auth-box" id="authBox" aria-label="Account sign-in">
-      <div id="authSignedOut" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;width:100%;">
-        <div class="user-meta">
-          <div class="user-name">Sign in to link your courses</div>
-          <div class="user-email">Use the same Google account inside the COA Exam DoTE Prep Android app.</div>
+        <div id="authSignedIn" style="display:none;align-items:center;gap:10px;">
+          <span class="auth-pill-text" id="userLabel"></span>
+          <button type="button" class="pill-btn pill-btn-ghost" onclick="signOutUser()">Sign Out</button>
         </div>
-        <button type="button" class="btn btn-google" onclick="signInGoogle()">Continue with Google</button>
       </div>
-      <div id="authSignedIn" style="display:none;align-items:center;justify-content:space-between;gap:12px;width:100%;flex-wrap:wrap;">
-        <div class="user-meta">
-          <div class="user-name" id="userName"></div>
-          <div class="user-email" id="userEmail"></div>
-        </div>
-        <button type="button" class="btn btn-ghost" onclick="signOutUser()">Sign Out</button>
-      </div>
-    </section>
+    </header>
 
-    <section id="courses" aria-label="COA courses">
+    <section class="cards-wrap" id="courses" aria-label="COA courses">
       <div id="cardsContainer"></div>
-    </section>
-
-    <section id="typing-app" class="companion-card" aria-label="Typing Thalaiva App">
-      <div style="max-width:600px;">
-        <div class="badges"><span class="pill pill-violet">Also from Typing Thalaiva</span></div>
-        <h2 style="margin:0;font-size:clamp(1.3rem,3vw,1.7rem);">Preparing for English / Tamil Typewriting?</h2>
-        <p class="sub" style="margin-bottom:0;">Practice real TN DoTE Junior &amp; Senior speed drills, model papers, and OTG keyboard tests inside the Typing Thalaiva portal.</p>
-      </div>
-      <a class="btn btn-violet" href="https://typing-thalaiva-backend.onrender.com/courses">Open Typing Courses →</a>
     </section>
   </main>
 
@@ -408,16 +353,6 @@
     let unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
     let busyKey = null;
 
-    function toggleMenu() {
-      const d = document.getElementById('mobileDrawer');
-      const open = d.classList.toggle('open');
-      document.querySelector('.menu-btn').setAttribute('aria-expanded', String(open));
-    }
-    function closeMenu() {
-      document.getElementById('mobileDrawer').classList.remove('open');
-      document.querySelector('.menu-btn').setAttribute('aria-expanded', 'false');
-    }
-
     function showToast(msg, ok) {
       const wrap = document.getElementById('toastWrap');
       const el = document.createElement('div');
@@ -433,103 +368,102 @@
       const isComboUpgrade = Boolean(unlocked.quiz && !unlocked.theory);
       const comboPrice = isComboUpgrade ? 50 : 99;
 
-      let completePrice = 199;
+      let completePrice = 149;
       let completeUpgradeMsg = '';
       if (!hasAll) {
         if (unlocked.practical || hasCombo) {
-          completePrice = 100;
-          completeUpgradeMsg = 'Smart upgrade pricing applied — pay only ₹100 more to unlock EVERYTHING!';
+          completePrice = 50;
+          completeUpgradeMsg = 'Smart upgrade applied — pay only ₹50 more to unlock EVERYTHING!';
         } else if (unlocked.quiz) {
-          completePrice = 150;
-          completeUpgradeMsg = 'Smart upgrade pricing applied — pay only ₹150 more to add Theory Notes, FREE Theory PDF & Practical Book!';
+          completePrice = 100;
+          completeUpgradeMsg = 'Smart upgrade applied — pay only ₹100 more for Theory Notes, FREE Theory PDF & Practical Book!';
         }
       }
 
       const hi = (k) => highlightedModule === k ? ' card-highlight' : '';
 
       const completeHtml = `
-        <div class="bento-grid">
-          <div class="card card-hero span-12${hi('complete_pass')}" id="card-complete_pass">
-            <div class="badges">
-              <span class="pill pill-lime">★ Best Choice • Complete Pass</span>
-              <span class="pill pill-gold">${completePrice < 199 ? `Smart Upgrade — Only ₹${completePrice} More` : '🍗 Less than 1 Chicken Biryani'}</span>
-            </div>
-            <div class="card-top">
-              <h2>All-in-One COA Mastery Pass</h2>
-              ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<span class="price-badge price-hero mono">₹${completePrice}</span>`}
-            </div>
-            <p class="sub">${completeUpgradeMsg || 'Skip 1 biryani, pass your entire TN DoTE COA Exam (Theory Notes + FREE Theory PDF + All 2,000+ Quizzes + Practical Book)!'}</p>
-            <ul class="features">
-              <li><span>✓</span><span>All 31 Subtopic Study &amp; Revision Notes + Visual Diagrams</span></li>
-              <li><span>✓</span><span>Full COA Theory Book PDF — <strong>FREE Included</strong></span></li>
-              <li><span>✓</span><span>All 2,000+ Quizzes, 14 Unit Exams, 5 Feb 2026 PYQs, 7 Govt Model Sets &amp; 5 Full Mocks</span></li>
-              <li><span>✓</span><span>Full COA Practical Book PDF (38 Exercises, NIC e-Office v7 &amp; Model Forms)</span></li>
-            </ul>
-            ${hasAll
-              ? '<div style="font-size:13px;font-weight:700;color:var(--emerald);">Everything is unlocked on your account! Open the COA app to ace Paper I &amp; II.</div>'
-              : `<button type="button" class="btn btn-neon btn-block" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (completePrice < 199 ? `Upgrade to Complete COA Pass — ₹${completePrice}` : 'Unlock Complete COA Pass — ₹199')}</button>`
-            }
+        <div class="card card-hero${hi('complete_pass')}" id="card-complete_pass">
+          <div class="badges">
+            <span class="pill pill-crown">👑 BEST VALUE • EVERY COURSE IN ONE PACK</span>
+            <span class="pill pill-food">${completePrice < 149 ? `✨ Smart Upgrade — Only ₹${completePrice} More` : '🍗 Less than 1 Chicken Biryani'}</span>
           </div>
+          <div class="card-top">
+            <h2>All-in-One COA Mastery Pass — Every Course in One Pack</h2>
+            ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<span class="price-badge price-hero mono">₹${completePrice}</span>`}
+          </div>
+          <p class="sub">${completeUpgradeMsg || 'Everything you need to clear TN DoTE COA Paper I & II in one single pass.'}</p>
+          <ul class="features">
+            <li><span class="chk">✓</span><span>COA Practical Book PDF (38 Exercises, NIC e-Office v7 &amp; Model Forms)</span></li>
+            <li><span class="chk">✓</span><span>FREE COA Theory Book PDF Included</span></li>
+            <li><span class="chk">✓</span><span>Theory Read → Attend Quiz (31 Visual Notes &amp; Diagrams)</span></li>
+            <li><span class="chk">✓</span><span>All 2,000+ Exam Quizzes, 14 Unit Exams, 5 PYQs &amp; 5 Full Mocks</span></li>
+          </ul>
+          ${hasAll
+            ? '<div style="font-size:13.5px;font-weight:700;color:#6ee7b7;">Everything is unlocked on your account! Open the COA app to continue studying.</div>'
+            : `<button type="button" class="btn btn-gold" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (completePrice < 149 ? `Upgrade All-in-One Pass — ₹${completePrice}` : 'Unlock All-in-One Pass — ₹149')}</button>
+               <div class="hero-trust">⚡ Instant Unlock • 🔒 Verified PhonePe UPI • ∞ Lifetime Exam Access</div>`
+          }
         </div>
       `;
 
-      const sectionLabel = !hasAll ? `<div class="section-title">Or Pick an Individual Pack</div>` : '';
+      const sectionLabel = !hasAll ? `<div class="section-label">Or Choose an Individual Pack</div>` : '';
 
       const comboHtml = hasCombo ? '' : `
-        <div class="card span-4${hi('theory_quiz_combo')}" id="card-theory_quiz_combo">
+        <div class="card${hi('theory_quiz_combo')}" id="card-theory_quiz_combo">
           <div class="badges">
-            <span class="pill pill-gold">🍕 Less than 1 Cafe Snack</span>
+            <span class="pill pill-food">🌯 Less than 1 Chicken Roll</span>
             <span class="pill pill-emerald">+ FREE Theory PDF</span>
           </div>
           <div class="card-top">
-            <h2>Theory + Quiz Combo</h2>
+            <h3>Theory + Quiz Combo</h3>
             <span class="price-badge mono">₹${comboPrice}</span>
           </div>
-          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add all 31 Study Notes + FREE Full Theory Book PDF.' : 'Master all 31 Study Notes + FREE Theory Book PDF + Every Quiz & PYQ.'}</p>
+          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add 31 Visual Notes + FREE Theory Book PDF.' : '31 Visual Notes + FREE Theory Book PDF + Every Quiz & PYQ.'}</p>
           <ul class="features">
-            <li><span>✓</span><span>31 Visual Subtopic Notes &amp; Tracker</span></li>
-            <li><span>✓</span><span>Full COA Theory Book PDF — <strong>FREE</strong></span></li>
-            <li><span>✓</span><span>2,000+ Quizzes, PYQs &amp; Mocks</span></li>
+            <li><span class="chk">✓</span><span>31 Visual Subtopic Notes &amp; Tracker</span></li>
+            <li><span class="chk">✓</span><span>FREE COA Theory Book PDF</span></li>
+            <li><span class="chk">✓</span><span>2,000+ Quizzes, PYQs &amp; Mocks</span></li>
           </ul>
-          <button type="button" class="btn btn-violet btn-block" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? 'Upgrade — ₹50' : 'Unlock Combo — ₹99')}</button>
+          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? 'Upgrade — ₹50' : 'Unlock Combo — ₹99')}</button>
         </div>
       `;
 
       const pracHtml = unlocked.practical ? '' : `
-        <div class="card span-4${hi('practical')}" id="card-practical">
-          <div class="badges"><span class="pill pill-gold">☕ Less than 1 Cold Coffee</span></div>
+        <div class="card${hi('practical')}" id="card-practical">
+          <div class="badges"><span class="pill pill-food">🌯 Less than 1 Chicken Roll</span></div>
           <div class="card-top">
-            <h2>COA Practical Book</h2>
+            <h3>COA Practical Book PDF</h3>
             <span class="price-badge mono">₹99</span>
           </div>
           <p class="sub">All 38 Practical Exercises, NIC e-Office v7 &amp; DoTE Model Forms.</p>
           <ul class="features">
-            <li><span>✓</span><span>Official TN DoTE Practical Exercises PDF</span></li>
-            <li><span>✓</span><span>Quick-jump drawer &amp; pinch-to-zoom</span></li>
-            <li><span>✓</span><span>G.O., Letters, Excel, PPT &amp; e-Office labs</span></li>
+            <li><span class="chk">✓</span><span>Official TN DoTE Practical PDF</span></li>
+            <li><span class="chk">✓</span><span>Quick-jump drawer &amp; zoom</span></li>
+            <li><span class="chk">✓</span><span>G.O., Letters, Excel, PPT &amp; e-Office</span></li>
           </ul>
-          <button type="button" class="btn btn-violet btn-block" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Buy Practical Book — ₹99'}</button>
+          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Buy Practical Book — ₹99'}</button>
         </div>
       `;
 
       const quizHtml = unlocked.quiz ? '' : `
-        <div class="card span-4${hi('quiz')}" id="card-quiz">
-          <div class="badges"><span class="pill pill-gold">🫖 Less than 2 Teas</span></div>
+        <div class="card${hi('quiz')}" id="card-quiz">
+          <div class="badges"><span class="pill pill-food">🫖 Less than 2 Teas &amp; Snacks</span></div>
           <div class="card-top">
-            <h2>Quiz Pack Only</h2>
+            <h3>COA Quizzes Only</h3>
             <span class="price-badge mono">₹49</span>
           </div>
           <p class="sub">All 2,000+ Quizzes, 14 Unit Exams, 5 PYQs &amp; 5 Full Mocks.</p>
           <ul class="features">
-            <li><span>✓</span><span>2,000+ Quizzes, PYQs &amp; Full Mocks</span></li>
+            <li><span class="chk">✓</span><span>2,000+ Quizzes, PYQs &amp; Mocks</span></li>
             <li class="con"><span>✗</span><span>No Theory Study Notes</span></li>
             <li class="con"><span>✗</span><span>No Free Theory Book PDF</span></li>
           </ul>
-          <button type="button" class="btn btn-ghost btn-block" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Unlock Quizzes Only — ₹49'}</button>
+          <button type="button" class="btn btn-ghost" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Unlock Quizzes Only — ₹49'}</button>
         </div>
       `;
 
-      const indivGrid = (comboHtml || pracHtml || quizHtml) ? `<div class="bento-grid">${comboHtml}${pracHtml}${quizHtml}</div>` : '';
+      const indivGrid = (comboHtml || pracHtml || quizHtml) ? `<div class="grid-3">${comboHtml}${pracHtml}${quizHtml}</div>` : '';
       document.getElementById('cardsContainer').innerHTML = completeHtml + sectionLabel + indivGrid;
 
       if (highlightedModule) {
@@ -613,7 +547,7 @@
     async function buyModule(moduleKey) {
       if (!currentUser) {
         showToast('Please sign in with Google first to link your course.', false);
-        document.getElementById('authBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('authPill').scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
       busyKey = moduleKey;
@@ -653,8 +587,7 @@
       document.getElementById('authSignedOut').style.display = user ? 'none' : 'flex';
       document.getElementById('authSignedIn').style.display = user ? 'flex' : 'none';
       if (user) {
-        document.getElementById('userName').textContent = user.displayName || 'Student';
-        document.getElementById('userEmail').textContent = user.email || '';
+        document.getElementById('userLabel').textContent = user.email || user.displayName || 'Signed in';
         loadStudentStatus();
       } else {
         unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };

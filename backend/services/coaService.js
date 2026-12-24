@@ -20,8 +20,8 @@ const COA_MODULES = {
   complete_pass: {
     key: 'complete_pass',
     label: 'All-in-One COA Mastery Pass',
-    amount: 199,
-    allowedUpgradeAmounts: [150, 100],
+    amount: 149,
+    allowedUpgradeAmounts: [100, 50],
     unlocks: ['practical', 'theory', 'quiz', 'theory_quiz_combo', 'complete_pass']
   },
   theory_quiz_combo: {
@@ -742,18 +742,18 @@ function createCoaRouteHandler({
 
       // Strictly enforce server-side pricing — NEVER trust client amount
       // Smart Upgrade Rules:
-      // - complete_pass: ₹199 (new), ₹100 if student owns practical (₹99) OR theory+quiz combo (₹99), ₹150 if student owns quiz only (₹49)
+      // - complete_pass: ₹149 (new), ₹50 if student owns practical (₹99) OR theory+quiz combo (₹99), ₹100 if student owns quiz only (₹49)
       // - theory_quiz_combo: ₹99 (new), ₹50 if student owns quiz only (₹49)
       let amount = moduleSpec.amount;
       let isUpgrade = false;
       let moduleLabel = moduleSpec.label;
       if (moduleKey === 'complete_pass') {
         if (existingUnlocked.practical || (existingUnlocked.theory && existingUnlocked.quiz)) {
-          amount = 100;
+          amount = 50;
           isUpgrade = true;
           moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
         } else if (existingUnlocked.quiz) {
-          amount = 150;
+          amount = 100;
           isUpgrade = true;
           moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
         }
