@@ -35,6 +35,10 @@
     }
     h1, h2 { font-family: 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -0.02em; }
     .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 10px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
     .header {
       padding: 14px 16px; text-align: center;
       border-bottom: 1px solid var(--border);
@@ -124,11 +128,11 @@
     const targetScheme = isTypingApp ? 'typingthalaiva' : 'coaprep';
 
     const MODULE_NAMES = {
-      complete_pass: 'All-in-One COA Mastery Pass (Theory + Quiz + Practical + FREE PDF)',
-      theory_quiz_combo: 'COA Theory + Quiz Combo (Incl. FREE Theory Book PDF)',
-      practical: 'COA Practical Book',
+      complete_pass: 'Complete Pass (All-in-One: 31 Theory Notes + Quizzes + Practical Workbook)',
+      theory_quiz_combo: 'COA Theory + Quiz Combo (31 Visual Theory Notes + Quizzes)',
+      practical: 'COA Practical Workbook',
       theory: 'COA Theory Book',
-      quiz: 'COA Complete Quiz Pack Only'
+      quiz: 'COA Quizzes Only'
     };
     let pollCount = 0;
 
@@ -166,7 +170,7 @@
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-ok">✓</div>
         <h2>Payment Successful!</h2>
-        <p class="desc"><strong>${esc(name)}</strong> is now unlocked permanently on your account. A receipt has been emailed to you.</p>
+        <p class="desc"><strong>${esc(name)}</strong> is now unlocked on your account. A receipt has been emailed to you.</p>
         <div class="meta">
           <div><span>Course</span><strong>${esc(name)}</strong></div>
           <div><span>Amount Paid</span><strong class="mono" style="color:var(--emerald);">₹${esc(p.amount)}</strong></div>
@@ -185,6 +189,18 @@
         }
       `;
       if (isAndroid) maybeAutoReturnToApp('PAID', modKey);
+    }
+
+    function renderExpired(p, reason) {
+      const deepLink = buildDeepLink('EXPIRED', (p && p.moduleKey) || moduleKey, true);
+      document.getElementById('statusCard').innerHTML = `
+        <div class="icon icon-pend">⏳</div>
+        <h2>Course Access Expired</h2>
+        <p class="desc">${esc(reason || 'Previous course access has expired. Your study history is safely preserved — renew anytime to continue.')}</p>
+        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--gold);">EXPIRED</strong></div><div><span>Course Access</span><strong style="color:var(--muted);">Locked (History Saved)</strong></div></div>` : ''}
+        <a class="btn btn-neon" href="./coa-buy-course.html">Renew Course Access</a>
+        <a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>
+      `;
     }
 
     function renderFailed(reason) {
@@ -212,6 +228,16 @@
     }
 
     async function verifyNow(manual) {
+      if (isTypingApp) {
+        document.getElementById('statusCard').innerHTML = `
+          <div class="icon icon-pend">↗</div>
+          <h2>Typing Thalaiva Order</h2>
+          <p class="desc">This transaction belongs to the Typing Thalaiva portal. Please return there to view your verified status.</p>
+          <a class="btn btn-neon" href="https://typing-thalaiva-backend.onrender.com/courses">Open Typing Thalaiva Courses</a>
+          <a class="btn btn-ghost" href="${esc(buildDeepLink('PENDING', moduleKey, true))}">Open Typing Thalaiva App</a>
+        `;
+        return;
+      }
       if (!txnId || !txnId.startsWith('COA_')) {
         renderFailed('Payment was cancelled — no course was unlocked. Try again anytime.');
         return;
@@ -227,8 +253,12 @@
           return;
         }
         const st = String(d.payment.status || '').toUpperCase();
-        if (st === 'PAID' && d.verified === true) {
+        if (st === 'PAID' && d.verified === true && d.unlocked === true) {
           renderPaid(d.payment);
+          return;
+        }
+        if (d.isExpired === true || (st === 'PAID' && d.verified === true && d.unlocked === false)) {
+          renderExpired(d.payment, d.message);
           return;
         }
         if (st === 'FAILED' || st === 'CANCELLED') {

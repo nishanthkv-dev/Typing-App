@@ -21,7 +21,9 @@
     ul { padding-left: 20px; }
     .nav { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin-top: 18px; font-size: 13px; }
     .nav a { color: var(--navy); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
-    .foot { text-align: center; font-size: 11.5px; color: #64748b; margin-top: 18px; }
+    .foot { text-align: center; font-size: 12px; color: #475569; margin-top: 18px; }
+    :focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; border-radius: 6px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
   </style>
 </head>
 <body>
@@ -35,30 +37,37 @@
       <p><strong>Effective Date:</strong> December 2026 &nbsp;|&nbsp; <strong>App ID:</strong> com.typingthalaiva.coaprep</p>
       <p>KVN Techno Labs ("Typing Thalaiva", "we", "our") operates the <strong>COA Exam DoTE Prep</strong> mobile application and web checkout pages. This Privacy Policy explains what information we collect, why we collect it, and how you can manage or delete it.</p>
 
-      <h2>1. Information We Collect</h2>
+      <h2>1. Information We Collect &amp; Where It Is Stored</h2>
+      <h3>A. Data Synced to Our Servers (Cloud Firestore &amp; Backend)</h3>
       <ul>
         <li><strong>Google Account Information:</strong> Name, email address, profile photo URL, and Firebase UID when you choose to sign in with Google.</li>
-        <li><strong>Student Profile Details:</strong> Full name, city/area, and 10-digit mobile number submitted by you for course delivery and support.</li>
-        <li><strong>Learning &amp; Revision Progress:</strong> Quiz scores, attempts, accuracy per unit, missed question IDs, daily study streak, study time, and completed theory subtopics.</li>
-        <li><strong>Payment Metadata:</strong> Transaction ID (prefixed <code>COA_</code>), purchased module, amount paid, and payment status from PhonePe. We <strong>never</strong> store your UPI PIN, card number, CVV, or bank credentials.</li>
+        <li><strong>Student Profile Details:</strong> Full name, city/area, 10-digit mobile number, sign-in provider, and app version submitted/synced for course delivery and support.</li>
+        <li><strong>Synced Learning Progress:</strong> Quiz scores, attempts, accuracy per unit, missed question IDs, daily study streak (current/best/last study date), and completed Theory Notes.</li>
+        <li><strong>Payment &amp; Handoff Metadata:</strong> Transaction ID (prefixed <code>COA_</code>), purchased module, amount paid, and payment status from PhonePe. We <strong>never</strong> store your UPI PIN, card number, CVV, or bank credentials. When moving from the app to web checkout, a temporary 60-second single-use handoff code is held in server memory only and deleted immediately after exchange.</li>
       </ul>
+      <h3>B. Data Stored Only on Your Device (Never Uploaded to Our Servers)</h3>
+      <ul>
+        <li><strong>Engagement &amp; Reading Preferences:</strong> XP/level milestones, daily study goal target and study minutes, Theory Note text-size preference (<code>coa_theory_font_scale_v1</code>), warm reading theme preference (<code>coa_theory_comfort_v1</code>), last-opened Theory Note for Resume Reading (<code>lastTheorySubtopicId</code>), and in-progress quiz drafts (<code>coa_quiz_draft_v1_*</code>).</li>
+        <li><strong>Local Notification Preferences:</strong> Notification permission prompt flag, chosen daily reminder time, quiet hours (default <code>21:00–07:00</code>), pause date, and category toggles. Saved local reminders may be restored on your device after a reboot by the app’s local boot restore receiver (<code>CoaBootRestoreReceiver</code>) respecting quiet hours — no push notification tokens or server push tracking are used.</li>
+      </ul>
+      <p style="font-size:13.5px;color:#475569;">On-device data stays in app storage and is cleared when you clear app data or uninstall the app (signing out cancels scheduled reminders immediately).</p>
 
       <h2>2. How We Use Your Information</h2>
       <ul>
-        <li>Authenticate your account securely and sync progress across devices.</li>
-        <li>Verify PhonePe payments server-side and unlock purchased modules permanently.</li>
+        <li>Authenticate your account securely and sync your Performance Report, streaks, and completed Theory Notes across devices.</li>
+        <li>Verify PhonePe payments server-side and unlock purchased modules according to your active course validity.</li>
         <li>Send transactional payment receipt emails to your registered email address.</li>
-        <li>Schedule optional once-a-day local study reminders directly on your device (controllable anytime in Profile).</li>
+        <li>Schedule optional local-only study reminders directly on your device (with quiet hours and controllable anytime in Profile; never sold or used for advertising).</li>
       </ul>
 
       <h2>3. Data Sharing &amp; Storage</h2>
-      <p>We do <strong>not</strong> sell, rent, or trade student personal data. Data is processed solely by trusted infrastructure providers required to operate the app: Google Firebase (Authentication &amp; Firestore), PhonePe (payment processing), Brevo (transactional receipt emails), and Render / Vercel (hosting).</p>
+      <p>We do <strong>not</strong> sell, rent, or trade student personal data. Data is processed solely by trusted infrastructure providers required to operate the app: Google Firebase (Authentication &amp; Firestore collections <code>coa_students</code> and <code>coa_payments</code> accessed strictly via server-side Admin SDK), PhonePe (payment processing), Brevo (transactional receipt emails), and Render / Vercel (hosting).</p>
 
       <h2>4. Data Security &amp; Retention</h2>
-      <p>All network communication uses HTTPS/TLS encryption. Payment unlocks are strictly verified server-to-server. We retain account data while your account remains active or as required by applicable tax/accounting laws for completed transactions.</p>
+      <p>All network communication uses HTTPS/TLS encryption. Payment unlocks are strictly verified server-to-server. We retain account data while your account remains active. Upon deletion, your Firebase Auth account and <code>coa_students</code> profile/study data are permanently removed, active handoff codes are evicted, and completed <code>coa_payments</code> records have all personal details anonymized — retaining only non-personal transaction ledger fields per Indian statutory timelines (<strong>7 tax years from the end of the relevant tax year</strong> under Income-tax Act, 2025 Sec 62 / Rules 2026 Rule 46(9) — up to ~8 calendar years — and <strong>72 months from GSTR-9 due date</strong> under CGST Act Sec 36, extended during any appeal/reopened assessment), alongside a PII-free SHA-256 hash audit entry in <code>coa_deletion_logs</code>.</p>
 
       <h2>5. Your Rights &amp; Account Deletion</h2>
-      <p>You may edit your profile details (name, city/area, mobile number) inside the app anytime, disable daily reminders, or request full deletion of your account and personal study data via our <a href="./coa-account-deletion.html">Account Deletion page</a> or by emailing <a href="mailto:support.kvntech@gmail.com">support.kvntech@gmail.com</a>.</p>
+      <p>You may edit your profile details (name, city/area, mobile number) inside the app anytime, disable daily reminders, or delete your account directly inside the app (<em>Profile → Request Account Deletion</em>), via our <a href="./coa-account-deletion.html">Account Deletion page</a>, or by emailing <a href="mailto:support.kvntech@gmail.com">support.kvntech@gmail.com</a> (web/email requests completed within 7 business days).</p>
 
       <h2>6. Children’s Privacy</h2>
       <p>COA Exam DoTE Prep is designed for Tamil Nadu college, institute, and competitive-exam candidates aged 16+. We do not knowingly collect data from children under 13.</p>

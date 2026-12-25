@@ -112,8 +112,8 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 36px;
-      padding: 0 14px;
+      min-height: 44px;
+      padding: 0 16px;
       border-radius: 999px;
       font-family: 'Inter', sans-serif;
       font-size: 12.5px;
@@ -194,7 +194,7 @@
     .pill {
       display: inline-flex; align-items: center; gap: 5px;
       padding: 4px 10px; border-radius: 999px;
-      font-size: 11px; font-weight: 800; letter-spacing: 0.03em;
+      font-size: 12px; font-weight: 800; letter-spacing: 0.02em;
     }
     .pill-crown { background: var(--gold); color: var(--navy); text-transform: uppercase; }
     .pill-food { background: rgba(250, 204, 21, 0.16); color: #fde68a; border: 1px solid rgba(250, 204, 21, 0.42); }
@@ -272,9 +272,12 @@
     }
     .foot-links a {
       text-decoration: none; font-weight: 600; color: #d4d4d8;
-      min-height: 36px; display: inline-flex; align-items: center;
+      min-height: 44px; display: inline-flex; align-items: center;
     }
     .foot-links a:hover { color: var(--gold-soft); }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    }
 
     @media (max-width: 900px) {
       .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -364,6 +367,7 @@
 
     let currentUser = null;
     let unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
+    let accessExpired = false;
     let busyKey = null;
 
     function showToast(msg, ok) {
@@ -389,7 +393,7 @@
           completeUpgradeMsg = 'Smart upgrade applied — pay only ₹50 more to unlock EVERYTHING!';
         } else if (unlocked.quiz) {
           completePrice = 100;
-          completeUpgradeMsg = 'Smart upgrade applied — pay only ₹100 more for Theory Notes, FREE Theory PDF & Practical Book!';
+          completeUpgradeMsg = 'Smart upgrade applied — pay only ₹100 more for 31 Theory Notes & Practical Workbook (Theory Book PDF — Coming Soon)!';
         }
       }
 
@@ -399,22 +403,22 @@
         <div class="card card-hero${hi('complete_pass')}" id="card-complete_pass">
           <div class="badges">
             <span class="pill pill-crown">👑 BEST VALUE • EVERY COURSE IN ONE PACK</span>
-            <span class="pill pill-food">${completePrice < 149 ? `✨ Smart Upgrade — Only ₹${completePrice} More` : '🍗 Less than 1 Chicken Biryani'}</span>
+            <span class="pill pill-food">${completePrice < 149 ? `✨ Smart Upgrade — Only ₹${completePrice} More` : 'Save ₹49 vs Buying Separately (₹99 + ₹99)'}</span>
           </div>
           <div class="card-top">
-            <h2>All-in-One COA Mastery Pass — Every Course in One Pack</h2>
+            <h2>Complete Pass (All-in-One)</h2>
             ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<span class="price-badge price-hero mono">₹${completePrice}</span>`}
           </div>
-          <p class="sub">${completeUpgradeMsg || 'Everything you need to clear TN DoTE COA Paper I & II in one single pass.'}</p>
+          <p class="sub">${completeUpgradeMsg || 'Practical Workbook (₹99) + Theory &amp; Quiz Combo (₹99) together for just ₹149 — Theory Book PDF — Coming Soon.'}</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>COA Practical Book PDF (38 Exercises, NIC e-Office v7 &amp; Model Forms)</span></li>
-            <li><span class="chk">✓</span><span>FREE COA Theory Book PDF Included</span></li>
-            <li><span class="chk">✓</span><span>Theory Read → Attend Quiz (31 Visual Notes &amp; Diagrams)</span></li>
-            <li><span class="chk">✓</span><span>All 2,000+ Exam Quizzes, 14 Unit Exams, 5 PYQs &amp; 5 Full Mocks</span></li>
+            <li><span class="chk">✓</span><span>COA Practical Workbook PDF (38 Practical Exercises, NIC e-Office v7 &amp; Model Forms)</span></li>
+            <li><span class="chk">✓</span><span>31 Visual Theory Notes &amp; Diagrams (Theory Book PDF — coming soon, not yet bundled)</span></li>
+            <li><span class="chk">✓</span><span>Theory Read → Attend Quiz (31 Visual Theory Notes &amp; Diagrams)</span></li>
+            <li><span class="chk">✓</span><span>All 2,000+ Quizzes, 14 Unit Examinations, 5 Previous-Year Question Papers &amp; 5 Mock Examinations</span></li>
           </ul>
           ${hasAll
             ? '<div style="font-size:13.5px;font-weight:700;color:#6ee7b7;">Everything is unlocked on your account! Open the COA app to continue studying.</div>'
-            : `<button type="button" class="btn btn-gold" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (completePrice < 149 ? `Upgrade All-in-One Pass — ₹${completePrice}` : 'Unlock All-in-One Pass — ₹149')}</button>
+            : `<button type="button" class="btn btn-gold" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (completePrice < 149 ? `Upgrade Complete Pass — ₹${completePrice}` : 'Unlock Complete Pass — ₹149')}</button>
                <div class="hero-trust">⚡ Instant Unlock • 🔒 Verified PhonePe UPI • ∞ Lifetime Exam Access</div>`
           }
         </div>
@@ -426,17 +430,17 @@
         <div class="card${hi('theory_quiz_combo')}" id="card-theory_quiz_combo">
           <div class="badges">
             <span class="pill pill-food">🌯 Less than 1 Chicken Roll</span>
-            <span class="pill pill-emerald">+ FREE Theory PDF</span>
+            <span class="pill pill-emerald">Theory Book PDF — Coming Soon</span>
           </div>
           <div class="card-top">
             <h3>Theory + Quiz Combo</h3>
             <span class="price-badge mono">₹${comboPrice}</span>
           </div>
-          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add 31 Visual Notes + FREE Theory Book PDF.' : '31 Visual Notes + FREE Theory Book PDF + Every Quiz & PYQ.'}</p>
+          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add 31 Visual Theory Notes (Theory Book PDF — Coming Soon).' : 'Quizzes + 31 Visual Theory Notes &amp; Diagrams (Theory Book PDF — Coming Soon).'}</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>31 Visual Subtopic Notes &amp; Tracker</span></li>
-            <li><span class="chk">✓</span><span>FREE COA Theory Book PDF</span></li>
-            <li><span class="chk">✓</span><span>2,000+ Quizzes, PYQs &amp; Mocks</span></li>
+            <li><span class="chk">✓</span><span>31 Visual Theory Notes &amp; Tracker</span></li>
+            <li><span class="chk">✓</span><span>Theory Book PDF — Coming Soon</span></li>
+            <li><span class="chk">✓</span><span>2,000+ Quizzes, Unit Exams, PYQs &amp; Mocks</span></li>
           </ul>
           <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? 'Upgrade — ₹50' : 'Unlock Combo — ₹99')}</button>
         </div>
@@ -444,18 +448,18 @@
 
       const pracHtml = unlocked.practical ? '' : `
         <div class="card${hi('practical')}" id="card-practical">
-          <div class="badges"><span class="pill pill-food">🌯 Less than 1 Chicken Roll</span></div>
+          <div class="badges"><span class="pill pill-food">38 Practical Exercises</span></div>
           <div class="card-top">
-            <h3>COA Practical Book PDF</h3>
+            <h3>COA Practical Workbook PDF</h3>
             <span class="price-badge mono">₹99</span>
           </div>
-          <p class="sub">All 38 Practical Exercises, NIC e-Office v7 &amp; DoTE Model Forms.</p>
+          <p class="sub">All 38 Practical Exercises, NIC e-Office v7 &amp; DoTE-Syllabus Model Forms. (Add Theory + Quizzes for just ₹50 more with Complete Pass ₹149!)</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>Official TN DoTE Practical PDF</span></li>
+            <li><span class="chk">✓</span><span>TN DoTE Syllabus Practical Workbook PDF</span></li>
             <li><span class="chk">✓</span><span>Quick-jump drawer &amp; zoom</span></li>
             <li><span class="chk">✓</span><span>G.O., Letters, Excel, PPT &amp; e-Office</span></li>
           </ul>
-          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Buy Practical Book — ₹99'}</button>
+          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Buy Practical Workbook — ₹99'}</button>
         </div>
       `;
 
@@ -466,18 +470,21 @@
             <h3>COA Quizzes Only</h3>
             <span class="price-badge mono">₹49</span>
           </div>
-          <p class="sub">All 2,000+ Quizzes, 14 Unit Exams, 5 PYQs &amp; 5 Full Mocks.</p>
+          <p class="sub">All 2,000+ Quizzes, 14 Unit Examinations, 5 Previous-Year Question Papers &amp; 5 Mock Examinations.</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>2,000+ Quizzes, PYQs &amp; Mocks</span></li>
-            <li class="con"><span>✗</span><span>No Theory Study Notes</span></li>
-            <li class="con"><span>✗</span><span>No Free Theory Book PDF</span></li>
+            <li><span class="chk">✓</span><span>2,000+ Quizzes, Papers &amp; Mock Exams</span></li>
+            <li class="con"><span>✗</span><span>No Theory Notes</span></li>
+            <li class="con"><span>✗</span><span>No Practical Book PDF</span></li>
           </ul>
           <button type="button" class="btn btn-ghost" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Unlock Quizzes Only — ₹49'}</button>
         </div>
       `;
 
       const indivGrid = (comboHtml || pracHtml || quizHtml) ? `<div class="grid-3">${comboHtml}${pracHtml}${quizHtml}</div>` : '';
-      document.getElementById('cardsContainer').innerHTML = completeHtml + sectionLabel + indivGrid;
+      const expiredBanner = accessExpired
+        ? `<div role="status" style="margin-bottom:14px;padding:12px 16px;border-radius:14px;background:rgba(245,158,11,0.12);border:1px solid rgba(250,204,21,0.45);color:#fde68a;font-size:13px;font-weight:600;text-align:center;">Your previous course access has expired. Your study history is safely preserved — renew any pack below to continue.</div>`
+        : '';
+      document.getElementById('cardsContainer').innerHTML = expiredBanner + completeHtml + sectionLabel + indivGrid;
 
       if (highlightedModule) {
         const target = document.getElementById('card-' + highlightedModule);
@@ -495,8 +502,11 @@
         const r = await fetch(`${API_BASE}/api/coa/student/me`, { headers: { Authorization: `Bearer ${tok}` } });
         if (r.ok) {
           const d = await r.json();
-          if (d.student && d.student.unlockedModules) {
-            unlocked = d.student.unlockedModules;
+          if (d.student) {
+            accessExpired = Boolean(d.student.isExpired);
+            if (d.student.unlockedModules) {
+              unlocked = d.student.unlockedModules;
+            }
             renderCards();
           }
         }
@@ -586,7 +596,16 @@
           showToast(d.error || (d.gateway && d.gateway.error) || 'Payment gateway is momentarily busy. Please try again.', false);
           return;
         }
-        window.location.href = d.gateway.redirectUrl;
+        let targetUrl = null;
+        try {
+          const parsedTarget = new URL(String(d.gateway.redirectUrl));
+          if (parsedTarget.protocol === 'https:') targetUrl = parsedTarget.href;
+        } catch (_) {}
+        if (!targetUrl) {
+          showToast('Received an invalid payment redirect URL. Please try again.', false);
+          return;
+        }
+        window.location.href = targetUrl;
       } catch (err) {
         showToast(err.message || 'Payment initiation failed.', false);
       } finally {
@@ -603,6 +622,7 @@
         document.getElementById('userLabel').textContent = user.email || user.displayName || 'Signed in';
         loadStudentStatus();
       } else {
+        accessExpired = false;
         unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
       }
       renderCards();

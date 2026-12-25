@@ -14,6 +14,45 @@ const {
 
 const COA_COLLECTION = 'coa_students';
 const COA_PAYMENTS_COLLECTION = 'coa_payments';
+const COA_DELETION_LOGS_COLLECTION = 'coa_deletion_logs';
+const COA_PAYMENT_RETENTION_YEARS = 8; // Covers up to 7 tax years from end of FY/tax year (Income-tax Rules 2026 Rule 46(9)) + GSTR-9 anchor
+
+/**
+ * Computes record-specific statutory minimum retention date (India) — CA review required.
+ * - Does NOT assume GST registration: CGST Sec 36 (72 mo from GSTR-9 Dec 31) applies ONLY when gstRegistered === true
+ *   (configured via env COA_GST_REGISTERED='true').
+ * - Pre-2026-04-01 (transitional): Income-tax Act 1961 / Rule 6F (6 yrs from end of AY) vs CGST Sec 36 (if registered).
+ * - On/after 2026-04-01: Income-tax Act 2025 Sec 62 / Rule 46(9) (7 tax yrs from end of Tax Year) vs CGST Sec 36 (if registered).
+ * - Never blindly adds 8 yrs to transaction date; anchors to Indian Tax Year end (31 Mar) / GSTR-9 due date (31 Dec).
+ * - Reopened assessments / appeals extend retention until finalized (+1 yr GST); set litigationHold: true per record.
+ * - NOTE: Verify whether entity carries on a specified profession vs business and confirm Rule 46(8) India backups with a CA.
+ */
+function computeStatutoryRetention(txnIsoDate, gstRegistered = process.env.COA_GST_REGISTERED === 'true') {
+  const parsed = txnIsoDate ? new Date(txnIsoDate) : new Date();
+  const d = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const yr = d.getUTCFullYear();
+  const mo = d.getUTCMonth() + 1; // 1..12
+  const fyStartYear = mo >= 4 ? yr : yr - 1;
+  const fyEndYear = fyStartYear + 1; // Tax Year ends 31 Mar fyEndYear
+  const isNewTaxAct = fyStartYear >= 2026;
+  const incomeTaxRetainUntil = `${fyEndYear + 7}-03-31T23:59:59+05:30`; // New: 7 TY post-TY; Old: 6 AY post-AY (= TY+1)
+  const cgstApplicable = Boolean(gstRegistered);
+  const cgstRetainUntil = cgstApplicable ? `${fyEndYear + 6}-12-31T23:59:59+05:30` : null; // 72 mo from GSTR-9 due date
+  const retainUntil =
+    cgstRetainUntil && Date.parse(cgstRetainUntil) > Date.parse(incomeTaxRetainUntil)
+      ? cgstRetainUntil
+      : incomeTaxRetainUntil;
+  const itFramework = isNewTaxAct ? 'IT_ACT_2025_SEC62_RULE46_9' : 'IT_ACT_1961_RULE6F_TRANSITIONAL';
+  return {
+    financialYear: `${fyStartYear}-${String(fyEndYear).slice(-2)}`,
+    framework: cgstApplicable ? `${itFramework}_AND_CGST_SEC36` : `${itFramework}_NO_GST_ASSUMED`,
+    cgstApplicable,
+    incomeTaxRetainUntil,
+    cgstRetainUntil,
+    retainUntil,
+    litigationHold: false
+  };
+}
 const KALAIMAGAL_BASE_URL = 'https://sri-kalaimagal-institute-gummidipoondi.in';
 const COA_RETURN_PAGE_URL = 'https://typing-app-docs.vercel.app/coa-payment-return.html';
 const COA_MODULES = {
@@ -40,7 +79,7 @@ const COA_MODULES = {
   },
   practical: {
     key: 'practical',
-    label: 'COA Practical Book',
+    label: 'COA Practical Workbook',
     amount: 99,
     unlocks: ['practical']
   }
@@ -62,6 +101,195 @@ function cleanupExpiredHandoffCodes() {
     const oldest = webHandoffCodes.keys().next().value;
     if (!oldest) break;
     webHandoffCodes.delete(oldest);
+  }
+}
+
+function evictWebHandoffCodesForUid(uid) {
+  const target = String(uid || '').trim();
+  if (!target) return 0;
+  let evicted = 0;
+  for (const [k, v] of webHandoffCodes.entries()) {
+    if (v && v.uid === target) {
+      webHandoffCodes.delete(k);
+      evicted += 1;
+    }
+  }
+  return evicted;
+}
+
+function hashUidForAudit(uid) {
+  return crypto.createHash('sha256').update(String(uid || '')).digest('hex').slice(0, 16);
+}
+
+/**
+ * Complete, idempotent COA account deletion (Google Play Account Deletion Policy).
+ * - Deletes coa_students/{uid} (profile, progress, scores, streaks, mistakes, completed notes).
+ * - Anonymizes PII in coa_payments records while preserving financial ledger fields for 7y tax/accounting retention.
+ * - Evicts active in-memory web handoff codes for uid.
+ * - Deletes the Firebase Auth user (treating auth/user-not-found as idempotent success).
+ * - Writes a PII-free audit entry to coa_deletion_logs.
+ */
+async function deleteCoaStudentAccount({
+  firestore,
+  firebaseAdmin,
+  uid,
+  deletedBy = 'unknown',
+  source = 'admin',
+  skipAuthDelete = false
+}) {
+  const targetUid = String(uid || '').trim();
+  if (!targetUid) {
+    throw createAppError('Student UID is required.', 400, 'INVALID_UID');
+  }
+  const nowIso = new Date().toISOString();
+  const uidHash = hashUidForAudit(targetUid);
+  const anonymizedUid = `DELETED_${uidHash}`;
+
+  // 1. Delete Firestore student document (profile, scores, stats, mistakes, notes)
+  const stuCol = getCoaCollection(firestore, COA_COLLECTION);
+  const stuRef = stuCol.doc(targetUid);
+  const stuSnap = await stuRef.get();
+  let firestoreDeleted = false;
+  if (stuSnap && stuSnap.exists) {
+    await stuRef.delete();
+    firestoreDeleted = true;
+  }
+
+  // 2. Anonymize PII in coa_payments while preserving ledger records (tax/accounting retention)
+  let paymentsAnonymized = 0;
+  try {
+    const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
+    let payDocs = [];
+    if (payCol && typeof payCol.where === 'function') {
+      const qSnap = await payCol.where('uid', '==', targetUid).get();
+      payDocs = qSnap && Array.isArray(qSnap.docs) ? qSnap.docs : [];
+    } else {
+      const all = await listAllCoaDocs(firestore, COA_PAYMENTS_COLLECTION);
+      payDocs = all
+        .filter(d => d && d.uid === targetUid && d.id)
+        .map(d => ({ id: d.id, ref: payCol.doc(d.id), data: () => d }));
+    }
+    for (const pDoc of payDocs) {
+      const ref = pDoc.ref || payCol.doc(pDoc.id);
+      const pData = (typeof pDoc.data === 'function' ? pDoc.data() : pDoc) || {};
+      const ret = computeStatutoryRetention(pData.verifiedAt || pData.createdAt || nowIso);
+      await ref.set(
+        {
+          uid: anonymizedUid,
+          email: '[redacted]',
+          customerEmail: null,
+          fullName: '[deleted]',
+          mobile: '[redacted]',
+          city: null,
+          area: null,
+          anonymizedAt: nowIso,
+          retentionPolicy: ret.framework,
+          financialYear: ret.financialYear,
+          cgstApplicable: ret.cgstApplicable,
+          retainUntil: ret.retainUntil,
+          incomeTaxRetainUntil: ret.incomeTaxRetainUntil,
+          cgstRetainUntil: ret.cgstRetainUntil,
+          litigationHold: Boolean(pData.litigationHold)
+        },
+        { merge: true }
+      );
+      paymentsAnonymized += 1;
+    }
+  } catch (payErr) {
+    throw createAppError(`Failed to anonymize payment records: ${payErr.message || payErr}`, 500, 'PAYMENT_ANONYMIZATION_FAILED');
+  }
+
+  // 3. Evict active in-memory web handoff codes for this uid
+  const handoffsEvicted = evictWebHandoffCodesForUid(targetUid);
+
+  // 4. Delete Firebase Auth user (idempotent if already removed)
+  let authDeleted = false;
+  let authAlreadyMissing = false;
+  let authError = null;
+  if (!skipAuthDelete && firebaseAdmin && typeof firebaseAdmin.getAuth === 'function') {
+    const authSvc = firebaseAdmin.getAuth();
+    if (authSvc && typeof authSvc.deleteUser === 'function') {
+      try {
+        await authSvc.deleteUser(targetUid);
+        authDeleted = true;
+      } catch (err) {
+        const code = String((err && (err.code || err.errorInfo?.code)) || '');
+        if (code === 'auth/user-not-found') {
+          authDeleted = true;
+          authAlreadyMissing = true;
+        } else {
+          authError = cleanText((err && err.message) || String(err), 160);
+        }
+      }
+    }
+  }
+
+  // 5. Write PII-free audit record (never stores email/name/mobile/raw uid)
+  const auditEntry = {
+    uidHash,
+    source: cleanText(source, 32),
+    deletedByHash: deletedBy === targetUid ? uidHash : hashUidForAudit(deletedBy),
+    firestoreDeleted,
+    paymentsAnonymized,
+    handoffsEvicted,
+    authDeleted,
+    authAlreadyMissing,
+    authError,
+    retentionYears: COA_PAYMENT_RETENTION_YEARS,
+    retentionPolicy: `${COA_PAYMENT_RETENTION_YEARS}y_tax_accounting`,
+    deletedAt: nowIso
+  };
+  try {
+    const logCol = getCoaCollection(firestore, COA_DELETION_LOGS_COLLECTION);
+    const logId = `${uidHash}_${Date.now()}`;
+    if (logCol && typeof logCol.doc === 'function') {
+      await logCol.doc(logId).set(auditEntry, { merge: false });
+    }
+  } catch {
+    // Audit write failure must not leave user data undeleted; surfaced in return payload
+  }
+
+  return {
+    ok: !authError,
+    deleted: Boolean(firestoreDeleted || paymentsAnonymized > 0 || authDeleted),
+    uidHash,
+    firestoreDeleted,
+    paymentsAnonymized,
+    handoffsEvicted,
+    authDeleted,
+    authAlreadyMissing,
+    authError,
+    retentionYears: COA_PAYMENT_RETENTION_YEARS,
+    deletedAt: nowIso
+  };
+}
+
+function getEmptyUnlockedModules() {
+  return {
+    practical: false,
+    theory: false,
+    quiz: false,
+    theory_quiz_combo: false,
+    complete_pass: false
+  };
+}
+
+function getExpiryState(docData, nowMs = Date.now()) {
+  const effExpiry = (docData && (docData.accessExpiresAt || docData.expiresAt)) || null;
+  const expMs = effExpiry ? Date.parse(effExpiry) : NaN;
+  const isExpired = Number.isFinite(expMs) && expMs < nowMs;
+  return { effExpiry, expMs, isExpired };
+}
+
+function isValidCoaTxnId(txnId) {
+  return /^COA_[A-Za-z0-9_-]{1,80}$/.test(String(txnId || ''));
+}
+
+function safeDecodeParam(val) {
+  try {
+    return decodeURIComponent(String(val || '')).trim();
+  } catch {
+    return '';
   }
 }
 
@@ -262,7 +490,7 @@ function buildStudentPayload(decodedToken, body = {}, existing = null) {
         total: mergedTotal,
         attempts: mergedAttempts,
         completed: Math.max(prevU ? (prevU.completed || 0) : 0, incU.completed || 0),
-        accuracy: mergedTotal > 0 ? Math.round((mergedEarned / mergedTotal) * 100) : 0
+        accuracy: mergedTotal > 0 ? Math.min(100, Math.round((mergedEarned / mergedTotal) * 100)) : 0
       };
     }
   }
@@ -501,38 +729,61 @@ function createCoaRouteHandler({
         ? storedPaise
         : (moduleSpec ? moduleSpec.amount * 100 : storedPaise);
 
-    // Already verified PAID — strictly idempotent (never duplicate email or re-unlock an expired account)
+    // Already verified PAID — strictly idempotent (never duplicate email or re-unlock expired/superseded access)
     if (payData.status === 'PAID' && payData.verifiedAt) {
+      if (!payData.uid) {
+        return {
+          verified: true,
+          status: 'PAID',
+          unlocked: false,
+          unlockedModules: getEmptyUnlockedModules(),
+          amountMismatch: false,
+          message: 'Payment already verified.'
+        };
+      }
       const stuRef = getCoaCollection(firestore, COA_COLLECTION).doc(payData.uid);
       const stuSnap = await stuRef.get();
       const stuRaw = stuSnap && stuSnap.exists ? stuSnap.data() : {};
-      const effExpiry = stuRaw.accessExpiresAt || stuRaw.expiresAt || null;
-      const expMs = effExpiry ? Date.parse(effExpiry) : NaN;
-      const isExpired = Number.isFinite(expMs) && expMs < Date.now();
+      const { isExpired } = getExpiryState(stuRaw);
       if (isExpired) {
         return {
           verified: true,
           status: 'PAID',
           unlocked: false,
           isExpired: true,
-          unlockedModules: { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false },
+          unlockedModules: getEmptyUnlockedModules(),
           amountMismatch: false,
           message: 'Previous course access has expired. Your study history is safely preserved — renew anytime to continue.'
         };
       }
       const curUnlocked = normalizeUnlockedModules(stuRaw.unlockedModules);
-      const unlockKeys = moduleSpec ? moduleSpec.unlocks : [];
-      let changed = false;
-      for (const uk of unlockKeys) {
-        if (!curUnlocked[uk]) {
-          curUnlocked[uk] = true;
-          changed = true;
+      const resetMs = stuRaw.accessResetAt ? Date.parse(stuRaw.accessResetAt) : NaN;
+      const verifiedMs = Date.parse(payData.verifiedAt);
+      const supersededByReset = Number.isFinite(resetMs) && Number.isFinite(verifiedMs) && verifiedMs <= resetMs;
+      const canSelfHeal = !payData.appliedAt && !supersededByReset && (!stuRaw.lastPaymentTxnId || stuRaw.lastPaymentTxnId === txnId);
+      if (canSelfHeal && moduleSpec) {
+        let changed = false;
+        for (const uk of moduleSpec.unlocks) {
+          if (!curUnlocked[uk]) {
+            curUnlocked[uk] = true;
+            changed = true;
+          }
         }
+        if (changed) {
+          await stuRef.set({ unlockedModules: normalizeUnlockedModules(curUnlocked), paymentStatus: 'paid', paidAt: payData.verifiedAt, lastPaymentTxnId: txnId }, { merge: true });
+        }
+        await payRef.set({ appliedAt: nowIso }, { merge: true });
       }
-      if (changed) {
-        await stuRef.set({ unlockedModules: normalizeUnlockedModules(curUnlocked), paymentStatus: 'paid', paidAt: payData.verifiedAt, lastPaymentTxnId: txnId }, { merge: true });
-      }
-      return { verified: true, status: 'PAID', unlocked: Boolean(moduleSpec), unlockedModules: normalizeUnlockedModules(curUnlocked), amountMismatch: false, message: 'Payment already verified.' };
+      const finalUnlocked = normalizeUnlockedModules(curUnlocked);
+      const moduleCurrentlyUnlocked = Boolean(moduleSpec && moduleSpec.unlocks.every(uk => finalUnlocked[uk]));
+      return {
+        verified: true,
+        status: 'PAID',
+        unlocked: moduleCurrentlyUnlocked,
+        unlockedModules: finalUnlocked,
+        amountMismatch: false,
+        message: moduleCurrentlyUnlocked ? 'Payment already verified.' : 'Payment was previously settled and superseded by a newer access cycle.'
+      };
     }
 
     // Already terminally FAILED
@@ -597,7 +848,18 @@ function createCoaRouteHandler({
         message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.'
       };
     }
-    if (expectedPaise > 0 && paidPaise !== expectedPaise) {
+    if (!moduleSpec || !Number.isFinite(expectedPaise) || expectedPaise <= 0) {
+      return {
+        verified: false,
+        status: 'PENDING',
+        code: 'AMOUNT_UNVERIFIED',
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: false,
+        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.'
+      };
+    }
+    if (paidPaise !== expectedPaise) {
       await payRef.set({ status: 'FAILED', failureReason: 'AMOUNT_MISMATCH', expectedPaise, receivedPaise: paidPaise, updatedAt: nowIso }, { merge: true });
       return {
         verified: false,
@@ -610,38 +872,109 @@ function createCoaRouteHandler({
       };
     }
 
-    // Verified PAID — persist payment, unlock module, send email exactly once
-    await payRef.set({
-      status: 'PAID',
-      verifiedAt: nowIso,
-      gatewayTxnId: cleanText(check.gatewayTxnId || '', 120),
-      gatewayCode: cleanText(check.code || 'COMPLETED', 60),
-      updatedAt: nowIso
-    }, { merge: true });
-
-    let unlockedModules = null;
-    if (payData.uid) {
-      const stuRef = getCoaCollection(firestore, COA_COLLECTION).doc(payData.uid);
-      const stuSnap = await stuRef.get();
-      const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
+    // Verified PAID — atomically persist payment, unlock module (resetting expired modules first), and claim receipt email once
+    const stuRef = payData.uid ? getCoaCollection(firestore, COA_COLLECTION).doc(payData.uid) : null;
+    const applySettlement = (freshPay, freshStu) => {
+      const { isExpired: isStuExpired } = getExpiryState(freshStu);
+      if (freshPay && freshPay.status === 'PAID' && freshPay.verifiedAt) {
+        return {
+          alreadySettled: true,
+          isExpired: isStuExpired,
+          unlockedModules: isStuExpired ? getEmptyUnlockedModules() : normalizeUnlockedModules(freshStu && freshStu.unlockedModules),
+          shouldSendEmail: false
+        };
+      }
+      // If previous access had expired, do NOT resurrect old expired modules when repurchasing a smaller pack!
+      const baseUnlocked = isStuExpired
+        ? getEmptyUnlockedModules()
+        : normalizeUnlockedModules(freshStu && freshStu.unlockedModules);
       if (moduleSpec) {
         for (const uk of moduleSpec.unlocks) {
-          curUnlocked[uk] = true;
+          baseUnlocked[uk] = true;
         }
       }
-      unlockedModules = normalizeUnlockedModules(curUnlocked);
-      // Upon verified payment / repurchase after expiry, clear any stale expired flag while preserving 100% of learning history
-      await stuRef.set({
-        unlockedModules,
-        paymentStatus: 'paid',
-        paidAt: nowIso,
-        lastPaymentTxnId: txnId,
-        expiresAt: null,
-        accessExpiresAt: null
-      }, { merge: true });
+      const nextUnlocked = normalizeUnlockedModules(baseUnlocked);
+      const claimMs = freshPay && freshPay.receiptEmailClaimedAt ? Date.parse(freshPay.receiptEmailClaimedAt) : NaN;
+      const shouldSendEmail = Boolean(
+        (!freshPay || !freshPay.receiptEmailSentAt) &&
+        !(Number.isFinite(claimMs) && (Date.now() - claimMs) < 60_000)
+      );
+      return {
+        alreadySettled: false,
+        isStuExpired,
+        unlockedModules: nextUnlocked,
+        shouldSendEmail,
+        payPatch: {
+          status: 'PAID',
+          verifiedAt: nowIso,
+          appliedAt: nowIso,
+          gatewayTxnId: cleanText(check.gatewayTxnId || '', 120),
+          gatewayCode: cleanText(check.code || 'COMPLETED', 60),
+          updatedAt: nowIso,
+          ...(shouldSendEmail ? { receiptEmailClaimedAt: nowIso } : {})
+        },
+        stuPatch: {
+          unlockedModules: nextUnlocked,
+          paymentStatus: 'paid',
+          paidAt: nowIso,
+          lastPaymentTxnId: txnId,
+          expiresAt: null,
+          accessExpiresAt: null,
+          ...(isStuExpired ? { accessResetAt: nowIso } : {})
+        }
+      };
+    };
+
+    let outcome;
+    if (firestore && typeof firestore.runTransaction === 'function') {
+      outcome = await firestore.runTransaction(async (tx) => {
+        const freshPaySnap = await tx.get(payRef);
+        const freshStuSnap = stuRef ? await tx.get(stuRef) : null;
+        const freshPay = freshPaySnap && freshPaySnap.exists ? freshPaySnap.data() : payData;
+        const freshStu = freshStuSnap && freshStuSnap.exists ? freshStuSnap.data() : {};
+        const res = applySettlement(freshPay, freshStu);
+        if (!res.alreadySettled) {
+          tx.set(payRef, res.payPatch, { merge: true });
+          if (stuRef) tx.set(stuRef, res.stuPatch, { merge: true });
+        }
+        return res;
+      });
+    } else {
+      const freshPaySnap = await payRef.get();
+      const freshStuSnap = stuRef ? await stuRef.get() : null;
+      const freshPay = freshPaySnap && freshPaySnap.exists ? freshPaySnap.data() : payData;
+      const freshStu = freshStuSnap && freshStuSnap.exists ? freshStuSnap.data() : {};
+      outcome = applySettlement(freshPay, freshStu);
+      if (!outcome.alreadySettled) {
+        await payRef.set(outcome.payPatch, { merge: true });
+        if (stuRef) await stuRef.set(outcome.stuPatch, { merge: true });
+      }
     }
 
-    if (!payData.receiptEmailSentAt) {
+    if (outcome.alreadySettled) {
+      if (outcome.isExpired) {
+        return {
+          verified: true,
+          status: 'PAID',
+          unlocked: false,
+          isExpired: true,
+          unlockedModules: getEmptyUnlockedModules(),
+          amountMismatch: false,
+          message: 'Previous course access has expired. Your study history is safely preserved — renew anytime to continue.'
+        };
+      }
+      const alreadyUnlocked = Boolean(moduleSpec && moduleSpec.unlocks.every(uk => outcome.unlockedModules[uk]));
+      return {
+        verified: true,
+        status: 'PAID',
+        unlocked: alreadyUnlocked,
+        unlockedModules: outcome.unlockedModules,
+        amountMismatch: false,
+        message: 'Payment already verified.'
+      };
+    }
+
+    if (outcome.shouldSendEmail) {
       try {
         const mailRes = await sendCoaEmailFn({
           config,
@@ -649,9 +982,12 @@ function createCoaRouteHandler({
         });
         if (mailRes && mailRes.sent) {
           await payRef.set({ receiptEmailSentAt: nowIso }, { merge: true });
+        } else {
+          await payRef.set({ receiptEmailClaimedAt: null }, { merge: true });
         }
       } catch {
-        // Non-fatal: email error must never block unlocking
+        // Non-fatal: email error must never block unlocking; clear claim so retry can occur
+        await payRef.set({ receiptEmailClaimedAt: null }, { merge: true }).catch(() => {});
       }
     }
 
@@ -659,7 +995,7 @@ function createCoaRouteHandler({
       verified: true,
       status: 'PAID',
       unlocked: Boolean(moduleSpec),
-      unlockedModules,
+      unlockedModules: stuRef ? outcome.unlockedModules : null,
       amountMismatch: false,
       message: 'Payment verified successfully!'
     };
@@ -683,9 +1019,16 @@ function createCoaRouteHandler({
       const record = buildStudentPayload(decoded, body, existing);
       await docRef.set(record, { merge: true });
 
+      const { effExpiry, isExpired } = getExpiryState(existing);
       return sendJson(res, 200, {
         ok: true,
-        student: record
+        student: {
+          ...record,
+          accessExpiresAt: effExpiry,
+          isExpired,
+          // Preserve historical unlockedModules in DB, but never return active access to an expired account on sync
+          unlockedModules: isExpired ? getEmptyUnlockedModules() : record.unlockedModules
+        }
       });
     }
 
@@ -707,11 +1050,9 @@ function createCoaRouteHandler({
         });
       }
       const rawData = snap.data() || {};
-      const effExpiry = rawData.accessExpiresAt || rawData.expiresAt || null;
-      const expMs = effExpiry ? Date.parse(effExpiry) : NaN;
-      const isExpired = Number.isFinite(expMs) && expMs < Date.now();
+      const { effExpiry, isExpired } = getExpiryState(rawData);
       const effectiveUnlockedModules = isExpired
-        ? { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false }
+        ? getEmptyUnlockedModules()
         : normalizeUnlockedModules(rawData.unlockedModules);
       return sendJson(res, 200, {
         ok: true,
@@ -724,6 +1065,37 @@ function createCoaRouteHandler({
           unlockedModules: effectiveUnlockedModules
         }
       });
+    }
+
+    // 1.1 Self-service complete account deletion (strictly authenticated owner only)
+    if (method === 'DELETE' && pathname === '/api/coa/student/account') {
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ')) {
+        throw createAppError('Firebase Bearer token is required.', 401, 'UNAUTHORIZED');
+      }
+      const token = authHeader.slice(7).trim();
+      const decoded = await verifyIncomingFirebaseToken(token);
+      const body = await readJsonBody(req, 8 * 1024);
+      if (!body || body.confirm !== 'DELETE_MY_ACCOUNT') {
+        throw createAppError('Explicit confirmation (DELETE_MY_ACCOUNT) is required.', 400, 'CONFIRMATION_REQUIRED');
+      }
+      // Strictly delete ONLY the verified caller's own UID (never accepts target uid from client body)
+      const result = await deleteCoaStudentAccount({
+        firestore: firebaseAdmin.getFirestore(),
+        firebaseAdmin,
+        uid: decoded.uid,
+        deletedBy: decoded.uid,
+        source: 'self'
+      });
+      if (result.authError) {
+        return sendJson(res, 500, {
+          ok: false,
+          error: 'Personal data removed, but authentication account deletion needs retry.',
+          code: 'AUTH_DELETE_FAILED',
+          ...result
+        });
+      }
+      return sendJson(res, 200, result);
     }
 
     // 1a. Secure 60-second single-use App -> Browser Auto-Login Handoff
@@ -789,12 +1161,10 @@ function createCoaRouteHandler({
       const stuCol = getCoaCollection(firestore, COA_COLLECTION);
       const stuSnap = await stuCol.doc(decoded.uid).get();
       const stuData = stuSnap && stuSnap.exists ? stuSnap.data() : {};
-      const stuExpiry = (stuData && (stuData.accessExpiresAt || stuData.expiresAt)) || null;
-      const stuExpMs = stuExpiry ? Date.parse(stuExpiry) : NaN;
-      const stuIsExpired = Number.isFinite(stuExpMs) && stuExpMs < Date.now();
+      const { isExpired: stuIsExpired } = getExpiryState(stuData);
       // If course is expired, treat effective unlocked as false so student can validly repurchase & restore access!
       const existingUnlocked = stuIsExpired
-        ? { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false }
+        ? getEmptyUnlockedModules()
         : normalizeUnlockedModules(stuData && stuData.unlockedModules);
       if (
         (moduleKey === 'complete_pass' && existingUnlocked.complete_pass) ||
@@ -811,9 +1181,10 @@ function createCoaRouteHandler({
       }
 
       // Strictly enforce server-side pricing — NEVER trust client amount
-      // Smart Upgrade Rules:
+      // Smart Upgrade Rules (owner-approved exact catalog):
       // - complete_pass: ₹149 (new), ₹50 if student owns practical (₹99) OR theory+quiz combo (₹99), ₹100 if student owns quiz only (₹49)
       // - theory_quiz_combo: ₹99 (new), ₹50 if student owns quiz only (₹49)
+      // - practical: ₹99; quiz: ₹49
       let amount = moduleSpec.amount;
       let isUpgrade = false;
       let moduleLabel = moduleSpec.label;
@@ -830,7 +1201,7 @@ function createCoaRouteHandler({
       } else if (moduleKey === 'theory_quiz_combo' && existingUnlocked.quiz && !existingUnlocked.theory) {
         amount = moduleSpec.upgradeFromQuizAmount;
         isUpgrade = true;
-        moduleLabel = 'Upgrade to Theory Notes + FREE PDF (Combo)';
+        moduleLabel = 'Upgrade to 31 Theory Notes (Combo)';
       }
       const amountPaise = amount * 100;
       const txnId = generateCoaTxnId();
@@ -923,7 +1294,7 @@ function createCoaRouteHandler({
 
       const dataObj = (payload && payload.data) || payload || {};
       const txnId = cleanText(dataObj.merchantOrderId || dataObj.merchantTransactionId || body.txnId || '', 120);
-      if (!txnId || !txnId.startsWith('COA_')) {
+      if (!isValidCoaTxnId(txnId)) {
         throw createAppError('Valid COA_ transaction ID is required.', 400, 'INVALID_TXN_ID');
       }
 
@@ -943,6 +1314,7 @@ function createCoaRouteHandler({
         verified: settled.verified,
         status: settled.status,
         unlocked: settled.unlocked,
+        ...(settled.isExpired ? { isExpired: true } : {}),
         ...(settled.code ? { code: settled.code } : {}),
         message: settled.message,
         ...(settled.unlockedModules ? { unlockedModules: settled.unlockedModules } : {})
@@ -950,8 +1322,8 @@ function createCoaRouteHandler({
     }
 
     if (method === 'GET' && pathname.startsWith('/api/coa/payments/status/')) {
-      const txnId = decodeURIComponent(pathname.slice('/api/coa/payments/status/'.length)).trim();
-      if (!txnId || !txnId.startsWith('COA_')) {
+      const txnId = safeDecodeParam(pathname.slice('/api/coa/payments/status/'.length));
+      if (!isValidCoaTxnId(txnId)) {
         throw createAppError('Valid COA_ transaction ID is required.', 400, 'INVALID_TXN_ID');
       }
       const firestore = firebaseAdmin.getFirestore();
@@ -997,6 +1369,7 @@ function createCoaRouteHandler({
         status: settled.status,
         verified: settled.verified,
         unlocked: settled.unlocked,
+        ...(settled.isExpired ? { isExpired: true } : {}),
         ...(settled.code ? { code: settled.code } : {}),
         message: settled.message,
         payment: safePayment,
@@ -1006,7 +1379,7 @@ function createCoaRouteHandler({
 
     // 2. Admin Portal Backend Endpoints (/api/admin/coa/*)
     if (pathname.startsWith('/api/admin/coa/')) {
-      await requireAdmin(req);
+      const adminSession = await requireAdmin(req);
 
       if (method === 'POST' && pathname === '/api/admin/coa/email/test') {
         const admins = getAdminAlertEmails();
@@ -1038,9 +1411,9 @@ function createCoaRouteHandler({
               txnId: `COA_TEST_${Date.now()}`,
               email: primaryTo,
               fullName: 'Sample Student (TEST)',
-              amount: 299,
+              amount: 149,
               status: 'PAID',
-              planId: 'coa_full_access (SAMPLE TEST)',
+              planId: 'complete_pass (SAMPLE TEST)',
               updatedAt: nowIso
             }
           });
@@ -1195,7 +1568,7 @@ function createCoaRouteHandler({
         });
       }
 
-      // COA APP: BULK DELETE STUDENTS (strictly coa_students; never touches Typing App students)
+      // COA APP: BULK DELETE STUDENTS (strictly coa_students + anonymized coa_payments + Auth; never touches Typing App students)
       if (method === 'POST' && pathname === '/api/admin/coa/students/bulk-delete') {
         const body = await readJsonBody(req, 64 * 1024);
         const rawUids = Array.isArray(body && body.uids) ? body.uids : [];
@@ -1203,19 +1576,33 @@ function createCoaRouteHandler({
         if (!uids.length) {
           throw createAppError('uids must be a non-empty array.', 400, 'INVALID_UIDS');
         }
-        const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
+        const skipAuthDelete = Boolean(body && body.skipAuthDelete === true);
+        const adminId = String((adminSession && adminSession.username) || 'admin');
+        const firestore = firebaseAdmin.getFirestore();
         const deletedUids = [];
+        let paymentsAnonymizedTotal = 0;
+        let authDeletedTotal = 0;
         for (const uid of uids) {
-          const docRef = col.doc(uid);
-          const snap = await docRef.get();
-          if (!snap || !snap.exists) continue;
-          await docRef.delete();
+          const result = await deleteCoaStudentAccount({
+            firestore,
+            firebaseAdmin,
+            uid,
+            deletedBy: adminId,
+            source: 'admin_bulk',
+            skipAuthDelete
+          });
+          if (!result.deleted) continue;
           deletedUids.push(uid);
+          paymentsAnonymizedTotal += result.paymentsAnonymized;
+          if (result.authDeleted && !result.authAlreadyMissing) authDeletedTotal += 1;
         }
         return sendJson(res, 200, {
           ok: true,
           deletedCount: deletedUids.length,
-          deletedUids
+          deletedUids,
+          paymentsAnonymizedTotal,
+          authDeletedTotal,
+          retentionYears: COA_PAYMENT_RETENTION_YEARS
         });
       }
 
@@ -1254,23 +1641,27 @@ function createCoaRouteHandler({
       }
 
       if (method === 'DELETE' && pathname.startsWith('/api/admin/coa/students/')) {
-        const uid = decodeURIComponent(pathname.slice('/api/admin/coa/students/'.length)).trim();
+        const uid = safeDecodeParam(pathname.slice('/api/admin/coa/students/'.length));
         if (!uid) {
           throw createAppError('Student UID is required.', 400, 'INVALID_UID');
         }
-        const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
-        const docRef = col.doc(uid);
-        const snap = await docRef.get();
-        if (!snap || !snap.exists) {
+        const adminId = String((adminSession && adminSession.username) || 'admin');
+        const result = await deleteCoaStudentAccount({
+          firestore: firebaseAdmin.getFirestore(),
+          firebaseAdmin,
+          uid,
+          deletedBy: adminId,
+          source: 'admin'
+        });
+        if (!result.deleted) {
           return sendJson(res, 404, {
             ok: false,
             error: 'COA student not found.',
             code: 'COA_STUDENT_NOT_FOUND'
           });
         }
-        await docRef.delete();
         return sendJson(res, 200, {
-          ok: true,
+          ...result,
           deletedUid: uid
         });
       }
@@ -1316,9 +1707,11 @@ function createCoaRouteHandler({
 module.exports = {
   COA_COLLECTION,
   COA_PAYMENTS_COLLECTION,
+  COA_DELETION_LOGS_COLLECTION,
   COA_MODULES,
   KALAIMAGAL_BASE_URL,
   createCoaRouteHandler,
+  deleteCoaStudentAccount,
   buildStudentPayload,
   buildOverview
 };

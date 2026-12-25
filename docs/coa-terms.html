@@ -21,7 +21,9 @@
     ul { padding-left: 20px; }
     .nav { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin-top: 18px; font-size: 13px; }
     .nav a { color: var(--navy); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
-    .foot { text-align: center; font-size: 11.5px; color: #64748b; margin-top: 18px; }
+    .foot { text-align: center; font-size: 12px; color: #475569; margin-top: 18px; }
+    :focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; border-radius: 6px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
   </style>
 </head>
 <body>
@@ -40,13 +42,16 @@
 
       <h2>2. Course Packs &amp; Pricing</h2>
       <ul>
-        <li><strong>Free Preview:</strong> Unit 1 Subtopic 1 (Theory Notes + Quiz).</li>
-        <li><strong>All-in-One COA Mastery Pass (₹149):</strong> Unlocks all 31 theory notes, FREE Theory Book PDF, all quizzes/exams/PYQs/mocks, and Practical Book PDF.</li>
-        <li><strong>COA Theory + Quiz Combo (₹99):</strong> Unlocks all 31 theory notes, FREE Theory Book PDF, and all quizzes/exams/PYQs/mocks.</li>
-        <li><strong>COA Practical Book (₹99):</strong> Unlocks the Practical Book PDF (38 exercises).</li>
-        <li><strong>COA Complete Quiz Pack Only (₹49):</strong> Unlocks quizzes, unit exams, PYQs, govt model sets, and full model tests (excludes theory notes and PDFs).</li>
+        <li><strong>Free Preview:</strong> Unit 1 Subtopic 1 (Theory Note + Quiz).</li>
+        <li><strong>Complete Pass (₹149):</strong> Unlocks all 31 Visual Theory Notes, all Quizzes, Unit Examinations, Previous-Year Question Papers, Mock Examinations, and Practical Workbook PDF. <em>(Theory Book PDF — Coming Soon; not yet downloadable.)</em></li>
+        <li><strong>COA Theory + Quiz Combo (₹99):</strong> Unlocks all 31 Visual Theory Notes and all Quizzes, Unit Examinations, Previous-Year Question Papers, and Mock Examinations. <em>(Theory Book PDF — Coming Soon; not yet downloadable.)</em></li>
+        <li><strong>COA Practical Workbook (₹99):</strong> Unlocks the Practical Workbook PDF (38 Practical Exercises).</li>
+        <li><strong>COA Quizzes Only (₹49):</strong> Unlocks Quizzes, Unit Examinations, Previous-Year Question Papers, Government Model Sets, and Mock Examinations (excludes Theory Notes and PDFs).</li>
       </ul>
-      <p>Smart upgrade discounts apply automatically when upgrading from an existing unlocked pack to a higher pack. Prices are enforced server-side in INR.</p>
+      <p>Smart upgrade discounts apply automatically when upgrading from an existing active unlocked pack: <strong>Theory + Quiz Combo</strong> is ₹50 from Quizzes Only (total ₹99); <strong>Complete Pass</strong> is ₹100 from Quizzes Only or ₹50 from Practical Workbook / Theory + Quiz Combo (every upgrade path reaches Complete Pass for exactly ₹149). Prices are enforced server-side in INR.</p>
+
+      <h2>2A. Access Validity &amp; Renewal</h2>
+      <p>If an access expiry date is applied to an account (for example, at the end of an exam cycle or administrative review), active paid course access locks cleanly while your study history (quiz scores, streaks, and progress) remains safely preserved. You may renew any course pack anytime; expired historical transaction links cannot be replayed to re-unlock access.</p>
 
       <h2>3. Fair Use &amp; Anti-Malpractice</h2>
       <p>You agree not to redistribute, scrape, resell, or share paid PDFs/question banks, bypass payment verification, forge payment callbacks/URLs, or share one account among multiple users. Accounts engaging in payment tampering or unauthorized redistribution may be suspended without refund.</p>

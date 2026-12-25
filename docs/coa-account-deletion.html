@@ -22,7 +22,9 @@
     .btn { margin-top: 14px; width: 100%; min-height: 48px; border: 0; border-radius: 12px; padding: 13px 16px; font-size: 14.5px; font-weight: 800; background: #dc2626; color: #fff; cursor: pointer; }
     .nav { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin-top: 18px; font-size: 13px; }
     .nav a { color: var(--navy); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
-    .foot { text-align: center; font-size: 11.5px; color: #64748b; margin-top: 18px; }
+    .foot { text-align: center; font-size: 12px; color: #475569; margin-top: 18px; }
+    :focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; border-radius: 6px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
   </style>
 </head>
 <body>
@@ -33,15 +35,17 @@
   </header>
   <main>
     <div class="card">
-      <p>You can permanently request deletion of your <strong>COA Exam DoTE Prep</strong> account and associated personal data at any time. Requests are verified and completed within <strong>7 business days</strong>.</p>
+      <p>You can permanently delete your <strong>COA Exam DoTE Prep</strong> account and associated personal data either <strong>directly inside the app</strong> (<em>Profile → Request Account Deletion → type DELETE</em>, processed immediately once the backend update is live) or using the web request form below (verified and completed within <strong>7 business days</strong>).</p>
 
       <h2>What Will Be Deleted</h2>
       <ul>
-        <li>Student profile (name, Google email ID, city/area, and mobile number)</li>
-        <li>Quiz attempts, scores, accuracy statistics, mistakes, and revision tracker</li>
-        <li>Active access tokens and local device progress (when you sign out / uninstall)</li>
+        <li>Your Firebase Authentication sign-in account</li>
+        <li>Student profile (name, Google email ID, city/area, and mobile number) in <code>coa_students</code></li>
+        <li>Quiz attempts, scores, Performance Report statistics, Smart Revision items, streaks, and completed Theory Notes</li>
+        <li>Active web handoff tokens and local on-device preferences/drafts/reminders (cleared automatically on in-app deletion, or when you sign out / clear app data / uninstall)</li>
       </ul>
-      <p style="font-size:12.5px;color:#64748b;"><em>Note:</em> Minimal anonymized transaction records required by Indian tax/accounting regulations may be retained without linking to your personal profile.</p>
+      <h2>What Is Retained (Anonymized)</h2>
+      <p style="font-size:13.5px;color:#475569;"><strong>Financial ledger records (statutory tax/GST retention):</strong> Completed payment records in <code>coa_payments</code> are <strong>anonymized</strong> (name, email, mobile number, city/area, and account UID replaced with non-reversible placeholders) and only transaction amount, plan ID, gateway status, and timestamp are retained for the statutory period — <strong>7 tax years from the end of the relevant tax year</strong> (Income-tax Act, 2025 Sec 62 / Rules 2026 Rule 46(9); up to ~8 calendar years, or longer if under appeal/reopened assessment per Rule 46(10)) and <strong>72 months from GSTR-9 due date</strong> under CGST Act Sec 36 (transitional pre-April 2026 years follow Rule 6F). A PII-free deletion audit entry (one-way SHA-256 hash of UID, timestamp, and counts) is saved in <code>coa_deletion_logs</code>.</p>
 
       <h2>Submit Deletion Request</h2>
       <form onsubmit="submitDeletion(event)">
