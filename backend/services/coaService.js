@@ -247,14 +247,36 @@ function buildStudentPayload(decodedToken, body = {}, existing = null) {
   const incomingScores = normalizeQuizScores(body.quizScores || body.bestScores);
   const quizScores = mergeQuizScoreMaps(existing && existing.quizScores ? existing.quizScores : {}, incomingScores);
 
+  // Non-regressing unitStats merge: never let a stale/empty client wipe higher cloud progress
   const incomingUnits = normalizeUnitStats(body.unitStats);
-  const unitStats = Object.keys(incomingUnits).length > 0
-    ? { ...(existing && existing.unitStats ? existing.unitStats : {}), ...incomingUnits }
-    : (existing && existing.unitStats ? existing.unitStats : {});
+  const existingUnits = existing && existing.unitStats && typeof existing.unitStats === 'object' ? existing.unitStats : {};
+  const unitStats = { ...existingUnits };
+  for (const [uk, incU] of Object.entries(incomingUnits)) {
+    const prevU = existingUnits[uk];
+    if (!prevU || incU.total >= (prevU.total || 0) || incU.attempts >= (prevU.attempts || 0)) {
+      const mergedEarned = Math.max(prevU ? (prevU.earned || 0) : 0, incU.earned || 0);
+      const mergedTotal = Math.max(prevU ? (prevU.total || 0) : 0, incU.total || 0);
+      const mergedAttempts = Math.max(prevU ? (prevU.attempts || 0) : 0, incU.attempts || 0);
+      unitStats[uk] = {
+        earned: mergedEarned,
+        total: mergedTotal,
+        attempts: mergedAttempts,
+        completed: Math.max(prevU ? (prevU.completed || 0) : 0, incU.completed || 0),
+        accuracy: mergedTotal > 0 ? Math.round((mergedEarned / mergedTotal) * 100) : 0
+      };
+    }
+  }
 
-  const topMistakes = body.topMistakes !== undefined || body.mistakes !== undefined
-    ? normalizeTopMistakes(body.topMistakes !== undefined ? body.topMistakes : body.mistakes)
-    : (existing && Array.isArray(existing.topMistakes) ? existing.topMistakes : []);
+  // Preserve existing mistakes when a fresh reinstall sends an empty array
+  const existingMistakes = existing && Array.isArray(existing.topMistakes) ? existing.topMistakes : [];
+  const rawIncomingMistakes = body.topMistakes !== undefined ? body.topMistakes : body.mistakes;
+  const incomingMistakes = rawIncomingMistakes !== undefined ? normalizeTopMistakes(rawIncomingMistakes) : null;
+  const topMistakes =
+    incomingMistakes === null
+      ? existingMistakes
+      : (incomingMistakes.length === 0 && existingMistakes.length > 0 && !body.clearMistakes
+        ? existingMistakes
+        : incomingMistakes);
 
   const quizEntries = Object.values(quizScores);
   const quizzesCompleted = quizEntries.length;
@@ -266,14 +288,23 @@ function buildStudentPayload(decodedToken, body = {}, existing = null) {
   const { strongestUnit, weakestUnit } = computeUnitStrengths(unitStats);
 
   const streakObj = body.streak && typeof body.streak === 'object' ? body.streak : {};
-  const currentStreak = Math.max(
+  const existingBestStreak = Math.max(0, Number((existing && existing.bestStreak) || 0));
+  const incomingCurrentStreak = Math.max(
     0,
     Math.round(toSafeNum(body.currentStreak !== undefined ? body.currentStreak : streakObj.current, (existing && existing.currentStreak) || 0, 0, 3650))
   );
-  const bestStreak = Math.max(
-    currentStreak,
-    Math.round(toSafeNum(body.bestStreak !== undefined ? body.bestStreak : streakObj.best, (existing && existing.bestStreak) || 0, 0, 3650))
+  const incomingBestStreak = Math.max(
+    incomingCurrentStreak,
+    Math.round(toSafeNum(body.bestStreak !== undefined ? body.bestStreak : streakObj.best, existingBestStreak, 0, 3650))
   );
+  const currentStreak = incomingCurrentStreak;
+  const bestStreak = Math.max(existingBestStreak, incomingBestStreak);
+  const incomingLastDate = cleanText(body.lastStudyDate || streakObj.lastStudyDate || '', 16);
+  const existingLastDate = cleanText((existing && existing.lastStudyDate) || '', 16);
+  const lastStudyDate =
+    incomingLastDate && /^\d{4}-\d{2}-\d{2}$/.test(incomingLastDate)
+      ? (!existingLastDate || incomingLastDate >= existingLastDate ? incomingLastDate : existingLastDate)
+      : (existingLastDate || null);
 
   const nowIso = new Date().toISOString();
 
@@ -294,6 +325,7 @@ function buildStudentPayload(decodedToken, body = {}, existing = null) {
     overallAccuracy,
     currentStreak,
     bestStreak,
+    lastStudyDate,
     strongestUnit: cleanText(body.strongestUnit, 16) || strongestUnit,
     weakestUnit: cleanText(body.weakestUnit, 16) || weakestUnit,
     // TAMPER PROTECTION: unlockedModules & paymentStatus are ONLY updated by verified PhonePe payments or admin
@@ -469,11 +501,26 @@ function createCoaRouteHandler({
         ? storedPaise
         : (moduleSpec ? moduleSpec.amount * 100 : storedPaise);
 
-    // Already verified PAID — strictly idempotent (never duplicate email or overwrite)
+    // Already verified PAID — strictly idempotent (never duplicate email or re-unlock an expired account)
     if (payData.status === 'PAID' && payData.verifiedAt) {
       const stuRef = getCoaCollection(firestore, COA_COLLECTION).doc(payData.uid);
       const stuSnap = await stuRef.get();
-      const curUnlocked = normalizeUnlockedModules(stuSnap && stuSnap.exists ? stuSnap.data().unlockedModules : null);
+      const stuRaw = stuSnap && stuSnap.exists ? stuSnap.data() : {};
+      const effExpiry = stuRaw.accessExpiresAt || stuRaw.expiresAt || null;
+      const expMs = effExpiry ? Date.parse(effExpiry) : NaN;
+      const isExpired = Number.isFinite(expMs) && expMs < Date.now();
+      if (isExpired) {
+        return {
+          verified: true,
+          status: 'PAID',
+          unlocked: false,
+          isExpired: true,
+          unlockedModules: { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false },
+          amountMismatch: false,
+          message: 'Previous course access has expired. Your study history is safely preserved — renew anytime to continue.'
+        };
+      }
+      const curUnlocked = normalizeUnlockedModules(stuRaw.unlockedModules);
       const unlockKeys = moduleSpec ? moduleSpec.unlocks : [];
       let changed = false;
       for (const uk of unlockKeys) {
@@ -583,7 +630,15 @@ function createCoaRouteHandler({
         }
       }
       unlockedModules = normalizeUnlockedModules(curUnlocked);
-      await stuRef.set({ unlockedModules, paymentStatus: 'paid', paidAt: nowIso, lastPaymentTxnId: txnId }, { merge: true });
+      // Upon verified payment / repurchase after expiry, clear any stale expired flag while preserving 100% of learning history
+      await stuRef.set({
+        unlockedModules,
+        paymentStatus: 'paid',
+        paidAt: nowIso,
+        lastPaymentTxnId: txnId,
+        expiresAt: null,
+        accessExpiresAt: null
+      }, { merge: true });
     }
 
     if (!payData.receiptEmailSentAt) {
@@ -652,12 +707,21 @@ function createCoaRouteHandler({
         });
       }
       const rawData = snap.data() || {};
+      const effExpiry = rawData.accessExpiresAt || rawData.expiresAt || null;
+      const expMs = effExpiry ? Date.parse(effExpiry) : NaN;
+      const isExpired = Number.isFinite(expMs) && expMs < Date.now();
+      const effectiveUnlockedModules = isExpired
+        ? { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false }
+        : normalizeUnlockedModules(rawData.unlockedModules);
       return sendJson(res, 200, {
         ok: true,
         student: {
           uid: decoded.uid,
           ...rawData,
-          unlockedModules: normalizeUnlockedModules(rawData.unlockedModules)
+          accessExpiresAt: effExpiry,
+          isExpired,
+          // Course expiry revokes active access cleanly while preserving 100% of learning history!
+          unlockedModules: effectiveUnlockedModules
         }
       });
     }
@@ -725,7 +789,13 @@ function createCoaRouteHandler({
       const stuCol = getCoaCollection(firestore, COA_COLLECTION);
       const stuSnap = await stuCol.doc(decoded.uid).get();
       const stuData = stuSnap && stuSnap.exists ? stuSnap.data() : {};
-      const existingUnlocked = normalizeUnlockedModules(stuData && stuData.unlockedModules);
+      const stuExpiry = (stuData && (stuData.accessExpiresAt || stuData.expiresAt)) || null;
+      const stuExpMs = stuExpiry ? Date.parse(stuExpiry) : NaN;
+      const stuIsExpired = Number.isFinite(stuExpMs) && stuExpMs < Date.now();
+      // If course is expired, treat effective unlocked as false so student can validly repurchase & restore access!
+      const existingUnlocked = stuIsExpired
+        ? { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false }
+        : normalizeUnlockedModules(stuData && stuData.unlockedModules);
       if (
         (moduleKey === 'complete_pass' && existingUnlocked.complete_pass) ||
         (moduleKey === 'theory_quiz_combo' && existingUnlocked.theory && existingUnlocked.quiz) ||
