@@ -36,6 +36,38 @@ function getSdkClient(config) {
   return client;
 }
 
+const DEFAULT_PHONEPE_TIMEOUT_MS = 15000;
+
+async function fetchWithTimeout(fetchImpl, url, options = {}, timeoutMs = DEFAULT_PHONEPE_TIMEOUT_MS) {
+  const resolvedTimeout = Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0
+    ? Number(timeoutMs)
+    : DEFAULT_PHONEPE_TIMEOUT_MS;
+  const controller = new AbortController();
+  const callerSignal = options && options.signal;
+  let onCallerAbort = null;
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      onCallerAbort = () => controller.abort(callerSignal.reason);
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => {
+    const err = new Error(`PhonePe request timed out after ${resolvedTimeout}ms`);
+    err.name = 'AbortError';
+    controller.abort(err);
+  }, resolvedTimeout);
+  try {
+    return await fetchImpl(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    if (callerSignal && onCallerAbort) {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+  }
+}
+
 async function getV2AccessToken(config, fetchImpl = global.fetch) {
   const authUrl = isProdEnv(config) ? V2_PROD_AUTH_URL : V2_SANDBOX_AUTH_URL;
   const body = new URLSearchParams({
@@ -44,11 +76,16 @@ async function getV2AccessToken(config, fetchImpl = global.fetch) {
     client_secret: config.phonepeClientSecret,
     grant_type: 'client_credentials'
   });
-  const resp = await fetchImpl(authUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString()
-  });
+  const resp = await fetchWithTimeout(
+    fetchImpl,
+    authUrl,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    },
+    config && config.phonepeTimeoutMs
+  );
   const data = await resp.json();
   if (!data || !data.access_token) {
     throw new Error((data && data.message) || 'Failed to obtain PhonePe v2 OAuth token');
@@ -76,18 +113,36 @@ function verifyPhonePeWebhookSignature(rawBodyBase64, xVerifyHeader, saltKey, sa
   }
 }
 
-async function fetchBridgeWithRetry(fetchImpl, url, options, maxRetries = 2) {
+const BRIDGE_USER_AGENT = 'TypingThalaiva-COA-Backend/1.0';
+
+function parseRetryAfterMs(headerVal) {
+  if (headerVal === null || headerVal === undefined) return NaN;
+  const raw = String(headerVal).trim();
+  if (!raw) return NaN;
+  const secs = Number(raw);
+  if (Number.isFinite(secs) && secs >= 0) {
+    return Math.round(secs * 1000);
+  }
+  const dateMs = Date.parse(raw);
+  if (Number.isFinite(dateMs)) {
+    return Math.max(0, dateMs - Date.now());
+  }
+  return NaN;
+}
+
+async function fetchBridgeWithRetry(fetchImpl, url, options, maxRetries = 1, timeoutMs = DEFAULT_PHONEPE_TIMEOUT_MS) {
   let lastResp = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    lastResp = await fetchImpl(url, options);
+    lastResp = await fetchWithTimeout(fetchImpl, url, options, timeoutMs);
     if (![429, 502, 503, 504].includes(lastResp.status) || attempt === maxRetries) {
       return lastResp;
     }
     const retryAfterHeader = lastResp.headers && typeof lastResp.headers.get === 'function'
-      ? Number(lastResp.headers.get('retry-after'))
-      : NaN;
-    const delayMs = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
-      ? Math.min(4000, Math.round(retryAfterHeader * 1000))
+      ? lastResp.headers.get('retry-after')
+      : null;
+    const retryAfterMs = parseRetryAfterMs(retryAfterHeader);
+    const delayMs = Number.isFinite(retryAfterMs) && retryAfterMs > 0
+      ? Math.min(4000, retryAfterMs)
       : (attempt === 0 ? 1200 : 2500);
     await new Promise((r) => setTimeout(r, delayMs));
   }
@@ -96,6 +151,7 @@ async function fetchBridgeWithRetry(fetchImpl, url, options, maxRetries = 2) {
 
 const bridgeStatusCooldownCache = new Map();
 const BRIDGE_STATUS_COOLDOWN_MS = 3500;
+const BRIDGE_STATUS_429_MAX_COOLDOWN_MS = 5000;
 
 async function initiatePhonePePayment({
   config,
@@ -122,6 +178,7 @@ async function initiatePhonePePayment({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'User-Agent': BRIDGE_USER_AGENT,
           'x-tt-bridge-secret': config.phonepeBridgeSecret
         },
         body: JSON.stringify({
@@ -133,10 +190,18 @@ async function initiatePhonePePayment({
           callbackUrl: callbackUrl || undefined,
           message: checkoutMsg
         })
-      }
+      },
+      1,
+      config && config.phonepeTimeoutMs
     );
     const data = await resp.json().catch(() => ({}));
     const redirectTarget = (data && data.redirectUrl) || null;
+    const retryAfterMs = resp.status === 429 && resp.headers && typeof resp.headers.get === 'function'
+      ? parseRetryAfterMs(resp.headers.get('retry-after'))
+      : NaN;
+    const retryAfterSec = Number.isFinite(retryAfterMs) && retryAfterMs > 0
+      ? Math.ceil(Math.min(retryAfterMs, 60000) / 1000)
+      : undefined;
     if (!resp.ok) {
       console.warn(`[PhonePe Bridge] initiate failed: HTTP ${resp.status} for ${merchantOrderId}`);
     }
@@ -148,6 +213,8 @@ async function initiatePhonePePayment({
     return {
       configured: true,
       blocked: false,
+      httpStatus: resp.status,
+      ...(retryAfterSec ? { retryAfterSec } : {}),
       ok: Boolean(resp.ok && redirectTarget),
       code: data && (data.error || (redirectTarget ? 'INITIATED' : `BRIDGE_HTTP_${resp.status}`)),
       redirectUrl: redirectTarget,
@@ -180,24 +247,29 @@ async function initiatePhonePePayment({
     }
     const token = await getV2AccessToken(config, fetchImpl);
     const pgBase = isProdEnv(config) ? V2_PROD_PG_URL : V2_SANDBOX_PG_URL;
-    const resp = await fetchImpl(`${pgBase}/checkout/v2/pay`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `O-Bearer ${token}`
-      },
-      body: JSON.stringify({
-        merchantOrderId,
-        amount: Math.round(Number(amountPaise)),
-        paymentFlow: {
-          type: 'PG_CHECKOUT',
-          merchantUrls: {
-            redirectUrl: resolvedRedirectUrl
-          }
+    const resp = await fetchWithTimeout(
+      fetchImpl,
+      `${pgBase}/checkout/v2/pay`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `O-Bearer ${token}`
         },
-        metaInfo: { udf1: studentId, udf2: studentPhone || '' }
-      })
-    });
+        body: JSON.stringify({
+          merchantOrderId,
+          amount: Math.round(Number(amountPaise)),
+          paymentFlow: {
+            type: 'PG_CHECKOUT',
+            merchantUrls: {
+              redirectUrl: resolvedRedirectUrl
+            }
+          },
+          metaInfo: { udf1: studentId, udf2: studentPhone || '' }
+        })
+      },
+      config && config.phonepeTimeoutMs
+    );
     const data = await resp.json();
     const redirectTarget = (data && data.redirectUrl) || null;
     return {
@@ -232,14 +304,19 @@ async function initiatePhonePePayment({
   const base64Payload = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64');
   const xVerify = computeXVerify(`${base64Payload}/pg/v1/pay`, config.phonepeSaltKey, config.phonepeSaltIndex || '1');
 
-  const resp = await fetchImpl(`${baseUrl}/pg/v1/pay`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-VERIFY': xVerify
+  const resp = await fetchWithTimeout(
+    fetchImpl,
+    `${baseUrl}/pg/v1/pay`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-VERIFY': xVerify
+      },
+      body: JSON.stringify({ request: base64Payload })
     },
-    body: JSON.stringify({ request: base64Payload })
-  });
+    config && config.phonepeTimeoutMs
+  );
   const data = await resp.json();
   const redirectTarget = data && data.data && data.data.instrumentResponse && data.data.instrumentResponse.redirectInfo
     ? data.data.instrumentResponse.redirectInfo.url
@@ -276,7 +353,7 @@ function mapV2StatusPayload(data) {
 async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = global.fetch }) {
   if (config.phonepeBridgeUrl && config.phonepeBridgeSecret) {
     const cached = bridgeStatusCooldownCache.get(merchantOrderId);
-    if (cached && (Date.now() - cached.at) < BRIDGE_STATUS_COOLDOWN_MS) {
+    if (cached && Date.now() < cached.expiresAt) {
       return cached.result;
     }
     const resp = await fetchBridgeWithRetry(
@@ -285,21 +362,43 @@ async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = gl
       {
         method: 'GET',
         headers: {
+          'User-Agent': BRIDGE_USER_AGENT,
           'x-tt-bridge-secret': config.phonepeBridgeSecret
         }
-      }
+      },
+      2,
+      config && config.phonepeTimeoutMs
     );
     const payload = await resp.json().catch(() => ({}));
     if (!resp.ok || !payload || !payload.data) {
       console.warn(`[PhonePe Bridge] status failed: HTTP ${resp.status} for ${merchantOrderId}`);
-      return {
+      const retryAfterMs = resp.status === 429 && resp.headers && typeof resp.headers.get === 'function'
+        ? parseRetryAfterMs(resp.headers.get('retry-after'))
+        : NaN;
+      const retryAfterSec = Number.isFinite(retryAfterMs) && retryAfterMs > 0
+        ? Math.ceil(Math.min(retryAfterMs, 60000) / 1000)
+        : undefined;
+      const failedRes = {
         configured: true,
         blocked: true,
+        httpStatus: resp.status,
+        ...(retryAfterSec ? { retryAfterSec } : {}),
         code: (payload && payload.error) || `BRIDGE_HTTP_${resp.status}`
       };
+      if (resp.status === 429) {
+        const cooldownMs = Number.isFinite(retryAfterMs) && retryAfterMs > 0
+          ? Math.min(BRIDGE_STATUS_429_MAX_COOLDOWN_MS, Math.max(BRIDGE_STATUS_COOLDOWN_MS, retryAfterMs))
+          : BRIDGE_STATUS_COOLDOWN_MS;
+        bridgeStatusCooldownCache.set(merchantOrderId, { expiresAt: Date.now() + cooldownMs, result: failedRes });
+        if (bridgeStatusCooldownCache.size > 500) {
+          const oldestKey = bridgeStatusCooldownCache.keys().next().value;
+          if (oldestKey) bridgeStatusCooldownCache.delete(oldestKey);
+        }
+      }
+      return failedRes;
     }
     const mapped = mapV2StatusPayload(payload.data);
-    bridgeStatusCooldownCache.set(merchantOrderId, { at: Date.now(), result: mapped });
+    bridgeStatusCooldownCache.set(merchantOrderId, { expiresAt: Date.now() + BRIDGE_STATUS_COOLDOWN_MS, result: mapped });
     if (bridgeStatusCooldownCache.size > 500) {
       const oldestKey = bridgeStatusCooldownCache.keys().next().value;
       if (oldestKey) bridgeStatusCooldownCache.delete(oldestKey);
@@ -317,13 +416,18 @@ async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = gl
     if (!data) {
       const token = await getV2AccessToken(config, fetchImpl);
       const pgBase = isProdEnv(config) ? V2_PROD_PG_URL : V2_SANDBOX_PG_URL;
-      const resp = await fetchImpl(`${pgBase}/checkout/v2/order/${encodeURIComponent(merchantOrderId)}/status`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `O-Bearer ${token}`
-        }
-      });
+      const resp = await fetchWithTimeout(
+        fetchImpl,
+        `${pgBase}/checkout/v2/order/${encodeURIComponent(merchantOrderId)}/status`,
+        {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `O-Bearer ${token}`
+          }
+        },
+        config && config.phonepeTimeoutMs
+      );
       data = await resp.json();
     }
     return mapV2StatusPayload(data);
@@ -338,14 +442,19 @@ async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = gl
   const baseUrl = getPhonePeBaseUrl(config);
   const statusPath = `/pg/v1/status/${config.phonepeMerchantId}/${merchantOrderId}`;
   const xVerify = computeXVerify(statusPath, config.phonepeSaltKey, config.phonepeSaltIndex || '1');
-  const resp = await fetchImpl(`${baseUrl}${statusPath}`, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-VERIFY': xVerify,
-      'X-MERCHANT-ID': config.phonepeMerchantId
-    }
-  });
+  const resp = await fetchWithTimeout(
+    fetchImpl,
+    `${baseUrl}${statusPath}`,
+    {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-VERIFY': xVerify,
+        'X-MERCHANT-ID': config.phonepeMerchantId
+      }
+    },
+    config && config.phonepeTimeoutMs
+  );
   const data = await resp.json();
   const stateCode = String((data && data.code) || (data && data.data && data.data.state) || '').toUpperCase();
   const mappedStatus = stateCode === 'PAYMENT_SUCCESS' || stateCode === 'COMPLETED'

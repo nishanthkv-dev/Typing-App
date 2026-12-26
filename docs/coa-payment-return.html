@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Payment Status — COA Exam DoTE Prep | Typing Thalaiva</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -99,7 +100,7 @@
     <img src="https://typing-thalaiva-backend.onrender.com/img/logo-dark.png" alt="Typing Thalaiva" />
     <div class="badge">Official PhonePe Checkout</div>
     <h1>COA Exam DoTE Prep</h1>
-    <p>By Typing Thalaiva • Powered by KVN Techno Labs</p>
+    <p>By Typing Thalaiva</p>
   </header>
 
   <main class="wrap">
@@ -111,7 +112,7 @@
   </main>
 
   <footer class="foot">
-    Secured by <strong>PhonePe</strong> • Powered by <strong>K V N Techno Labs</strong><br />
+    Secured by <strong>PhonePe</strong> • <strong>Typing Thalaiva</strong><br />
     Helpline: <span class="mono">+91 93845 10098</span>
   </footer>
 
@@ -121,8 +122,8 @@
     const txnId = (params.get('txnId') || params.get('merchantOrderId') || params.get('orderId') || '').trim();
     const moduleKey = (params.get('moduleKey') || '').trim();
     const appParam = (params.get('app') || '').trim().toLowerCase();
-    // Strictly distinguish COA App vs Typing App so each payment returns to the right installed app
-    const isTypingApp = appParam === 'typing' || (Boolean(txnId) && !txnId.startsWith('COA_') && appParam !== 'coa');
+    // Strictly distinguish COA App vs Typing App — COA_ transaction prefix ALWAYS stays on COA App
+    const isTypingApp = !txnId.startsWith('COA_') && (appParam === 'typing' || (Boolean(txnId) && appParam !== 'coa'));
     const targetAppLabel = isTypingApp ? 'Typing Thalaiva App' : 'COA Exam DoTE Prep';
     const targetPackage = isTypingApp ? 'in.srikalaimagal.typingthalaiva' : 'com.typingthalaiva.coaprep';
     const targetScheme = isTypingApp ? 'typingthalaiva' : 'coaprep';
@@ -203,13 +204,34 @@
       `;
     }
 
-    function renderFailed(reason) {
-      const deepLink = buildDeepLink('CANCELLED', moduleKey, true);
+    function renderFailed(reason, code) {
+      const normCode = String(code || '').toUpperCase();
+      const normReason = String(reason || '');
+      const isAmountMismatch = normCode === 'AMOUNT_MISMATCH' || /amount\s*mismatch/i.test(normReason);
+      const isCancelled = !isAmountMismatch && (
+        normCode === 'USER_CANCELLED' ||
+        normCode === 'CANCELLED' ||
+        normCode === 'CANCELED' ||
+        (!normCode && /cancelled|canceled/i.test(normReason))
+      );
+      const title = isAmountMismatch
+        ? 'Amount Mismatch — Not Unlocked'
+        : (isCancelled ? 'Payment Was Cancelled' : 'Payment Failed');
+      const statusLabel = isAmountMismatch
+        ? 'AMOUNT MISMATCH'
+        : (isCancelled ? 'CANCELLED' : 'FAILED');
+      const deepLinkStatus = isAmountMismatch ? 'AMOUNT_MISMATCH' : (isCancelled ? 'CANCELLED' : 'FAILED');
+      const defaultMsg = isAmountMismatch
+        ? 'Payment amount mismatch detected. Access was not unlocked — please contact support.'
+        : (isCancelled
+            ? 'Payment was cancelled — no course was unlocked. Try again anytime.'
+            : 'Payment failed — no course was unlocked. You can try again anytime.');
+      const deepLink = buildDeepLink(deepLinkStatus, moduleKey, true);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-err">✕</div>
-        <h2>Payment Was Cancelled</h2>
-        <p class="desc">${esc(reason || 'Payment was cancelled — no course was unlocked. Try again anytime.')}</p>
-        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--rose);">CANCELLED / FAILED</strong></div><div><span>Course Access</span><strong style="color:var(--muted);">Locked (No Charge)</strong></div></div>` : ''}
+        <h2>${esc(title)}</h2>
+        <p class="desc">${esc(reason || defaultMsg)}</p>
+        ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--rose);">${esc(statusLabel)}</strong></div><div><span>Course Access</span><strong style="color:var(--muted);">Locked</strong></div></div>` : ''}
         <a class="btn btn-neon" href="${isTypingApp ? 'https://typing-thalaiva-backend.onrender.com/courses' : './coa-buy-course.html'}">Try Payment Again</a>
         <a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>
       `;
@@ -239,7 +261,7 @@
         return;
       }
       if (!txnId || !txnId.startsWith('COA_')) {
-        renderFailed('Payment was cancelled — no course was unlocked. Try again anytime.');
+        renderFailed('Payment was cancelled — no course was unlocked. Try again anytime.', 'CANCELLED');
         return;
       }
       if (manual) {
@@ -249,7 +271,7 @@
         const r = await fetch(`${API_BASE}/api/coa/payments/status/${encodeURIComponent(txnId)}`);
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.payment) {
-          renderFailed(d.error || 'Could not find this payment record — no course was unlocked.');
+          renderFailed(d.error || 'Could not find this payment record — no course was unlocked.', d.code || 'FAILED');
           return;
         }
         const st = String(d.payment.status || '').toUpperCase();
@@ -262,7 +284,7 @@
           return;
         }
         if (st === 'FAILED' || st === 'CANCELLED') {
-          renderFailed(d.message || 'Payment was cancelled — no course was unlocked. Try again anytime.');
+          renderFailed(d.message, d.code || st);
           return;
         }
         pollCount += 1;

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { createAppError } = require('./couponService');
+const { createRateLimiter } = require('../middleware/rateLimiter');
 const { normalizeEmail, isValidEmail } = require('../security');
 const {
   verifyPhonePeWebhookSignature,
@@ -88,7 +89,56 @@ const MAX_QUIZ_ENTRIES = 500;
 const MAX_MISTAKES = 50;
 const WEB_HANDOFF_TTL_MS = 60_000;
 const MAX_WEB_HANDOFF_ENTRIES = 500;
+const MAX_WEB_HANDOFF_PER_UID = 2;
+const DELETION_TOMBSTONE_TTL_MS = 10 * 60 * 1000;
+const MAX_DELETION_TOMBSTONES = 5000;
+const PENDING_DEDUP_WINDOW_MS = 4 * 60 * 1000;
 const webHandoffCodes = new Map();
+const deletedUidTombstones = new Map();
+
+function hashHandoffCode(code) {
+  return crypto.createHash('sha256').update(String(code || '')).digest('hex');
+}
+
+function getSafeHttpsRedirectUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+function cleanupExpiredTombstones() {
+  const now = Date.now();
+  for (const [k, exp] of deletedUidTombstones.entries()) {
+    if (!Number.isFinite(exp) || exp <= now) {
+      deletedUidTombstones.delete(k);
+    }
+  }
+}
+
+function recordDeletionTombstone(uidHash) {
+  if (!uidHash) return;
+  cleanupExpiredTombstones();
+  if (deletedUidTombstones.has(uidHash)) {
+    deletedUidTombstones.delete(uidHash);
+  }
+  while (deletedUidTombstones.size >= MAX_DELETION_TOMBSTONES) {
+    const oldest = deletedUidTombstones.keys().next().value;
+    if (!oldest) break;
+    deletedUidTombstones.delete(oldest);
+  }
+  deletedUidTombstones.set(uidHash, Date.now() + DELETION_TOMBSTONE_TTL_MS);
+}
+
+function isUidHashTombstoned(uidHash) {
+  if (!uidHash) return false;
+  cleanupExpiredTombstones();
+  const exp = deletedUidTombstones.get(uidHash);
+  return Boolean(Number.isFinite(exp) && exp > Date.now());
+}
 
 function cleanupExpiredHandoffCodes() {
   const now = Date.now();
@@ -97,11 +147,21 @@ function cleanupExpiredHandoffCodes() {
       webHandoffCodes.delete(k);
     }
   }
-  while (webHandoffCodes.size > MAX_WEB_HANDOFF_ENTRIES) {
-    const oldest = webHandoffCodes.keys().next().value;
-    if (!oldest) break;
-    webHandoffCodes.delete(oldest);
+}
+
+function evictOldestHandoffCodesForUid(uid, maxKeep = MAX_WEB_HANDOFF_PER_UID - 1) {
+  const target = String(uid || '').trim();
+  if (!target) return 0;
+  const matchingKeys = [];
+  for (const [k, v] of webHandoffCodes.entries()) {
+    if (v && v.uid === target) matchingKeys.push(k);
   }
+  let evicted = 0;
+  while (matchingKeys.length > maxKeep) {
+    const oldestKey = matchingKeys.shift();
+    if (oldestKey && webHandoffCodes.delete(oldestKey)) evicted += 1;
+  }
+  return evicted;
 }
 
 function evictWebHandoffCodesForUid(uid) {
@@ -117,17 +177,31 @@ function evictWebHandoffCodesForUid(uid) {
   return evicted;
 }
 
-function hashUidForAudit(uid) {
-  return crypto.createHash('sha256').update(String(uid || '')).digest('hex').slice(0, 16);
+function hashUidForAudit(uid, config = {}) {
+  const secret = String(
+    (config && (config.coaAuditHashSecret || config.jwtSecret)) ||
+    process.env.COA_AUDIT_HASH_SECRET ||
+    process.env.JWT_SECRET ||
+    'coa-dev-audit-salt'
+  );
+  return crypto.createHmac('sha256', secret).update(String(uid || '')).digest('hex').slice(0, 32);
+}
+
+function isValidCoaStudentUid(uid) {
+  const s = String(uid || '');
+  if (!s || s.length > 128) return false;
+  if (s === '.' || s === '..' || s.includes('..')) return false;
+  if (/[\/\\\x00-\x1f\x7f]/.test(s)) return false;
+  return true;
 }
 
 /**
  * Complete, idempotent COA account deletion (Google Play Account Deletion Policy).
+ * - Anonymizes PII in coa_payments FIRST (if this fails, leaves student & Auth intact for safe retry).
+ * - Evicts active in-memory web handoff codes, records short-lived deletion tombstone & revokes refresh tokens.
  * - Deletes coa_students/{uid} (profile, progress, scores, streaks, mistakes, completed notes).
- * - Anonymizes PII in coa_payments records while preserving financial ledger fields for 7y tax/accounting retention.
- * - Evicts active in-memory web handoff codes for uid.
  * - Deletes the Firebase Auth user (treating auth/user-not-found as idempotent success).
- * - Writes a PII-free audit entry to coa_deletion_logs.
+ * - Writes a PII-free HMAC-hashed audit entry to coa_deletion_logs.
  */
 async function deleteCoaStudentAccount({
   firestore,
@@ -135,27 +209,18 @@ async function deleteCoaStudentAccount({
   uid,
   deletedBy = 'unknown',
   source = 'admin',
-  skipAuthDelete = false
+  skipAuthDelete = false,
+  config = {}
 }) {
   const targetUid = String(uid || '').trim();
-  if (!targetUid) {
+  if (!isValidCoaStudentUid(targetUid)) {
     throw createAppError('Student UID is required.', 400, 'INVALID_UID');
   }
   const nowIso = new Date().toISOString();
-  const uidHash = hashUidForAudit(targetUid);
+  const uidHash = hashUidForAudit(targetUid, config);
   const anonymizedUid = `DELETED_${uidHash}`;
 
-  // 1. Delete Firestore student document (profile, scores, stats, mistakes, notes)
-  const stuCol = getCoaCollection(firestore, COA_COLLECTION);
-  const stuRef = stuCol.doc(targetUid);
-  const stuSnap = await stuRef.get();
-  let firestoreDeleted = false;
-  if (stuSnap && stuSnap.exists) {
-    await stuRef.delete();
-    firestoreDeleted = true;
-  }
-
-  // 2. Anonymize PII in coa_payments while preserving ledger records (tax/accounting retention)
+  // 1. Anonymize PII in coa_payments FIRST while preserving ledger records (tax/accounting retention)
   let paymentsAnonymized = 0;
   try {
     const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
@@ -196,30 +261,51 @@ async function deleteCoaStudentAccount({
       paymentsAnonymized += 1;
     }
   } catch (payErr) {
-    throw createAppError(`Failed to anonymize payment records: ${payErr.message || payErr}`, 500, 'PAYMENT_ANONYMIZATION_FAILED');
+    console.error('[COA Delete] Payment anonymization failed:', payErr && payErr.message);
+    throw createAppError('Failed to anonymize payment records. Please retry.', 500, 'PAYMENT_ANONYMIZATION_FAILED');
   }
 
-  // 3. Evict active in-memory web handoff codes for this uid
+  // 2. Evict active in-memory web handoff codes, record deletion tombstone & revoke refresh tokens
   const handoffsEvicted = evictWebHandoffCodesForUid(targetUid);
+  recordDeletionTombstone(uidHash);
+  const authSvc =
+    firebaseAdmin && typeof firebaseAdmin.getAuth === 'function'
+      ? firebaseAdmin.getAuth()
+      : null;
+  if (!skipAuthDelete && authSvc && typeof authSvc.revokeRefreshTokens === 'function') {
+    try {
+      await authSvc.revokeRefreshTokens(targetUid);
+    } catch {
+      // Non-fatal if user is already missing or revocation unsupported
+    }
+  }
+
+  // 3. Delete Firestore student document (profile, scores, stats, mistakes, notes)
+  const stuCol = getCoaCollection(firestore, COA_COLLECTION);
+  const stuRef = stuCol.doc(targetUid);
+  const stuSnap = await stuRef.get();
+  let firestoreDeleted = false;
+  if (stuSnap && stuSnap.exists) {
+    await stuRef.delete();
+    firestoreDeleted = true;
+  }
 
   // 4. Delete Firebase Auth user (idempotent if already removed)
   let authDeleted = false;
   let authAlreadyMissing = false;
   let authError = null;
-  if (!skipAuthDelete && firebaseAdmin && typeof firebaseAdmin.getAuth === 'function') {
-    const authSvc = firebaseAdmin.getAuth();
-    if (authSvc && typeof authSvc.deleteUser === 'function') {
-      try {
-        await authSvc.deleteUser(targetUid);
+  if (!skipAuthDelete && authSvc && typeof authSvc.deleteUser === 'function') {
+    try {
+      await authSvc.deleteUser(targetUid);
+      authDeleted = true;
+    } catch (err) {
+      const code = String((err && (err.code || err.errorInfo?.code)) || '');
+      if (code === 'auth/user-not-found') {
         authDeleted = true;
-      } catch (err) {
-        const code = String((err && (err.code || err.errorInfo?.code)) || '');
-        if (code === 'auth/user-not-found') {
-          authDeleted = true;
-          authAlreadyMissing = true;
-        } else {
-          authError = cleanText((err && err.message) || String(err), 160);
-        }
+        authAlreadyMissing = true;
+      } else {
+        console.error('[COA Delete] Auth delete failed:', code || (err && err.message));
+        authError = cleanText(code || 'auth_delete_error', 80);
       }
     }
   }
@@ -228,7 +314,7 @@ async function deleteCoaStudentAccount({
   const auditEntry = {
     uidHash,
     source: cleanText(source, 32),
-    deletedByHash: deletedBy === targetUid ? uidHash : hashUidForAudit(deletedBy),
+    deletedByHash: deletedBy === targetUid ? uidHash : hashUidForAudit(deletedBy, config),
     firestoreDeleted,
     paymentsAnonymized,
     handoffsEvicted,
@@ -461,7 +547,7 @@ function buildStudentPayload(decodedToken, body = {}, existing = null) {
     throw createAppError('Authenticated Firebase UID missing.', 401, 'INVALID_FIREBASE_TOKEN');
   }
 
-  const emailCandidate = normalizeEmail(body.email || decodedToken.email || (existing && existing.email) || '');
+  const emailCandidate = normalizeEmail(decodedToken.email || (existing && existing.email) || '');
   if (emailCandidate && !isValidEmail(emailCandidate)) {
     throw createAppError('Invalid email address format.', 400, 'INVALID_EMAIL');
   }
@@ -593,7 +679,7 @@ async function listAllCoaStudents(firestore) {
 }
 
 function generateCoaTxnId() {
-  return `COA_${Date.now()}_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  return `COA_${Date.now()}_${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
 }
 
 function normalizePaymentStatus(raw) {
@@ -713,6 +799,35 @@ function createCoaRouteHandler({
   checkOrderStatusFn = checkPhonePeOrderStatus,
   sendCoaEmailFn = sendCoaPaymentConfirmationEmail
 }) {
+  const webHandoffUidLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+  const payInitiateUidLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+  const studentSyncUidLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 60 });
+  const studentAccountUidLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+  const adminEmailTestLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+
+  async function writeAdminExpiryAudit({ firestore, uid, adminId, expiresAt, source, updatedAt }) {
+    try {
+      const logCol = getCoaCollection(firestore, COA_DELETION_LOGS_COLLECTION);
+      const uidHash = hashUidForAudit(uid, config);
+      const logId = `exp_${uidHash}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      if (logCol && typeof logCol.doc === 'function') {
+        await logCol.doc(logId).set(
+          {
+            uidHash,
+            deletedByHash: hashUidForAudit(adminId, config),
+            action: 'expiry_updated',
+            expiresAt,
+            source: cleanText(source, 32),
+            updatedAt
+          },
+          { merge: false }
+        );
+      }
+    } catch {
+      // Non-fatal: expiry mutation already succeeded
+    }
+  }
+
   async function verifyAndSettleCoaPayment({ firestore, payRef, txnId, payData }) {
     const nowIso = new Date().toISOString();
     const mKey = cleanText(payData.moduleKey || payData.planId || '', 32).toLowerCase();
@@ -788,7 +903,30 @@ function createCoaRouteHandler({
 
     // Already terminally FAILED
     if (payData.status === 'FAILED') {
-      return { verified: false, status: 'FAILED', unlocked: false, unlockedModules: null, amountMismatch: false, message: 'Payment failed or was cancelled.' };
+      if (payData.failureReason === 'AMOUNT_MISMATCH') {
+        return {
+          verified: false,
+          status: 'FAILED',
+          code: 'AMOUNT_MISMATCH',
+          unlocked: false,
+          unlockedModules: null,
+          amountMismatch: false,
+          message: 'Payment amount mismatch detected. Access was not unlocked — please contact support.'
+        };
+      }
+      const failCode = String(payData.gatewayCode || '').toUpperCase();
+      const isUserCancelled = ['USER_CANCELLED', 'CANCELLED', 'CANCELED'].includes(failCode);
+      return {
+        verified: false,
+        status: 'FAILED',
+        ...(failCode ? { code: failCode } : {}),
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: false,
+        message: isUserCancelled
+          ? 'Payment was cancelled — no course was unlocked. Try again anytime.'
+          : 'Payment failed or was cancelled — no course was unlocked. Try again anytime.'
+      };
     }
 
     // Mandatory server-to-server verification with PhonePe
@@ -796,14 +934,15 @@ function createCoaRouteHandler({
     try {
       check = await checkOrderStatusFn({ config, merchantOrderId: txnId });
     } catch (err) {
+      console.warn('[COA Payment] Status check failed:', err && err.message);
       return {
         verified: false,
         status: 'PENDING',
         unlocked: false,
         unlockedModules: null,
         amountMismatch: false,
-        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.',
-        reason: err && err.message ? err.message : 'gateway_unreachable'
+        message: 'Payment verification is in progress. Please tap Verify Pending Payment in a moment — do not pay twice.',
+        reason: 'gateway_unreachable'
       };
     }
 
@@ -814,15 +953,27 @@ function createCoaRouteHandler({
         unlocked: false,
         unlockedModules: null,
         amountMismatch: false,
-        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.',
+        message: 'Payment verification is in progress. Please tap Verify Pending Payment in a moment — do not pay twice.',
         reason: (check && check.code) || 'gateway_unverified'
       };
     }
 
     const liveState = normalizePaymentStatus(check.status || check.state || check.code);
     if (liveState === 'FAILED') {
-      await payRef.set({ status: 'FAILED', gatewayCode: cleanText(check.code || 'FAILED', 60), updatedAt: nowIso }, { merge: true });
-      return { verified: false, status: 'FAILED', unlocked: false, unlockedModules: null, amountMismatch: false, message: 'Payment was cancelled — no course was unlocked. Try again anytime.' };
+      const rawFailCode = cleanText(check.code || 'FAILED', 60).toUpperCase();
+      const isUserCancelled = ['USER_CANCELLED', 'CANCELLED', 'CANCELED'].includes(rawFailCode);
+      await payRef.set({ status: 'FAILED', gatewayCode: rawFailCode, updatedAt: nowIso }, { merge: true });
+      return {
+        verified: false,
+        status: 'FAILED',
+        code: rawFailCode,
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: false,
+        message: isUserCancelled
+          ? 'Payment was cancelled — no course was unlocked. Try again anytime.'
+          : 'Payment failed — no course was unlocked. You can try again anytime.'
+      };
     }
     if (liveState !== 'PAID') {
       return {
@@ -831,7 +982,7 @@ function createCoaRouteHandler({
         unlocked: false,
         unlockedModules: null,
         amountMismatch: false,
-        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.'
+        message: 'Payment verification is in progress. Please tap Verify Pending Payment in a moment — do not pay twice.'
       };
     }
 
@@ -845,7 +996,7 @@ function createCoaRouteHandler({
         unlocked: false,
         unlockedModules: null,
         amountMismatch: false,
-        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.'
+        message: 'Payment verification is in progress. Please tap Verify Pending Payment in a moment — do not pay twice.'
       };
     }
     if (!moduleSpec || !Number.isFinite(expectedPaise) || expectedPaise <= 0) {
@@ -856,7 +1007,7 @@ function createCoaRouteHandler({
         unlocked: false,
         unlockedModules: null,
         amountMismatch: false,
-        message: 'Payment verification is in progress. Please tap Recheck Status in a moment — do not pay twice.'
+        message: 'Payment verification is in progress. Please tap Verify Pending Payment in a moment — do not pay twice.'
       };
     }
     if (paidPaise !== expectedPaise) {
@@ -888,6 +1039,39 @@ function createCoaRouteHandler({
       const baseUnlocked = isStuExpired
         ? getEmptyUnlockedModules()
         : normalizeUnlockedModules(freshStu && freshStu.unlockedModules);
+      // F-04: Fail closed on stale upgrade orders if prerequisite pack is missing or expired (unsettled branch only)
+      if (moduleSpec && expectedPaise < moduleSpec.amount * 100) {
+        const basis = freshPay.upgradeBasis || payData.upgradeBasis || null;
+        let prereqSatisfied = false;
+        if (moduleSpec.key === 'complete_pass' && expectedPaise === 5000) {
+          if (basis === 'practical') prereqSatisfied = Boolean(baseUnlocked.practical);
+          else if (basis === 'combo') prereqSatisfied = Boolean(baseUnlocked.theory && baseUnlocked.quiz);
+          else prereqSatisfied = Boolean(baseUnlocked.practical || (baseUnlocked.theory && baseUnlocked.quiz));
+        } else if (moduleSpec.key === 'complete_pass' && expectedPaise === 10000) {
+          prereqSatisfied = Boolean(baseUnlocked.quiz);
+        } else if (moduleSpec.key === 'theory_quiz_combo' && expectedPaise === 5000) {
+          prereqSatisfied = Boolean(baseUnlocked.quiz);
+        }
+        if (!prereqSatisfied) {
+          return {
+            alreadySettled: false,
+            prereqFailed: true,
+            isStuExpired,
+            unlockedModules: null,
+            shouldSendEmail: false,
+            payPatch: {
+              status: 'FAILED',
+              failureReason: 'UPGRADE_PREREQ_EXPIRED',
+              expectedPaise,
+              receivedPaise: paidPaise,
+              gatewayTxnId: cleanText(check.gatewayTxnId || '', 120),
+              gatewayCode: cleanText(check.code || 'COMPLETED', 60),
+              updatedAt: nowIso
+            },
+            stuPatch: null
+          };
+        }
+      }
       if (moduleSpec) {
         for (const uk of moduleSpec.unlocks) {
           baseUnlocked[uk] = true;
@@ -935,7 +1119,7 @@ function createCoaRouteHandler({
         const res = applySettlement(freshPay, freshStu);
         if (!res.alreadySettled) {
           tx.set(payRef, res.payPatch, { merge: true });
-          if (stuRef) tx.set(stuRef, res.stuPatch, { merge: true });
+          if (stuRef && res.stuPatch) tx.set(stuRef, res.stuPatch, { merge: true });
         }
         return res;
       });
@@ -947,8 +1131,20 @@ function createCoaRouteHandler({
       outcome = applySettlement(freshPay, freshStu);
       if (!outcome.alreadySettled) {
         await payRef.set(outcome.payPatch, { merge: true });
-        if (stuRef) await stuRef.set(outcome.stuPatch, { merge: true });
+        if (stuRef && outcome.stuPatch) await stuRef.set(outcome.stuPatch, { merge: true });
       }
+    }
+
+    if (outcome.prereqFailed) {
+      return {
+        verified: false,
+        status: 'FAILED',
+        code: 'UPGRADE_PREREQ_EXPIRED',
+        unlocked: false,
+        unlockedModules: null,
+        amountMismatch: false,
+        message: 'Upgrade prerequisite is missing or expired. Access was not unlocked — please contact support or renew.'
+      };
     }
 
     if (outcome.alreadySettled) {
@@ -1009,25 +1205,51 @@ function createCoaRouteHandler({
       }
       const token = authHeader.slice(7).trim();
       const decoded = await verifyIncomingFirebaseToken(token);
+      studentSyncUidLimiter.check(`sync:${decoded.uid}`);
       const body = await readJsonBody(req, 512 * 1024);
 
-      const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
+      const firestore = firebaseAdmin.getFirestore();
+      const col = getCoaCollection(firestore, COA_COLLECTION);
       const docRef = col.doc(decoded.uid);
-      const existingSnap = await docRef.get();
-      const existing = existingSnap && existingSnap.exists ? existingSnap.data() : null;
+      const uidHash = hashUidForAudit(decoded.uid, config);
 
-      const record = buildStudentPayload(decoded, body, existing);
-      await docRef.set(record, { merge: true });
+      const runSync = async (existing) => {
+        if (!existing && isUidHashTombstoned(uidHash)) {
+          throw createAppError('Account has been deleted.', 410, 'ACCOUNT_DELETED');
+        }
+        const record = buildStudentPayload(decoded, body, existing);
+        const writeRecord = { ...record };
+        // F-03: Never write entitlement fields from sync so concurrent payment settlement cannot be clobbered
+        delete writeRecord.unlockedModules;
+        delete writeRecord.paymentStatus;
+        return { record, writeRecord, existing };
+      };
 
-      const { effExpiry, isExpired } = getExpiryState(existing);
+      let syncRes;
+      if (firestore && typeof firestore.runTransaction === 'function') {
+        syncRes = await firestore.runTransaction(async (tx) => {
+          const existingSnap = await tx.get(docRef);
+          const existing = existingSnap && existingSnap.exists ? existingSnap.data() : null;
+          const out = await runSync(existing);
+          tx.set(docRef, out.writeRecord, { merge: true });
+          return out;
+        });
+      } else {
+        const existingSnap = await docRef.get();
+        const existing = existingSnap && existingSnap.exists ? existingSnap.data() : null;
+        syncRes = await runSync(existing);
+        await docRef.set(syncRes.writeRecord, { merge: true });
+      }
+
+      const { effExpiry, isExpired } = getExpiryState(syncRes.existing);
       return sendJson(res, 200, {
         ok: true,
         student: {
-          ...record,
+          ...syncRes.record,
           accessExpiresAt: effExpiry,
           isExpired,
           // Preserve historical unlockedModules in DB, but never return active access to an expired account on sync
-          unlockedModules: isExpired ? getEmptyUnlockedModules() : record.unlockedModules
+          unlockedModules: isExpired ? getEmptyUnlockedModules() : syncRes.record.unlockedModules
         }
       });
     }
@@ -1075,6 +1297,7 @@ function createCoaRouteHandler({
       }
       const token = authHeader.slice(7).trim();
       const decoded = await verifyIncomingFirebaseToken(token);
+      studentAccountUidLimiter.check(`del:${decoded.uid}`);
       const body = await readJsonBody(req, 8 * 1024);
       if (!body || body.confirm !== 'DELETE_MY_ACCOUNT') {
         throw createAppError('Explicit confirmation (DELETE_MY_ACCOUNT) is required.', 400, 'CONFIRMATION_REQUIRED');
@@ -1085,7 +1308,8 @@ function createCoaRouteHandler({
         firebaseAdmin,
         uid: decoded.uid,
         deletedBy: decoded.uid,
-        source: 'self'
+        source: 'self',
+        config
       });
       if (result.authError) {
         return sendJson(res, 500, {
@@ -1106,9 +1330,16 @@ function createCoaRouteHandler({
       }
       const token = authHeader.slice(7).trim();
       const decoded = await verifyIncomingFirebaseToken(token);
+      webHandoffUidLimiter.check(`wh:${decoded.uid}`);
       cleanupExpiredHandoffCodes();
+      evictOldestHandoffCodesForUid(decoded.uid, MAX_WEB_HANDOFF_PER_UID - 1);
+      if (webHandoffCodes.size >= MAX_WEB_HANDOFF_ENTRIES) {
+        const err = createAppError('Too many active checkout handoffs. Please try again in a moment.', 429, 'RATE_LIMITED');
+        err.retryAfterSec = 30;
+        throw err;
+      }
       const code = crypto.randomBytes(32).toString('hex');
-      webHandoffCodes.set(code, {
+      webHandoffCodes.set(hashHandoffCode(code), {
         uid: decoded.uid,
         email: normalizeEmail(decoded.email || ''),
         expiresAt: Date.now() + WEB_HANDOFF_TTL_MS
@@ -1123,10 +1354,18 @@ function createCoaRouteHandler({
     if (method === 'POST' && pathname === '/api/coa/auth/exchange-handoff') {
       const body = await readJsonBody(req, 16 * 1024);
       const code = cleanText(body && body.code, 128).toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(code)) {
+        return sendJson(res, 401, {
+          ok: false,
+          error: 'Handoff expired. Please sign in with Google.',
+          code: 'HANDOFF_EXPIRED'
+        });
+      }
       cleanupExpiredHandoffCodes();
-      const entry = code ? webHandoffCodes.get(code) : null;
+      const codeHash = hashHandoffCode(code);
+      const entry = webHandoffCodes.get(codeHash);
       // Strictly single-use: delete immediately on lookup
-      if (code) webHandoffCodes.delete(code);
+      webHandoffCodes.delete(codeHash);
       if (!entry || !entry.uid || entry.expiresAt <= Date.now()) {
         return sendJson(res, 401, {
           ok: false,
@@ -1149,6 +1388,7 @@ function createCoaRouteHandler({
       }
       const token = authHeader.slice(7).trim();
       const decoded = await verifyIncomingFirebaseToken(token);
+      payInitiateUidLimiter.check(`payinit:${decoded.uid}`);
       const body = await readJsonBody(req, 64 * 1024);
 
       const moduleKey = cleanText(body.moduleKey || body.planId || '', 32).toLowerCase();
@@ -1187,26 +1427,83 @@ function createCoaRouteHandler({
       // - practical: ₹99; quiz: ₹49
       let amount = moduleSpec.amount;
       let isUpgrade = false;
+      let upgradeBasis = null;
       let moduleLabel = moduleSpec.label;
       if (moduleKey === 'complete_pass') {
-        if (existingUnlocked.practical || (existingUnlocked.theory && existingUnlocked.quiz)) {
+        if (existingUnlocked.practical) {
           amount = 50;
           isUpgrade = true;
+          upgradeBasis = 'practical';
+          moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
+        } else if (existingUnlocked.theory && existingUnlocked.quiz) {
+          amount = 50;
+          isUpgrade = true;
+          upgradeBasis = 'combo';
           moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
         } else if (existingUnlocked.quiz) {
           amount = 100;
           isUpgrade = true;
+          upgradeBasis = 'quiz';
           moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
         }
       } else if (moduleKey === 'theory_quiz_combo' && existingUnlocked.quiz && !existingUnlocked.theory) {
         amount = moduleSpec.upgradeFromQuizAmount;
         isUpgrade = true;
+        upgradeBasis = 'quiz';
         moduleLabel = 'Upgrade to 31 Theory Notes (Combo)';
       }
       const amountPaise = amount * 100;
+      const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
+
+      // F-10: Reuse matching recent PENDING checkout order unless forceNew === true
+      if (body.forceNew !== true) {
+        try {
+          let userPayDocs = [];
+          if (payCol && typeof payCol.where === 'function') {
+            const qSnap = await payCol.where('uid', '==', decoded.uid).get();
+            userPayDocs = qSnap && Array.isArray(qSnap.docs)
+              ? qSnap.docs.map(d => (typeof d.data === 'function' ? { id: d.id, ...d.data() } : d))
+              : [];
+          } else {
+            const allPay = await listAllCoaDocs(firestore, COA_PAYMENTS_COLLECTION);
+            userPayDocs = allPay.filter(p => p && p.uid === decoded.uid);
+          }
+          const nowMs = Date.now();
+          const reusable = userPayDocs
+            .filter(p => {
+              if (!p || normalizePaymentStatus(p.status) !== 'PENDING') return false;
+              if (p.moduleKey !== moduleKey) return false;
+              if (Number(p.amountPaise) !== amountPaise) return false;
+              if ((p.upgradeBasis || null) !== upgradeBasis) return false;
+              const createdMs = Date.parse(p.createdAt || '');
+              if (!Number.isFinite(createdMs) || nowMs - createdMs > PENDING_DEDUP_WINDOW_MS) return false;
+              return Boolean(getSafeHttpsRedirectUrl(p.redirectUrl));
+            })
+            .sort((a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0))[0];
+          if (reusable) {
+            const safeExistingUrl = getSafeHttpsRedirectUrl(reusable.redirectUrl);
+            const existingReturnUrl = `${COA_RETURN_PAGE_URL}?txnId=${encodeURIComponent(reusable.txnId)}&moduleKey=${encodeURIComponent(moduleKey)}`;
+            return sendJson(res, 200, {
+              ok: true,
+              reused: true,
+              payment: reusable,
+              gateway: {
+                configured: true,
+                initiated: true,
+                redirectUrl: safeExistingUrl,
+                returnUrl: existingReturnUrl,
+                error: null
+              }
+            });
+          }
+        } catch {
+          // Non-fatal: proceed to create a new checkout order
+        }
+      }
+
       const txnId = generateCoaTxnId();
       const nowIso = new Date().toISOString();
-      const email = normalizeEmail(body.email || decoded.email || (stuData && stuData.email) || '');
+      const email = normalizeEmail(decoded.email || (stuData && stuData.email) || '');
       const mobile = cleanText(body.mobile || body.mobileNumber || (stuData && stuData.mobile) || '', 20).replace(/[^\d+]/g, '');
 
       const payDoc = {
@@ -1219,6 +1516,7 @@ function createCoaRouteHandler({
         moduleKey,
         moduleLabel,
         isUpgrade,
+        upgradeBasis,
         planId: moduleKey,
         amount,
         amountPaise,
@@ -1229,12 +1527,10 @@ function createCoaRouteHandler({
         updatedAt: nowIso
       };
 
-      const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
       await payCol.doc(txnId).set(payDoc, { merge: true });
 
       // PhonePe initiates through the whitelisted Sri Kalaimagal bridge (config.phonepeBridgeUrl)
       // and redirects the user cleanly to our standalone Vercel payment-return page
-      const kalaimagalBase = String(config.phonepeBridgeUrl || KALAIMAGAL_BASE_URL).replace(/\/+$/, '');
       const backendBase = String(config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com').replace(/\/+$/, '');
       const redirectUrl = `${COA_RETURN_PAGE_URL}?txnId=${encodeURIComponent(txnId)}&moduleKey=${encodeURIComponent(moduleKey)}`;
       const callbackUrl = `${backendBase}/api/coa/payments/callback`;
@@ -1252,23 +1548,71 @@ function createCoaRouteHandler({
           message: `COA Exam DoTE Prep - ${moduleSpec.label}`
         });
       } catch (pgErr) {
-        pgResult = { configured: true, ok: false, error: pgErr.message, redirectUrl: null };
+        console.error('[COA Payment] Gateway initiate threw:', pgErr && pgErr.message);
+        pgResult = {
+          configured: true,
+          ok: false,
+          error: 'Payment gateway is temporarily unavailable. Please retry shortly.',
+          redirectUrl: null
+        };
       }
 
       if (pgResult && pgResult.redirectUrl) {
-        await payCol.doc(txnId).set({ redirectUrl: pgResult.redirectUrl, updatedAt: new Date().toISOString() }, { merge: true });
+        const safeRedirectUrl = getSafeHttpsRedirectUrl(pgResult.redirectUrl);
+        if (!safeRedirectUrl) {
+          return sendJson(res, 502, {
+            ok: false,
+            error: 'Invalid payment redirect URL.',
+            gateway: {
+              configured: Boolean(pgResult.configured),
+              initiated: false,
+              redirectUrl: null,
+              returnUrl: redirectUrl,
+              error: 'Invalid payment redirect URL.'
+            }
+          });
+        }
+        await payCol.doc(txnId).set({ redirectUrl: safeRedirectUrl, updatedAt: new Date().toISOString() }, { merge: true });
+        return sendJson(res, 200, {
+          ok: true,
+          payment: payDoc,
+          gateway: {
+            configured: Boolean(pgResult.configured),
+            initiated: Boolean(pgResult.ok),
+            redirectUrl: safeRedirectUrl,
+            returnUrl: redirectUrl,
+            error: pgResult.error || null
+          }
+        });
       }
 
-      return sendJson(res, 200, {
-        ok: true,
-        payment: payDoc,
+      const isRateLimited =
+        pgResult.httpStatus === 429 ||
+        /BRIDGE_HTTP_429|RATE_LIMIT|momentarily\s*busy/i.test(String(pgResult.code || pgResult.error || ''));
+      const failStatus = isRateLimited ? 429 : 502;
+      const failCode = isRateLimited ? 'GATEWAY_RATE_LIMITED' : 'GATEWAY_INITIATE_FAILED';
+      const safeGatewayError = isRateLimited
+        ? 'Payment gateway is momentarily busy. Please tap Retry in a few seconds.'
+        : (pgResult.error || 'Payment gateway did not return a checkout link. Please retry shortly.');
+      const shouldMarkFailed = isRateLimited || Number(pgResult.httpStatus) >= 400;
+      const responsePayment = shouldMarkFailed
+        ? { ...payDoc, status: 'FAILED', failureReason: failCode, updatedAt: new Date().toISOString() }
+        : payDoc;
+      if (shouldMarkFailed) {
+        await payCol.doc(txnId).set({ status: 'FAILED', failureReason: failCode, updatedAt: responsePayment.updatedAt }, { merge: true }).catch(() => {});
+      }
+      return sendJson(res, failStatus, {
+        ok: false,
+        error: safeGatewayError,
+        code: failCode,
+        ...(isRateLimited && pgResult.retryAfterSec ? { retryAfterSec: pgResult.retryAfterSec } : {}),
+        payment: responsePayment,
         gateway: {
           configured: Boolean(pgResult.configured),
-          initiated: Boolean(pgResult.ok),
-          redirectUrl: pgResult.redirectUrl || null,
+          initiated: false,
+          redirectUrl: null,
           returnUrl: redirectUrl,
-          bridgeBase: kalaimagalBase,
-          error: pgResult.error || null
+          error: safeGatewayError
         }
       });
     }
@@ -1382,6 +1726,8 @@ function createCoaRouteHandler({
       const adminSession = await requireAdmin(req);
 
       if (method === 'POST' && pathname === '/api/admin/coa/email/test') {
+        const adminKey = String((adminSession && (adminSession.id || adminSession.email)) || 'admin');
+        adminEmailTestLimiter.check(`emailtest:${adminKey}`);
         const admins = getAdminAlertEmails();
         const primaryTo = admins[0] || 'nishanthnarayanaoff@gmail.com';
         const nowIso = new Date().toISOString();
@@ -1535,6 +1881,9 @@ function createCoaRouteHandler({
         if (!uids.length) {
           throw createAppError('uids must be a non-empty array.', 400, 'INVALID_UIDS');
         }
+        if (uids.some(u => !isValidCoaStudentUid(u))) {
+          throw createAppError('Invalid student UID format.', 400, 'INVALID_UID');
+        }
         const clearFlag = Boolean(body && body.clear) || (body && (body.expiryDate === null || body.expiresAt === null));
         const rawDate = body ? String(body.expiryDate ?? body.expiresAt ?? '').trim() : '';
         let expiresAt = null;
@@ -1549,7 +1898,9 @@ function createCoaRouteHandler({
           }
           expiresAt = parsed.toISOString();
         }
-        const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
+        const adminId = String((adminSession && (adminSession.id || adminSession.email)) || 'admin');
+        const firestore = firebaseAdmin.getFirestore();
+        const col = getCoaCollection(firestore, COA_COLLECTION);
         const updatedUids = [];
         const nowIso = new Date().toISOString();
         for (const uid of uids) {
@@ -1557,6 +1908,7 @@ function createCoaRouteHandler({
           const snap = await docRef.get();
           if (!snap || !snap.exists) continue;
           await docRef.set({ expiresAt, accessExpiresAt: expiresAt, expiryUpdatedAt: nowIso }, { merge: true });
+          await writeAdminExpiryAudit({ firestore, uid, adminId, expiresAt, source: 'admin_bulk', updatedAt: nowIso });
           updatedUids.push(uid);
         }
         return sendJson(res, 200, {
@@ -1576,8 +1928,11 @@ function createCoaRouteHandler({
         if (!uids.length) {
           throw createAppError('uids must be a non-empty array.', 400, 'INVALID_UIDS');
         }
-        const skipAuthDelete = Boolean(body && body.skipAuthDelete === true);
-        const adminId = String((adminSession && adminSession.username) || 'admin');
+        if (uids.some(u => !isValidCoaStudentUid(u))) {
+          throw createAppError('Invalid student UID format.', 400, 'INVALID_UID');
+        }
+        // F-16: Always delete Auth account on bulk-delete (ignore client skipAuthDelete)
+        const adminId = String((adminSession && (adminSession.id || adminSession.email)) || 'admin');
         const firestore = firebaseAdmin.getFirestore();
         const deletedUids = [];
         let paymentsAnonymizedTotal = 0;
@@ -1589,7 +1944,8 @@ function createCoaRouteHandler({
             uid,
             deletedBy: adminId,
             source: 'admin_bulk',
-            skipAuthDelete
+            skipAuthDelete: false,
+            config
           });
           if (!result.deleted) continue;
           deletedUids.push(uid);
@@ -1607,10 +1963,10 @@ function createCoaRouteHandler({
       }
 
       if (method === 'PATCH' && pathname.startsWith('/api/admin/coa/students/') && pathname.endsWith('/expiry')) {
-        const uid = decodeURIComponent(
+        const uid = safeDecodeParam(
           pathname.slice('/api/admin/coa/students/'.length, -'/expiry'.length)
-        ).trim();
-        if (!uid) {
+        );
+        if (!isValidCoaStudentUid(uid)) {
           throw createAppError('Student UID is required.', 400, 'INVALID_UID');
         }
         const body = await readJsonBody(req, 16 * 1024);
@@ -1624,7 +1980,8 @@ function createCoaRouteHandler({
           }
           expiresAt = parsed.toISOString();
         }
-        const col = getCoaCollection(firebaseAdmin.getFirestore(), COA_COLLECTION);
+        const firestore = firebaseAdmin.getFirestore();
+        const col = getCoaCollection(firestore, COA_COLLECTION);
         const docRef = col.doc(uid);
         const snap = await docRef.get();
         if (!snap || !snap.exists) {
@@ -1634,7 +1991,10 @@ function createCoaRouteHandler({
             code: 'COA_STUDENT_NOT_FOUND'
           });
         }
-        await docRef.set({ expiresAt, accessExpiresAt: expiresAt, expiryUpdatedAt: new Date().toISOString() }, { merge: true });
+        const nowIso = new Date().toISOString();
+        const adminId = String((adminSession && (adminSession.id || adminSession.email)) || 'admin');
+        await docRef.set({ expiresAt, accessExpiresAt: expiresAt, expiryUpdatedAt: nowIso }, { merge: true });
+        await writeAdminExpiryAudit({ firestore, uid, adminId, expiresAt, source: 'admin', updatedAt: nowIso });
         const expMs = expiresAt ? Date.parse(expiresAt) : NaN;
         const isExpired = Number.isFinite(expMs) && expMs < Date.now();
         return sendJson(res, 200, { ok: true, uid, expiresAt, accessExpiresAt: expiresAt, isExpired });
@@ -1642,16 +2002,17 @@ function createCoaRouteHandler({
 
       if (method === 'DELETE' && pathname.startsWith('/api/admin/coa/students/')) {
         const uid = safeDecodeParam(pathname.slice('/api/admin/coa/students/'.length));
-        if (!uid) {
+        if (!isValidCoaStudentUid(uid)) {
           throw createAppError('Student UID is required.', 400, 'INVALID_UID');
         }
-        const adminId = String((adminSession && adminSession.username) || 'admin');
+        const adminId = String((adminSession && (adminSession.id || adminSession.email)) || 'admin');
         const result = await deleteCoaStudentAccount({
           firestore: firebaseAdmin.getFirestore(),
           firebaseAdmin,
           uid,
           deletedBy: adminId,
-          source: 'admin'
+          source: 'admin',
+          config
         });
         if (!result.deleted) {
           return sendJson(res, 404, {
@@ -1667,8 +2028,8 @@ function createCoaRouteHandler({
       }
 
       if (method === 'GET' && pathname.startsWith('/api/admin/coa/students/')) {
-        const uid = decodeURIComponent(pathname.slice('/api/admin/coa/students/'.length)).trim();
-        if (!uid) {
+        const uid = safeDecodeParam(pathname.slice('/api/admin/coa/students/'.length));
+        if (!isValidCoaStudentUid(uid)) {
           throw createAppError('Student UID is required.', 400, 'INVALID_UID');
         }
         const col = getCoaCollection(firebaseAdmin.getFirestore());
@@ -1713,5 +2074,10 @@ module.exports = {
   createCoaRouteHandler,
   deleteCoaStudentAccount,
   buildStudentPayload,
-  buildOverview
+  buildOverview,
+  getSafeHttpsRedirectUrl,
+  isValidCoaStudentUid,
+  hashUidForAudit,
+  hashHandoffCode,
+  _debugWebHandoffCodes: webHandoffCodes
 };

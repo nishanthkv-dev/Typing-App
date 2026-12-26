@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Unlock Your TN DoTE COA Course — Typing Thalaiva</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -189,6 +190,7 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 14px;
     }
+    .grid-3 .btn { min-height: 56px; padding: 10px 14px; font-size: 13.5px; line-height: 1.25; }
 
     .badges { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
     .pill {
@@ -204,8 +206,15 @@
     .card-top h2, .card-top h3 { min-width: 0; overflow-wrap: break-word; }
     .card-hero h2 { font-size: clamp(1.25rem, 3.2vw, 1.55rem); line-height: 1.2; color: #fff; }
     .card h3 { font-size: 1.08rem; line-height: 1.25; color: #fff; }
+    .price-stack {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+      flex-shrink: 0; margin-left: auto; text-align: right;
+    }
+    .price-mrp { text-decoration: line-through; color: #94a3b8; font-size: 12px; font-weight: 700; line-height: 1; }
+    .price-mrp-hero { color: #bfdbfe; font-size: 13px; }
     .price-badge {
-      padding: 6px 12px; border-radius: 12px;
+      display: inline-block;
+      padding: 6px 12px; border-radius: 12px; line-height: 1.1;
       font-size: 19px; font-weight: 800; white-space: nowrap;
       background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--border);
     }
@@ -321,6 +330,13 @@
     </header>
 
     <section class="cards-wrap" id="courses" aria-label="COA courses">
+      <div id="handoffConfirmBar" role="alert" style="display:none;margin-bottom:14px;padding:14px 16px;border-radius:16px;background:rgba(15,37,143,0.45);border:1px solid rgba(250,204,21,0.55);color:#f8fafc;font-size:13px;font-weight:600;text-align:center;">
+        <div id="handoffConfirmText" style="margin-bottom:10px;"></div>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button type="button" class="pill-btn pill-btn-google" id="handoffSwitchBtn" onclick="confirmSwitchHandoff()">Switch Account</button>
+          <button type="button" class="pill-btn pill-btn-ghost" id="handoffCancelBtn" onclick="cancelSwitchHandoff()">Keep Current</button>
+        </div>
+      </div>
       <div id="cardsContainer"></div>
     </section>
   </main>
@@ -333,37 +349,47 @@
       <a href="./coa-refund-policy.html">Refund Policy</a>
       <a href="./coa-account-deletion.html" style="color:var(--rose);">Delete Account</a>
     </div>
-    <div>Typing Thalaiva • Powered by <strong>K V N Techno Labs</strong> • Helpline: <span class="mono">+91 93845 10098</span></div>
+    <div>Typing Thalaiva • Helpline: <span class="mono">+91 93845 10098</span></div>
   </footer>
 
   <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
 
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" integrity="sha384-ZaR6mWzmJtrRibZ1Vm7SoHFr8OXjyAuGAXalGDKqbxFT18oi/z+oZLIRFkpeNor1" crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" integrity="sha384-I1LYojsZ5RM1cOda44Z2h42Qa6YfsQ1XkXxREnhp4ueYBR/4d1pG1K+NZM537Vsj" crossorigin="anonymous"></script>
   <script>
     const API_BASE = 'https://typing-thalaiva-backend.onrender.com';
     // Non-blocking Render warm-up ping so cold starts finish before user taps Pay
     fetch(`${API_BASE}/api/health`, { method: 'GET', cache: 'no-store' }).catch(() => {});
     const urlParams = new URLSearchParams(window.location.search);
     const highlightedModule = (urlParams.get('module') || '').trim();
-    const handoffCode = (urlParams.get('handoff') || '').trim();
+    const rawHash = window.location.hash ? window.location.hash.slice(1) : '';
+    const hashParams = new URLSearchParams(rawHash);
+    const handoffFromHash = (hashParams.get('handoff') || '').trim();
+    const handoffFromQuery = (urlParams.get('handoff') || '').trim();
+    let handoffCode = handoffFromHash || handoffFromQuery;
+    let handoffHandled = false;
 
-    // Immediately strip single-use handoff token from address bar & history
-    if (handoffCode && window.history && window.history.replaceState) {
+    // Immediately strip single-use handoff token from address bar (hash & query) & history
+    if ((handoffFromHash || handoffFromQuery) && window.history && window.history.replaceState) {
       urlParams.delete('handoff');
+      hashParams.delete('handoff');
       const cleanQs = urlParams.toString();
-      const cleanUrl = window.location.pathname + (cleanQs ? '?' + cleanQs : '') + window.location.hash;
+      const cleanHash = hashParams.toString();
+      const cleanUrl = window.location.pathname + (cleanQs ? '?' + cleanQs : '') + (cleanHash ? '#' + cleanHash : '');
       window.history.replaceState(null, '', cleanUrl);
     }
 
-    firebase.initializeApp({
-      apiKey: 'AIzaSyD3YiNnU5KESSmxD6L7dwh2lN6dwG7lgis',
-      authDomain: 'typingthalaiva.firebaseapp.com',
-      projectId: 'typingthalaiva',
-      storageBucket: 'typingthalaiva.firebasestorage.app',
-      messagingSenderId: '1063058977311',
-      appId: '1:1063058977311:web:726136ce2335c16acc5b2a'
-    });
+    const hasFirebase = typeof window.firebase !== 'undefined' && window.firebase && typeof window.firebase.auth === 'function';
+    if (hasFirebase) {
+      firebase.initializeApp({
+        apiKey: 'AIzaSyD3YiNnU5KESSmxD6L7dwh2lN6dwG7lgis',
+        authDomain: 'typingthalaiva.firebaseapp.com',
+        projectId: 'typingthalaiva',
+        storageBucket: 'typingthalaiva.firebasestorage.app',
+        messagingSenderId: '1063058977311',
+        appId: '1:1063058977311:web:726136ce2335c16acc5b2a'
+      });
+    }
 
     let currentUser = null;
     let unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
@@ -386,14 +412,20 @@
       const comboPrice = isComboUpgrade ? 50 : 99;
 
       let completePrice = 149;
+      let completeMrp = 299;
+      let completeCreditPill = '';
       let completeUpgradeMsg = '';
       if (!hasAll) {
         if (unlocked.practical || hasCombo) {
           completePrice = 50;
-          completeUpgradeMsg = 'Smart upgrade applied — pay only ₹50 more to unlock EVERYTHING!';
+          completeMrp = 149;
+          completeCreditPill = 'Upgrade Credit Applied (-₹99)';
+          completeUpgradeMsg = 'Pay only ₹50 more to unlock the entire Complete Pass!';
         } else if (unlocked.quiz) {
           completePrice = 100;
-          completeUpgradeMsg = 'Smart upgrade applied — pay only ₹100 more for 31 Theory Notes & Practical Workbook (Theory Book PDF — Coming Soon)!';
+          completeMrp = 149;
+          completeCreditPill = 'Upgrade Credit Applied (-₹49)';
+          completeUpgradeMsg = 'Pay only ₹100 more to unlock 31 Theory Notes & Practical Workbook!';
         }
       }
 
@@ -402,24 +434,25 @@
       const completeHtml = `
         <div class="card card-hero${hi('complete_pass')}" id="card-complete_pass">
           <div class="badges">
-            <span class="pill pill-crown">👑 BEST VALUE • EVERY COURSE IN ONE PACK</span>
-            <span class="pill pill-food">${completePrice < 149 ? `✨ Smart Upgrade — Only ₹${completePrice} More` : 'Save ₹49 vs Buying Separately (₹99 + ₹99)'}</span>
+            <span class="pill pill-crown">👑 ${completeCreditPill || 'BEST VALUE • MOST POPULAR'}</span>
+            ${completePrice === 149 ? '<span class="pill pill-emerald">SAVE 50%</span>' : ''}
+            <span class="pill pill-food">${completePrice < 149 ? `✨ Pay only ₹${completePrice} more` : '🍗 Less than 1 Chicken Biryani'}</span>
           </div>
           <div class="card-top">
-            <h2>Complete Pass (All-in-One)</h2>
-            ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<span class="price-badge price-hero mono">₹${completePrice}</span>`}
+            <h2>Complete Pass</h2>
+            ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<div class="price-stack"><div class="mono price-mrp price-mrp-hero">₹${completeMrp}</div><span class="price-badge price-hero mono">₹${completePrice}</span></div>`}
           </div>
-          <p class="sub">${completeUpgradeMsg || 'Practical Workbook (₹99) + Theory &amp; Quiz Combo (₹99) together for just ₹149 — Theory Book PDF — Coming Soon.'}</p>
+          <p class="sub">${completeUpgradeMsg || 'Save ₹49 vs buying Practical + Theory+Quiz separately (₹198)'}</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>COA Practical Workbook PDF (38 Practical Exercises, NIC e-Office v7 &amp; Model Forms)</span></li>
-            <li><span class="chk">✓</span><span>31 Visual Theory Notes &amp; Diagrams (Theory Book PDF — coming soon, not yet bundled)</span></li>
-            <li><span class="chk">✓</span><span>Theory Read → Attend Quiz (31 Visual Theory Notes &amp; Diagrams)</span></li>
-            <li><span class="chk">✓</span><span>All 2,000+ Quizzes, 14 Unit Examinations, 5 Previous-Year Question Papers &amp; 5 Mock Examinations</span></li>
+            <li><span class="chk">✓</span><span>Practical Workbook PDF (113 pages — Instant Access)</span></li>
+            <li><span class="chk">✓</span><span>31 Visual Theory Notes + Diagrams (Instant Access)</span></li>
+            <li><span class="chk">✓</span><span>Full 62 Quizzes / 2,030 Exam Questions + Smart Revision Bank</span></li>
+            <li><span class="chk">✓</span><span>Theory Book PDF — Coming Soon (Included free — auto-unlocks when released.)</span></li>
           </ul>
           ${hasAll
             ? '<div style="font-size:13.5px;font-weight:700;color:#6ee7b7;">Everything is unlocked on your account! Open the COA app to continue studying.</div>'
             : `<button type="button" class="btn btn-gold" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (completePrice < 149 ? `Upgrade Complete Pass — ₹${completePrice}` : 'Unlock Complete Pass — ₹149')}</button>
-               <div class="hero-trust">⚡ Instant Unlock • 🔒 Verified PhonePe UPI • ∞ Lifetime Exam Access</div>`
+               <div class="hero-trust">Student Launch Price • One-Time Exam Pass<br/>One-Time Payment (No Auto-Renewal) • Instant Unlock • 100% Secure UPI / PhonePe • DoTE June 2025 Syllabus</div>`
           }
         </div>
       `;
@@ -429,54 +462,70 @@
       const comboHtml = hasCombo ? '' : `
         <div class="card${hi('theory_quiz_combo')}" id="card-theory_quiz_combo">
           <div class="badges">
+            <span class="pill pill-crown">${isComboUpgrade ? 'Upgrade Credit Applied (-₹49)' : 'STUDY + PRACTICE'}</span>
+            ${isComboUpgrade ? '' : '<span class="pill pill-emerald">SAVE 50%</span>'}
             <span class="pill pill-food">🌯 Less than 1 Chicken Roll</span>
-            <span class="pill pill-emerald">Theory Book PDF — Coming Soon</span>
           </div>
           <div class="card-top">
             <h3>Theory + Quiz Combo</h3>
-            <span class="price-badge mono">₹${comboPrice}</span>
+            <div class="price-stack"><div class="mono price-mrp">₹${isComboUpgrade ? 99 : 199}</div><span class="price-badge mono">₹${comboPrice}</span></div>
           </div>
-          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add 31 Visual Theory Notes (Theory Book PDF — Coming Soon).' : 'Quizzes + 31 Visual Theory Notes &amp; Diagrams (Theory Book PDF — Coming Soon).'}</p>
+          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add 31 Visual Theory Notes + Theory Book PDF — Coming Soon (Included free).' : '31 Visual Theory Notes + 62 Quizzes (2,030 Qs) + Theory Book PDF — Coming Soon (Included free).'}</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>31 Visual Theory Notes &amp; Tracker</span></li>
-            <li><span class="chk">✓</span><span>Theory Book PDF — Coming Soon</span></li>
-            <li><span class="chk">✓</span><span>2,000+ Quizzes, Unit Exams, PYQs &amp; Mocks</span></li>
+            <li><span class="chk">✓</span><span>31 Visual Theory Notes + Diagrams (Instant Access)</span></li>
+            <li><span class="chk">✓</span><span>Full 62 Quizzes / 2,030 Exam Questions + Smart Revision Bank</span></li>
+            <li><span class="chk">✓</span><span>Theory Book PDF — Coming Soon (Included free — auto-unlocks when released.)</span></li>
           </ul>
-          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? 'Upgrade — ₹50' : 'Unlock Combo — ₹99')}</button>
+          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? 'Pay Only ₹50 — Add Theory Notes' : 'Unlock Theory + Quiz — ₹99')}</button>
         </div>
       `;
 
       const pracHtml = unlocked.practical ? '' : `
         <div class="card${hi('practical')}" id="card-practical">
-          <div class="badges"><span class="pill pill-food">38 Practical Exercises</span></div>
-          <div class="card-top">
-            <h3>COA Practical Workbook PDF</h3>
-            <span class="price-badge mono">₹99</span>
+          <div class="badges">
+            <span class="pill pill-crown">LAB &amp; RECORD PREP</span>
+            <span class="pill pill-emerald">SAVE 50%</span>
+            <span class="pill pill-food">🌯 Less than 1 Chicken Roll</span>
           </div>
-          <p class="sub">All 38 Practical Exercises, NIC e-Office v7 &amp; DoTE-Syllabus Model Forms. (Add Theory + Quizzes for just ₹50 more with Complete Pass ₹149!)</p>
+          <div class="card-top">
+            <h3>Practical Workbook Only</h3>
+            <div class="price-stack"><div class="mono price-mrp">₹199</div><span class="price-badge mono">₹99</span></div>
+          </div>
+          <p class="sub">Complete 113-page DoTE COA Practical Workbook PDF (step-by-step exercises &amp; exam format).</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>TN DoTE Syllabus Practical Workbook PDF</span></li>
-            <li><span class="chk">✓</span><span>Quick-jump drawer &amp; zoom</span></li>
+            <li><span class="chk">✓</span><span>Complete 113-page DoTE COA Practical Workbook PDF</span></li>
+            <li><span class="chk">✓</span><span>Step-by-step exercises, quick-jump &amp; zoom</span></li>
             <li><span class="chk">✓</span><span>G.O., Letters, Excel, PPT &amp; e-Office</span></li>
           </ul>
-          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Buy Practical Workbook — ₹99'}</button>
+          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Unlock Practical Workbook — ₹99'}</button>
         </div>
       `;
 
       const quizHtml = unlocked.quiz ? '' : `
         <div class="card${hi('quiz')}" id="card-quiz">
-          <div class="badges"><span class="pill pill-food">🫖 Less than 2 Teas &amp; Snacks</span></div>
-          <div class="card-top">
-            <h3>COA Quizzes Only</h3>
-            <span class="price-badge mono">₹49</span>
+          <div class="badges">
+            <span class="pill pill-crown">STARTER PACK</span>
+            <span class="pill pill-emerald">SAVE 50%</span>
+            <span class="pill pill-food">🫖 Less than 2 Teas &amp; Snacks</span>
           </div>
-          <p class="sub">All 2,000+ Quizzes, 14 Unit Examinations, 5 Previous-Year Question Papers &amp; 5 Mock Examinations.</p>
+          <div class="card-top">
+            <h3>Quiz Only</h3>
+            <div class="price-stack"><div class="mono price-mrp">₹99</div><span class="price-badge mono">₹49</span></div>
+          </div>
+          <p class="sub">All 62 Unit &amp; Model Quizzes (2,030 questions) + Smart Revision Bank.</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>2,000+ Quizzes, Papers &amp; Mock Exams</span></li>
-            <li class="con"><span>✗</span><span>No Theory Notes</span></li>
-            <li class="con"><span>✗</span><span>No Practical Book PDF</span></li>
+            <li><span class="chk">✓</span><span>All 62 Unit &amp; Model Quizzes (2,030 questions)</span></li>
+            <li><span class="chk">✓</span><span>Smart Revision Bank for weak areas</span></li>
+            <li class="con"><span>✗</span><span>Excludes 31 Theory Notes &amp; Practical Workbook PDF</span></li>
           </ul>
-          <button type="button" class="btn btn-ghost" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Unlock Quizzes Only — ₹49'}</button>
+          <button type="button" class="btn btn-ghost" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Start with Quiz Only — ₹49'}</button>
+        </div>
+      `;
+
+      const reassuranceHtml = hasAll ? '' : `
+        <div style="margin-top:16px;padding:12px 16px;border-radius:14px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.4);color:#d1fae5;font-size:13px;font-weight:700;text-align:center;">
+          Start with ₹49 — upgrade anytime by paying only the price difference. Zero money wasted.
+          <div style="margin-top:4px;font-size:11.5px;font-weight:600;color:#94a3b8;">One-Time Payment (No Auto-Renewal) • Instant Unlock • 100% Secure UPI / PhonePe • DoTE June 2025 Syllabus</div>
         </div>
       `;
 
@@ -484,7 +533,7 @@
       const expiredBanner = accessExpired
         ? `<div role="status" style="margin-bottom:14px;padding:12px 16px;border-radius:14px;background:rgba(245,158,11,0.12);border:1px solid rgba(250,204,21,0.45);color:#fde68a;font-size:13px;font-weight:600;text-align:center;">Your previous course access has expired. Your study history is safely preserved — renew any pack below to continue.</div>`
         : '';
-      document.getElementById('cardsContainer').innerHTML = expiredBanner + completeHtml + sectionLabel + indivGrid;
+      document.getElementById('cardsContainer').innerHTML = expiredBanner + completeHtml + sectionLabel + indivGrid + reassuranceHtml;
 
       if (highlightedModule) {
         const target = document.getElementById('card-' + highlightedModule);
@@ -514,6 +563,10 @@
     }
 
     async function signInGoogle() {
+      if (!hasFirebase) {
+        showToast('Sign-in service could not load. Please check your internet connection or disable ad-blockers, then reload.', false);
+        return;
+      }
       try {
         const provider = new firebase.auth.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
@@ -537,16 +590,24 @@
       }
     }
 
-    firebase.auth().getRedirectResult().catch(() => {});
+    if (hasFirebase) {
+      firebase.auth().getRedirectResult().catch(() => {});
+    }
 
     async function tryExchangeHandoff() {
       if (!handoffCode) return;
+      const codeToUse = handoffCode;
+      handoffCode = '';
+      if (!hasFirebase) {
+        showToast('Sign-in service could not load. Please check your connection and reload.', false);
+        return;
+      }
       showToast('Signing you in automatically...', true);
       try {
         const r = await fetch(`${API_BASE}/api/coa/auth/exchange-handoff`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: handoffCode })
+          body: JSON.stringify({ code: codeToUse })
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.customToken) {
@@ -560,9 +621,25 @@
       }
     }
 
-    tryExchangeHandoff();
+    function confirmSwitchHandoff() {
+      const bar = document.getElementById('handoffConfirmBar');
+      if (bar) bar.style.display = 'none';
+      void tryExchangeHandoff();
+    }
+
+    function cancelSwitchHandoff() {
+      handoffCode = '';
+      const bar = document.getElementById('handoffConfirmBar');
+      if (bar) bar.style.display = 'none';
+      showToast('Kept your current signed-in account.', true);
+    }
+
+    if (!hasFirebase && handoffCode) {
+      showToast('Sign-in service could not load. Please check your connection and reload.', false);
+    }
 
     function signOutUser() {
+      if (!hasFirebase) return;
       firebase.auth().signOut();
       showToast('Signed out.', true);
     }
@@ -599,7 +676,7 @@
         let targetUrl = null;
         try {
           const parsedTarget = new URL(String(d.gateway.redirectUrl));
-          if (parsedTarget.protocol === 'https:') targetUrl = parsedTarget.href;
+          if (parsedTarget.protocol === 'https:' && !parsedTarget.username && !parsedTarget.password) targetUrl = parsedTarget.href;
         } catch (_) {}
         if (!targetUrl) {
           showToast('Received an invalid payment redirect URL. Please try again.', false);
@@ -614,19 +691,36 @@
       }
     }
 
-    firebase.auth().onAuthStateChanged(user => {
-      currentUser = user;
-      document.getElementById('authSignedOut').style.display = user ? 'none' : 'flex';
-      document.getElementById('authSignedIn').style.display = user ? 'flex' : 'none';
-      if (user) {
-        document.getElementById('userLabel').textContent = user.email || user.displayName || 'Signed in';
-        loadStudentStatus();
-      } else {
-        accessExpired = false;
-        unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
-      }
-      renderCards();
-    });
+    if (hasFirebase) {
+      firebase.auth().onAuthStateChanged(user => {
+        currentUser = user;
+        document.getElementById('authSignedOut').style.display = user ? 'none' : 'flex';
+        document.getElementById('authSignedIn').style.display = user ? 'flex' : 'none';
+        if (user) {
+          document.getElementById('userLabel').textContent = user.email || user.displayName || 'Signed in';
+          loadStudentStatus();
+        } else {
+          accessExpired = false;
+          unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
+        }
+        if (!handoffHandled) {
+          handoffHandled = true;
+          if (handoffCode) {
+            if (!user) {
+              void tryExchangeHandoff();
+            } else {
+              const bar = document.getElementById('handoffConfirmBar');
+              const txt = document.getElementById('handoffConfirmText');
+              if (txt) {
+                txt.textContent = `Switch from ${user.email || user.displayName || 'your current account'} to your COA App account?`;
+              }
+              if (bar) bar.style.display = 'block';
+            }
+          }
+        }
+        renderCards();
+      });
+    }
 
     renderCards();
   </script>

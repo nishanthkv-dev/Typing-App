@@ -105,6 +105,25 @@ function getClientIp(req) {
   return req.socket ? req.socket.remoteAddress || '' : '';
 }
 
+function getCoaClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (fwd) {
+    const parts = String(fwd).split(',').map(s => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+  return req.socket ? req.socket.remoteAddress || '' : '';
+}
+
+const COA_ALLOWED_MODULE_KEYS = new Set(['complete_pass', 'theory_quiz_combo', 'practical', 'quiz']);
+const COA_STRICT_TXN_RE = /^COA_[A-Za-z0-9_-]{1,80}$/;
+const COA_PUBLIC_EXACT_ORIGINS = new Set([
+  'https://typing-app-docs.vercel.app',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost'
+]);
+const COA_DEV_LOCALHOST_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
 function paginateList(items, searchParams, defaultLimit = 50) {
   const total = items.length;
   const limit = Math.min(200, Math.max(1, Number(searchParams.get('limit') || defaultLimit)));
@@ -174,6 +193,13 @@ function createServer(options = {}) {
     windowMs: config.rateLimitWindowMs,
     max: options.rateLimitCheckoutMax ?? config.rateLimitCheckoutMax
   });
+  const coaExchangeHandoffLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 15 });
+  const coaWebHandoffIpLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
+  const coaPayInitiateIpLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
+  const coaPayStatusIpLimiter = createRateLimiter({ windowMs: 5 * 60 * 1000, max: 60 });
+  const coaPayCallbackIpLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
+  const coaStudentGeneralIpLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 120 });
+  const coaAdminIpLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 120 });
 
   const adminDir = path.resolve(__dirname, '..', 'admin');
   const firebaseLibsDir = path.resolve(__dirname, '..', 'www', 'libs', 'firebase');
@@ -274,6 +300,57 @@ function createServer(options = {}) {
     }
 
     const origin = req.headers.origin;
+    let reqPathname = '';
+    try {
+      reqPathname = new URL(req.url || '/', 'http://localhost').pathname;
+    } catch {
+      reqPathname = String(req.url || '').split('?')[0];
+    }
+    const isCoaAdminRoute = reqPathname.startsWith('/api/admin/coa/');
+    const isCoaRoute = reqPathname.startsWith('/api/coa/');
+
+    if (isCoaRoute) {
+      res.setHeader('Vary', 'Origin');
+      if (origin && typeof origin === 'string') {
+        const cfgOrigins = Array.isArray(config.allowedOrigins)
+          ? config.allowedOrigins.filter(o => o && o !== '*' && !o.includes('*'))
+          : [];
+        const allowed =
+          COA_PUBLIC_EXACT_ORIGINS.has(origin) ||
+          cfgOrigins.includes(origin) ||
+          COA_DEV_LOCALHOST_RE.test(origin);
+        if (allowed) {
+          res.setHeader('Access-Control-Allow-Origin', origin);
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        }
+      }
+      return;
+    }
+
+    if (isCoaAdminRoute) {
+      res.setHeader('Vary', 'Origin');
+      if (origin && typeof origin === 'string' && origin !== 'https://typing-app-docs.vercel.app') {
+        const adminOrigins = Array.isArray(config.allowedOrigins)
+          ? config.allowedOrigins.filter(o => o && o !== '*' && !o.includes('*'))
+          : [];
+        if (config.appPublicUrl) {
+          try {
+            adminOrigins.push(new URL(config.appPublicUrl).origin);
+          } catch {
+            // Ignore invalid appPublicUrl
+          }
+        }
+        if (adminOrigins.includes(origin)) {
+          res.setHeader('Access-Control-Allow-Origin', origin);
+          res.setHeader('Access-Control-Allow-Credentials', 'true');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        }
+      }
+      return;
+    }
+
     if (origin && (config.allowedOrigins.includes('*') || config.allowedOrigins.includes(origin) || origin === 'https://nishanthkv-dev.github.io' || origin.endsWith('.vercel.app') || origin.startsWith('http://localhost') || origin.startsWith('https://localhost') || origin.startsWith('capacitor://'))) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -474,6 +551,7 @@ function createServer(options = {}) {
             req.on('data', (chunk) => {
               size += chunk.length;
               if (size > 64 * 1024) {
+                req.destroy();
                 reject(new Error('Body too large'));
                 return;
               }
@@ -517,11 +595,10 @@ function createServer(options = {}) {
         if (refMatch) maybeTxn = refMatch[1];
       }
 
-      if (maybeTxn.startsWith('COA_')) {
+      if (COA_STRICT_TXN_RE.test(maybeTxn)) {
         const qs = new URLSearchParams();
         qs.set('txnId', maybeTxn);
-        if (moduleKeyParam) qs.set('moduleKey', moduleKeyParam);
-        if (statusParam) qs.set('status', statusParam);
+        if (COA_ALLOWED_MODULE_KEYS.has(moduleKeyParam)) qs.set('moduleKey', moduleKeyParam);
         const target = `https://typing-app-docs.vercel.app/coa-payment-return.html?${qs.toString()}`;
         res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
         res.end();
@@ -666,6 +743,22 @@ function createServer(options = {}) {
 
       // Strictly isolated COA App module (dedicated Firestore collection: coa_students)
       if (pathname.startsWith('/api/coa/') || pathname.startsWith('/api/admin/coa/')) {
+        const coaIp = getCoaClientIp(req);
+        if (pathname.startsWith('/api/admin/coa/')) {
+          coaAdminIpLimiter.check(`${coaIp}:admin`);
+        } else if (method === 'POST' && pathname === '/api/coa/auth/exchange-handoff') {
+          coaExchangeHandoffLimiter.check(`${coaIp}:exchange`);
+        } else if (method === 'POST' && pathname === '/api/coa/auth/web-handoff') {
+          coaWebHandoffIpLimiter.check(`${coaIp}:web_handoff`);
+        } else if (method === 'POST' && pathname === '/api/coa/payments/initiate') {
+          coaPayInitiateIpLimiter.check(`${coaIp}:pay_init`);
+        } else if (method === 'GET' && pathname.startsWith('/api/coa/payments/status/')) {
+          coaPayStatusIpLimiter.check(`${coaIp}:pay_status`);
+        } else if (method === 'POST' && pathname === '/api/coa/payments/callback') {
+          coaPayCallbackIpLimiter.check(`${coaIp}:pay_cb`);
+        } else {
+          coaStudentGeneralIpLimiter.check(`${coaIp}:student`);
+        }
         const handled = await handleCoaRoutes(req, res, pathname, method, parsedUrl.searchParams);
         if (handled !== false) return;
       }
@@ -2614,9 +2707,17 @@ function createServer(options = {}) {
       if (status === 429 && err.retryAfterSec) {
         extraHeaders['Retry-After'] = String(err.retryAfterSec);
       }
+      const isCoaPath = pathname.startsWith('/api/coa/') || pathname.startsWith('/api/admin/coa/');
+      const safeCoa500Codes = new Set(['FIREBASE_NOT_CONFIGURED', 'PAYMENT_ANONYMIZATION_FAILED', 'AUTH_DELETE_FAILED']);
+      const errorMsg = (isCoaPath && status >= 500)
+        ? 'Internal server error.'
+        : (err.message || 'Internal server error.');
+      const errorCode = (isCoaPath && status >= 500 && !safeCoa500Codes.has(err.code))
+        ? 'INTERNAL_ERROR'
+        : (err.code || 'INTERNAL_ERROR');
       return sendJson(res, status, {
-        error: err.message || 'Internal server error.',
-        code: err.code || 'INTERNAL_ERROR'
+        error: errorMsg,
+        code: errorCode
       }, extraHeaders);
     }
   }
