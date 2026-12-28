@@ -16,7 +16,21 @@ const {
 const COA_COLLECTION = 'coa_students';
 const COA_PAYMENTS_COLLECTION = 'coa_payments';
 const COA_DELETION_LOGS_COLLECTION = 'coa_deletion_logs';
+const COA_CONFIG_COLLECTION = 'coa_config';
+const COA_PRICING_DOC_ID = 'pricing';
+const PRICING_CACHE_TTL_MS = 60_000;
+const MAX_PRICING_HISTORY = 25;
 const COA_PAYMENT_RETENTION_YEARS = 8; // Covers up to 7 tax years from end of FY/tax year (Income-tax Rules 2026 Rule 46(9)) + GSTR-9 anchor
+
+const DEFAULT_COA_PRICING = Object.freeze({
+  complete_pass: Object.freeze({ amount: 149, mrp: 299 }),
+  theory_quiz_combo: Object.freeze({ amount: 99, mrp: 199 }),
+  practical: Object.freeze({ amount: 99, mrp: 199 }),
+  quiz: Object.freeze({ amount: 49, mrp: 99 })
+});
+
+const COA_PRICING_KEYS = ['complete_pass', 'theory_quiz_combo', 'practical', 'quiz'];
+const pricingCacheByDb = new WeakMap();
 
 /**
  * Computes record-specific statutory minimum retention date (India) — CA review required.
@@ -85,6 +99,307 @@ const COA_MODULES = {
     unlocks: ['practical']
   }
 };
+
+function computeDiscountPct(amount, mrp) {
+  if (!Number.isFinite(amount) || !Number.isFinite(mrp) || mrp <= amount || mrp <= 0) return 0;
+  return Math.round(((mrp - amount) / mrp) * 100);
+}
+
+function parseStrictPriceInt(raw, fieldLabel) {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || !Number.isInteger(raw)) {
+      throw createAppError(`${fieldLabel} must be a whole integer between ₹1 and ₹9999.`, 400, 'INVALID_PRICING');
+    }
+    if (raw < 1 || raw > 9999) {
+      throw createAppError(`${fieldLabel} must be between ₹1 and ₹9999.`, 400, 'INVALID_PRICING');
+    }
+    return raw;
+  }
+  if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) {
+    const n = Number(raw.trim());
+    if (Number.isInteger(n) && n >= 1 && n <= 9999) return n;
+  }
+  throw createAppError(`${fieldLabel} must be a whole integer between ₹1 and ₹9999.`, 400, 'INVALID_PRICING');
+}
+
+function validateCoaPricingInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw createAppError('Pricing payload must be a JSON object.', 400, 'INVALID_PRICING');
+  }
+  const source = input.products && typeof input.products === 'object' ? input.products : input;
+  const validated = {};
+
+  for (const key of COA_PRICING_KEYS) {
+    const entry = source[key];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw createAppError(`Missing pricing entry for ${key}.`, 400, 'INVALID_PRICING');
+    }
+    const rawAmount = entry.amount !== undefined ? entry.amount : entry.priceInr;
+    const rawMrp = entry.mrp !== undefined ? entry.mrp : entry.mrpInr;
+    const amount = parseStrictPriceInt(rawAmount, `${key}.amount`);
+    const mrp = parseStrictPriceInt(rawMrp, `${key}.mrp`);
+    if (mrp < amount) {
+      throw createAppError(`${key}.mrp (₹${mrp}) must be greater than or equal to ${key}.amount (₹${amount}).`, 400, 'INVALID_PRICING');
+    }
+    validated[key] = { amount, mrp };
+  }
+
+  if (validated.complete_pass.amount < validated.practical.amount) {
+    throw createAppError(
+      `complete_pass (₹${validated.complete_pass.amount}) must be >= practical (₹${validated.practical.amount}).`,
+      400,
+      'INVALID_PRICING'
+    );
+  }
+  if (validated.complete_pass.amount < validated.theory_quiz_combo.amount) {
+    throw createAppError(
+      `complete_pass (₹${validated.complete_pass.amount}) must be >= theory_quiz_combo (₹${validated.theory_quiz_combo.amount}).`,
+      400,
+      'INVALID_PRICING'
+    );
+  }
+  if (validated.practical.amount < validated.quiz.amount) {
+    throw createAppError(
+      `practical (₹${validated.practical.amount}) must be >= quiz (₹${validated.quiz.amount}).`,
+      400,
+      'INVALID_PRICING'
+    );
+  }
+  if (validated.theory_quiz_combo.amount < validated.quiz.amount) {
+    throw createAppError(
+      `theory_quiz_combo (₹${validated.theory_quiz_combo.amount}) must be >= quiz (₹${validated.quiz.amount}).`,
+      400,
+      'INVALID_PRICING'
+    );
+  }
+
+  return validated;
+}
+
+function buildDerivedCoaPricing(rawMap, meta = {}) {
+  const safeMap = {};
+  for (const key of COA_PRICING_KEYS) {
+    const def = DEFAULT_COA_PRICING[key];
+    const item = rawMap && rawMap[key] && typeof rawMap[key] === 'object' ? rawMap[key] : def;
+    const amount = Number.isInteger(item.amount) && item.amount >= 1 && item.amount <= 9999 ? item.amount : def.amount;
+    const mrp = Number.isInteger(item.mrp) && item.mrp >= amount && item.mrp <= 9999 ? item.mrp : Math.max(amount, def.mrp);
+    const discountPct = computeDiscountPct(amount, mrp);
+    safeMap[key] = {
+      key,
+      label: COA_MODULES[key].label,
+      amount,
+      mrp,
+      discountPct,
+      savingsBadge: discountPct > 0 ? `SAVE ${discountPct}%` : ''
+    };
+  }
+  const cp = safeMap.complete_pass.amount;
+  const tq = safeMap.theory_quiz_combo.amount;
+  const pr = safeMap.practical.amount;
+  const qz = safeMap.quiz.amount;
+  const separateTotal = pr + tq;
+  return {
+    products: safeMap,
+    separateTotal,
+    bundleSavings: Math.max(0, separateTotal - cp),
+    upgrades: {
+      practical_to_complete: Math.max(1, cp - pr),
+      combo_to_complete: Math.max(1, cp - tq),
+      quiz_to_complete: Math.max(1, cp - qz),
+      quiz_to_combo: Math.max(1, tq - qz)
+    },
+    updatedAt: meta.updatedAt || null,
+    updatedBy: meta.updatedBy || null,
+    isDefault: Boolean(meta.isDefault),
+    version: Number.isFinite(Number(meta.version)) ? Number(meta.version) : 1
+  };
+}
+
+function toPublicPricingPayload(snapshot) {
+  return {
+    ok: true,
+    products: snapshot.products,
+    separateTotal: snapshot.separateTotal,
+    bundleSavings: snapshot.bundleSavings,
+    upgrades: snapshot.upgrades,
+    updatedAt: snapshot.updatedAt || null,
+    isDefault: Boolean(snapshot.isDefault),
+    version: snapshot.version || 1
+  };
+}
+
+function bustCoaPricingCache(firestore) {
+  if (firestore && typeof firestore === 'object') {
+    pricingCacheByDb.delete(firestore);
+  }
+}
+
+function compactPricingMap(pricingSnapshotOrMap) {
+  const src = pricingSnapshotOrMap && pricingSnapshotOrMap.products ? pricingSnapshotOrMap.products : pricingSnapshotOrMap;
+  const out = {};
+  for (const key of COA_PRICING_KEYS) {
+    const def = DEFAULT_COA_PRICING[key];
+    const row = src && src[key] ? src[key] : def;
+    out[key] = { amount: Number(row.amount ?? def.amount), mrp: Number(row.mrp ?? def.mrp) };
+  }
+  return out;
+}
+
+async function getActiveCoaPricing(firestore, { bypassCache = false } = {}) {
+  const canCache = Boolean(firestore && typeof firestore === 'object');
+  const now = Date.now();
+  if (!bypassCache && canCache) {
+    const cached = pricingCacheByDb.get(firestore);
+    if (cached && cached.expiresAt > now) {
+      return cached.snapshot;
+    }
+  }
+  if (!firestore || typeof firestore.collection !== 'function') {
+    return buildDerivedCoaPricing(DEFAULT_COA_PRICING, { isDefault: true, updatedAt: null, updatedBy: null, version: 0 });
+  }
+  try {
+    const col = getCoaCollection(firestore, COA_CONFIG_COLLECTION);
+    const snap = await col.doc(COA_PRICING_DOC_ID).get();
+    if (!snap || !snap.exists) {
+      const defSnapshot = buildDerivedCoaPricing(DEFAULT_COA_PRICING, { isDefault: true, updatedAt: null, updatedBy: null, version: 0 });
+      if (canCache) {
+        pricingCacheByDb.set(firestore, { snapshot: defSnapshot, expiresAt: now + PRICING_CACHE_TTL_MS });
+      }
+      return defSnapshot;
+    }
+    const data = snap.data() || {};
+    let validated;
+    try {
+      validated = validateCoaPricingInput(data.products || data);
+    } catch {
+      const defSnapshot = buildDerivedCoaPricing(DEFAULT_COA_PRICING, { isDefault: true, updatedAt: null, updatedBy: null, version: 0 });
+      return defSnapshot;
+    }
+    const derived = buildDerivedCoaPricing(validated, {
+      updatedAt: data.updatedAt || null,
+      updatedBy: data.updatedBy || null,
+      isDefault: Boolean(data.isDefault),
+      version: Number(data.version || 1)
+    });
+    if (canCache) {
+      pricingCacheByDb.set(firestore, { snapshot: derived, expiresAt: now + PRICING_CACHE_TTL_MS });
+    }
+    return derived;
+  } catch (err) {
+    console.warn('[COA Pricing] Falling back to defaults:', err && err.message);
+    return buildDerivedCoaPricing(DEFAULT_COA_PRICING, { isDefault: true, updatedAt: null, updatedBy: null, version: 0 });
+  }
+}
+
+async function getCoaPricingWithHistory(firestore) {
+  let rawHistory = [];
+  let rawData = null;
+  if (firestore && typeof firestore.collection === 'function') {
+    try {
+      const snap = await getCoaCollection(firestore, COA_CONFIG_COLLECTION).doc(COA_PRICING_DOC_ID).get();
+      if (snap && snap.exists) {
+        rawData = snap.data() || {};
+        if (Array.isArray(rawData.history)) {
+          rawHistory = rawData.history;
+        }
+      }
+    } catch {
+      rawHistory = [];
+    }
+  }
+  const pricing = await getActiveCoaPricing(firestore, { bypassCache: true });
+  return {
+    pricing,
+    defaults: compactPricingMap(DEFAULT_COA_PRICING),
+    history: rawHistory.slice(0, MAX_PRICING_HISTORY)
+  };
+}
+
+async function updateCoaPricing({ firestore, pricingInput, updatedBy = 'admin', note = '' }) {
+  const validated = validateCoaPricingInput(pricingInput);
+  const col = getCoaCollection(firestore, COA_CONFIG_COLLECTION);
+  const docRef = col.doc(COA_PRICING_DOC_ID);
+  const prevSnap = await docRef.get();
+  const prevData = prevSnap && prevSnap.exists ? (prevSnap.data() || {}) : null;
+  const prevCompact = prevData && prevData.products ? compactPricingMap(prevData.products) : compactPricingMap(DEFAULT_COA_PRICING);
+  const prevHistory = prevData && Array.isArray(prevData.history) ? prevData.history : [];
+  const nextVersion = Number((prevData && prevData.version) || 0) + 1;
+  const nowIso = new Date().toISOString();
+  const adminLabel = cleanText(updatedBy || 'admin', 120);
+  const isDefault = COA_PRICING_KEYS.every(
+    (k) => validated[k].amount === DEFAULT_COA_PRICING[k].amount && validated[k].mrp === DEFAULT_COA_PRICING[k].mrp
+  );
+  const auditEntry = {
+    action: 'update',
+    version: nextVersion,
+    at: nowIso,
+    by: adminLabel,
+    previous: prevCompact,
+    next: validated,
+    ...(note ? { note: cleanText(note, 200) } : {})
+  };
+  const history = [auditEntry, ...prevHistory].slice(0, MAX_PRICING_HISTORY);
+  await docRef.set(
+    {
+      products: validated,
+      isDefault,
+      version: nextVersion,
+      updatedAt: nowIso,
+      updatedBy: adminLabel,
+      history
+    },
+    { merge: false }
+  );
+  bustCoaPricingCache(firestore);
+  const derived = buildDerivedCoaPricing(validated, {
+    updatedAt: nowIso,
+    updatedBy: adminLabel,
+    isDefault,
+    version: nextVersion
+  });
+  return { pricing: derived, defaults: compactPricingMap(DEFAULT_COA_PRICING), history };
+}
+
+async function resetCoaPricing({ firestore, updatedBy = 'admin' }) {
+  const col = getCoaCollection(firestore, COA_CONFIG_COLLECTION);
+  const docRef = col.doc(COA_PRICING_DOC_ID);
+  const prevSnap = await docRef.get();
+  const prevData = prevSnap && prevSnap.exists ? (prevSnap.data() || {}) : null;
+  const prevCompact = prevData && prevData.products ? compactPricingMap(prevData.products) : compactPricingMap(DEFAULT_COA_PRICING);
+  const prevHistory = prevData && Array.isArray(prevData.history) ? prevData.history : [];
+  const nextVersion = Number((prevData && prevData.version) || 0) + 1;
+  const nowIso = new Date().toISOString();
+  const adminLabel = cleanText(updatedBy || 'admin', 120);
+  const nextCompact = compactPricingMap(DEFAULT_COA_PRICING);
+  const auditEntry = {
+    action: 'reset',
+    version: nextVersion,
+    at: nowIso,
+    by: adminLabel,
+    previous: prevCompact,
+    next: nextCompact
+  };
+  const history = [auditEntry, ...prevHistory].slice(0, MAX_PRICING_HISTORY);
+  await docRef.set(
+    {
+      products: nextCompact,
+      isDefault: true,
+      version: nextVersion,
+      updatedAt: nowIso,
+      updatedBy: adminLabel,
+      history
+    },
+    { merge: false }
+  );
+  bustCoaPricingCache(firestore);
+  const derived = buildDerivedCoaPricing(nextCompact, {
+    updatedAt: nowIso,
+    updatedBy: adminLabel,
+    isDefault: true,
+    version: nextVersion
+  });
+  return { pricing: derived, defaults: compactPricingMap(DEFAULT_COA_PRICING), history };
+}
 const MAX_QUIZ_ENTRIES = 500;
 const MAX_MISTAKES = 50;
 const WEB_HANDOFF_TTL_MS = 60_000;
@@ -838,11 +1153,16 @@ function createCoaRouteHandler({
     const allowedPaise = moduleSpec
       ? [moduleSpec.amount * 100, ...upgradeAmounts.map((v) => v * 100)]
       : [];
+    // Snapshot-first: ALWAYS verify strictly against the order's snapshotted expectedAmountPaise
+    // so mid-checkout admin price changes NEVER cause AMOUNT_MISMATCH.
+    const snapshottedPaise = Number(payData.expectedAmountPaise);
+    const hasSnapshottedPaise = Number.isFinite(snapshottedPaise) && snapshottedPaise > 0;
     const storedPaise = Number(payData.amountPaise || (payData.amount ? Number(payData.amount) * 100 : 0));
-    const expectedPaise =
-      moduleSpec && allowedPaise.includes(storedPaise)
-        ? storedPaise
-        : (moduleSpec ? moduleSpec.amount * 100 : storedPaise);
+    const expectedPaise = hasSnapshottedPaise
+      ? snapshottedPaise
+      : (Number.isFinite(storedPaise) && storedPaise > 0
+        ? (moduleSpec && allowedPaise.includes(storedPaise) ? storedPaise : storedPaise)
+        : (moduleSpec ? moduleSpec.amount * 100 : 0));
 
     // Already verified PAID — strictly idempotent (never duplicate email or re-unlock expired/superseded access)
     if (payData.status === 'PAID' && payData.verifiedAt) {
@@ -1040,16 +1360,22 @@ function createCoaRouteHandler({
         ? getEmptyUnlockedModules()
         : normalizeUnlockedModules(freshStu && freshStu.unlockedModules);
       // F-04: Fail closed on stale upgrade orders if prerequisite pack is missing or expired (unsettled branch only)
-      if (moduleSpec && expectedPaise < moduleSpec.amount * 100) {
+      const explicitIsUpgrade =
+        Object.prototype.hasOwnProperty.call(freshPay, 'isUpgrade') ||
+        Object.prototype.hasOwnProperty.call(payData, 'isUpgrade');
+      const isUpgradeCheck = explicitIsUpgrade
+        ? Boolean(freshPay.isUpgrade ?? payData.isUpgrade)
+        : Boolean(moduleSpec && expectedPaise < moduleSpec.amount * 100);
+      if (moduleSpec && isUpgradeCheck) {
         const basis = freshPay.upgradeBasis || payData.upgradeBasis || null;
         let prereqSatisfied = false;
-        if (moduleSpec.key === 'complete_pass' && expectedPaise === 5000) {
+        if (moduleSpec.key === 'complete_pass') {
           if (basis === 'practical') prereqSatisfied = Boolean(baseUnlocked.practical);
           else if (basis === 'combo') prereqSatisfied = Boolean(baseUnlocked.theory && baseUnlocked.quiz);
-          else prereqSatisfied = Boolean(baseUnlocked.practical || (baseUnlocked.theory && baseUnlocked.quiz));
-        } else if (moduleSpec.key === 'complete_pass' && expectedPaise === 10000) {
-          prereqSatisfied = Boolean(baseUnlocked.quiz);
-        } else if (moduleSpec.key === 'theory_quiz_combo' && expectedPaise === 5000) {
+          else if (basis === 'quiz') prereqSatisfied = Boolean(baseUnlocked.quiz);
+          else if (expectedPaise === 10000) prereqSatisfied = Boolean(baseUnlocked.quiz);
+          else prereqSatisfied = Boolean(baseUnlocked.practical || (baseUnlocked.theory && baseUnlocked.quiz) || baseUnlocked.quiz);
+        } else if (moduleSpec.key === 'theory_quiz_combo') {
           prereqSatisfied = Boolean(baseUnlocked.quiz);
         }
         if (!prereqSatisfied) {
@@ -1197,6 +1523,18 @@ function createCoaRouteHandler({
     };
   }
   return async function handleCoaRoutes(req, res, pathname, method, searchParams) {
+    // 0. Public Read-Only Active COA Pricing Endpoint
+    if (method === 'GET' && pathname === '/api/coa/pricing') {
+      let firestore = null;
+      try {
+        firestore = firebaseAdmin.getFirestore();
+      } catch {
+        firestore = null;
+      }
+      const pricing = await getActiveCoaPricing(firestore);
+      return sendJson(res, 200, toPublicPricingPayload(pricing), { 'Cache-Control': 'no-store' });
+    }
+
     // 1. Student Auth & Sync Endpoints (/api/coa/*)
     if (method === 'POST' && pathname === '/api/coa/student/sync') {
       const authHeader = req.headers.authorization || '';
@@ -1420,39 +1758,68 @@ function createCoaRouteHandler({
         });
       }
 
-      // Strictly enforce server-side pricing — NEVER trust client amount
-      // Smart Upgrade Rules (owner-approved exact catalog):
-      // - complete_pass: ₹149 (new), ₹50 if student owns practical (₹99) OR theory+quiz combo (₹99), ₹100 if student owns quiz only (₹49)
-      // - theory_quiz_combo: ₹99 (new), ₹50 if student owns quiz only (₹49)
-      // - practical: ₹99; quiz: ₹49
-      let amount = moduleSpec.amount;
+      // Strictly enforce server-side dynamic pricing — NEVER trust client amount
+      const activePricing = await getActiveCoaPricing(firestore);
+      let amount = activePricing.products[moduleKey].amount;
       let isUpgrade = false;
       let upgradeBasis = null;
       let moduleLabel = moduleSpec.label;
       if (moduleKey === 'complete_pass') {
         if (existingUnlocked.practical) {
-          amount = 50;
+          amount = activePricing.upgrades.practical_to_complete;
           isUpgrade = true;
           upgradeBasis = 'practical';
           moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
         } else if (existingUnlocked.theory && existingUnlocked.quiz) {
-          amount = 50;
+          amount = activePricing.upgrades.combo_to_complete;
           isUpgrade = true;
           upgradeBasis = 'combo';
           moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
         } else if (existingUnlocked.quiz) {
-          amount = 100;
+          amount = activePricing.upgrades.quiz_to_complete;
           isUpgrade = true;
           upgradeBasis = 'quiz';
           moduleLabel = 'Upgrade to All-in-One COA Mastery Pass';
         }
       } else if (moduleKey === 'theory_quiz_combo' && existingUnlocked.quiz && !existingUnlocked.theory) {
-        amount = moduleSpec.upgradeFromQuizAmount;
+        amount = activePricing.upgrades.quiz_to_combo;
         isUpgrade = true;
         upgradeBasis = 'quiz';
         moduleLabel = 'Upgrade to 31 Theory Notes (Combo)';
       }
-      const amountPaise = amount * 100;
+      const amountPaise = Math.round(amount * 100);
+      const expectedAmountPaise = amountPaise;
+
+      // Reject tampered client amounts immediately if the client supplied any amount field
+      const hasClientAmountPaise = body.expectedAmountPaise !== undefined || body.amountPaise !== undefined;
+      const hasClientAmountInr = body.expectedAmount !== undefined || body.amount !== undefined;
+      if (hasClientAmountPaise || hasClientAmountInr) {
+        const rawClientVal = hasClientAmountPaise
+          ? (body.expectedAmountPaise !== undefined ? body.expectedAmountPaise : body.amountPaise)
+          : (body.expectedAmount !== undefined ? body.expectedAmount : body.amount);
+        const parsedClient = Number(rawClientVal);
+        const clientPaise = hasClientAmountPaise ? parsedClient : Math.round(parsedClient * 100);
+        if (!Number.isFinite(parsedClient) || parsedClient <= 0 || !Number.isFinite(clientPaise) || clientPaise <= 0) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: 'Invalid payment amount submitted.',
+            code: 'INVALID_AMOUNT',
+            expectedAmount: amount,
+            expectedAmountPaise
+          });
+        }
+        if (clientPaise !== expectedAmountPaise) {
+          return sendJson(res, 409, {
+            ok: false,
+            error: 'Course price does not match active server pricing. Please refresh and try again.',
+            code: 'AMOUNT_MISMATCH',
+            expectedAmount: amount,
+            expectedAmountPaise,
+            pricing: toPublicPricingPayload(activePricing)
+          });
+        }
+      }
+
       const payCol = getCoaCollection(firestore, COA_PAYMENTS_COLLECTION);
 
       // F-10: Reuse matching recent PENDING checkout order unless forceNew === true
@@ -1473,7 +1840,7 @@ function createCoaRouteHandler({
             .filter(p => {
               if (!p || normalizePaymentStatus(p.status) !== 'PENDING') return false;
               if (p.moduleKey !== moduleKey) return false;
-              if (Number(p.amountPaise) !== amountPaise) return false;
+              if (Number(p.expectedAmountPaise || p.amountPaise) !== expectedAmountPaise) return false;
               if ((p.upgradeBasis || null) !== upgradeBasis) return false;
               const createdMs = Date.parse(p.createdAt || '');
               if (!Number.isFinite(createdMs) || nowMs - createdMs > PENDING_DEDUP_WINDOW_MS) return false;
@@ -1520,6 +1887,9 @@ function createCoaRouteHandler({
         planId: moduleKey,
         amount,
         amountPaise,
+        expectedAmountPaise,
+        pricingVersion: activePricing.version || 0,
+        pricingSnapshot: compactPricingMap(activePricing),
         currency: 'INR',
         status: 'PENDING',
         gateway: 'phonepe',
@@ -1724,6 +2094,37 @@ function createCoaRouteHandler({
     // 2. Admin Portal Backend Endpoints (/api/admin/coa/*)
     if (pathname.startsWith('/api/admin/coa/')) {
       const adminSession = await requireAdmin(req);
+
+      // Isolated Dynamic COA Pricing Manager (strictly coa_config/pricing — never touches Typing App)
+      if (method === 'GET' && pathname === '/api/admin/coa/pricing') {
+        const result = await getCoaPricingWithHistory(firebaseAdmin.getFirestore());
+        return sendJson(res, 200, { ok: true, ...result }, { 'Cache-Control': 'no-store' });
+      }
+
+      if (method === 'PUT' && pathname === '/api/admin/coa/pricing') {
+        const body = await readJsonBody(req, 16 * 1024);
+        const adminLabel = String(
+          (adminSession && (adminSession.email || adminSession.name || adminSession.id)) || 'admin'
+        );
+        const result = await updateCoaPricing({
+          firestore: firebaseAdmin.getFirestore(),
+          pricingInput: body,
+          updatedBy: adminLabel,
+          note: body && typeof body.note === 'string' ? body.note : ''
+        });
+        return sendJson(res, 200, { ok: true, ...result }, { 'Cache-Control': 'no-store' });
+      }
+
+      if (method === 'POST' && pathname === '/api/admin/coa/pricing/reset') {
+        const adminLabel = String(
+          (adminSession && (adminSession.email || adminSession.name || adminSession.id)) || 'admin'
+        );
+        const result = await resetCoaPricing({
+          firestore: firebaseAdmin.getFirestore(),
+          updatedBy: adminLabel
+        });
+        return sendJson(res, 200, { ok: true, ...result }, { 'Cache-Control': 'no-store' });
+      }
 
       if (method === 'POST' && pathname === '/api/admin/coa/email/test') {
         const adminKey = String((adminSession && (adminSession.id || adminSession.email)) || 'admin');
@@ -2069,8 +2470,18 @@ module.exports = {
   COA_COLLECTION,
   COA_PAYMENTS_COLLECTION,
   COA_DELETION_LOGS_COLLECTION,
+  COA_CONFIG_COLLECTION,
+  COA_PRICING_DOC_ID,
+  DEFAULT_COA_PRICING,
   COA_MODULES,
   KALAIMAGAL_BASE_URL,
+  getActiveCoaPricing,
+  getCoaPricingWithHistory,
+  updateCoaPricing,
+  resetCoaPricing,
+  bustCoaPricingCache,
+  validateCoaPricingInput,
+  buildDerivedCoaPricing,
   createCoaRouteHandler,
   deleteCoaStudentAccount,
   buildStudentPayload,

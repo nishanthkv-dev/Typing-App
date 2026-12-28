@@ -293,6 +293,7 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="coaSubTabStudents" class="btn btn-primary btn-sm" onclick="switchCoaSubTab('students')">👥 COA Students &amp; Performance</button>
               <button id="coaSubTabPayments" class="btn btn-ghost btn-sm" onclick="switchCoaSubTab('payments')">💳 COA Payments</button>
+              <button id="coaSubTabPricing" class="btn btn-ghost btn-sm" onclick="switchCoaSubTab('pricing')">💰 COA Pricing Manager</button>
             </div>
             <button id="coaTestEmailBtn" class="btn btn-ghost btn-sm" onclick="sendSampleAlertEmails()">✉️ Send Sample Receipt Alerts</button>
           </div>
@@ -380,6 +381,97 @@
                     </tr>
                   </thead>
                   <tbody id="coaPaymentsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div id="coaViewPricing" style="display:none;">
+            <div class="kpi-grid" id="coaPricingPreviewKpis"></div>
+            <div class="card" style="margin-bottom:16px;">
+              <div class="card-head" style="flex-wrap:wrap;gap:8px;">
+                <div>
+                  <h2>COA Dynamic Pricing Manager (Isolated)</h2>
+                  <div id="coaPricingMeta" style="font-size:12.5px;color:#64748b;margin-top:2px;">Stored in Firestore under <code>coa_config/pricing</code> — never affects Typing App pricing.</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="loadCoaPricing()">🔄 Refresh</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="coaResetPricingBtn" onclick="openCoaPricingResetModal()">↩️ Reset to Defaults</button>
+                </div>
+              </div>
+
+              <div id="coaPricingValidationError" class="alert" role="alert" style="margin-bottom:12px;"></div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>COA Product</th>
+                      <th>Payable Price (₹)</th>
+                      <th>Strikethrough MRP (₹)</th>
+                      <th>Discount %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>All-in-One Complete Pass</strong><div style="font-size:11.5px;color:#64748b;">complete_pass (Default: ₹149 / MRP ₹299)</div></td>
+                      <td><input id="coaPrice_complete_pass_amount" type="number" min="1" max="9999" step="1" class="form-control" style="max-width:140px;" oninput="updateCoaPricingPreview()" /></td>
+                      <td><input id="coaPrice_complete_pass_mrp" type="number" min="1" max="9999" step="1" class="form-control" style="max-width:140px;" oninput="updateCoaPricingPreview()" /></td>
+                      <td id="coaDisc_complete_pass" style="font-weight:700;color:#059669;">—</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Theory + Quiz Combo</strong><div style="font-size:11.5px;color:#64748b;">theory_quiz_combo (Default: ₹99 / MRP ₹199)</div></td>
+                      <td><input id="coaPrice_theory_quiz_combo_amount" type="number" min="1" max="9999" step="1" class="form-control" style="max-width:140px;" oninput="updateCoaPricingPreview()" /></td>
+                      <td><input id="coaPrice_theory_quiz_combo_mrp" type="number" min="1" max="9999" step="1" class="form-control" style="max-width:140px;" oninput="updateCoaPricingPreview()" /></td>
+                      <td id="coaDisc_theory_quiz_combo" style="font-weight:700;color:#059669;">—</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Practical Workbook PDF</strong><div style="font-size:11.5px;color:#64748b;">practical (Default: ₹99 / MRP ₹199)</div></td>
+                      <td><input id="coaPrice_practical_amount" type="number" min="1" max="9999" step="1" class="form-control" style="max-width:140px;" oninput="updateCoaPricingPreview()" /></td>
+                      <td><input id="coaPrice_practical_mrp" type="number" min="1" max="9999" step="1" class="form-control" style="max-width:140px;" oninput="updateCoaPricingPreview()" /></td>
+                      <td id="coaDisc_practical" style="font-weight:700;color:#059669;">—</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Quiz Only Starter Pack</strong><div style="font-size:11.5px;color:#64748b;">quiz (Default: ₹49 / MRP ₹99)</div></td>
+                      <td><input id="coaPrice_quiz_amount" type="number" min="1" max="9999" step="1" class="form-control" style="max-width:140px;" oninput="updateCoaPricingPreview()" /></td>
+                      <td><input id="coaPrice_quiz_mrp" type="number" min="1" max="9999" step="1" class="form-control" style="max-width:140px;" oninput="updateCoaPricingPreview()" /></td>
+                      <td id="coaDisc_quiz" style="font-weight:700;color:#059669;">—</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;">
+                <div style="flex:1;min-width:220px;max-width:460px;">
+                  <label for="coaPricingNote" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Change Note (optional audit label)</label>
+                  <input id="coaPricingNote" type="text" maxlength="200" class="form-control" placeholder="e.g., Festival promo, Exam week pricing..." />
+                </div>
+                <button type="button" class="btn btn-primary" id="coaSavePricingBtn" onclick="openCoaPricingConfirmModal()">💾 Review &amp; Save Prices</button>
+              </div>
+
+              <div style="margin-top:16px;padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+                <div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#475569;margin-bottom:6px;">Auto-Computed Smart Upgrade Prices (Difference-Only)</div>
+                <div id="coaPricingUpgradesPreview" style="display:flex;gap:10px;flex-wrap:wrap;font-size:13px;"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Pricing Audit Trail</h2>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Version</th>
+                      <th>Action</th>
+                      <th>Updated At</th>
+                      <th>Admin</th>
+                      <th>Changes</th>
+                      <th>Note</th>
+                    </tr>
+                  </thead>
+                  <tbody id="coaPricingHistoryBody"></tbody>
                 </table>
               </div>
             </div>
@@ -699,6 +791,33 @@
       <div style="display:flex;justify-content:flex-end;gap:10px;">
         <button type="button" class="btn btn-ghost" onclick="closeModal('coaDeleteModal')">Cancel</button>
         <button id="coaDeleteConfirmBtn" type="button" class="btn btn-danger" onclick="confirmDeleteCoaStudent()">🗑️ Remove Student</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COA Pricing Save / Reset Confirmation Modal -->
+  <div id="coaPricingConfirmModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:560px;">
+      <div class="modal-head">
+        <h3 id="coaPricingConfirmTitle">Confirm COA Pricing Update</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('coaPricingConfirmModal')">✕</button>
+      </div>
+      <p id="coaPricingConfirmText" style="color:#475569;font-size:13px;margin:0 0 12px;"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Current Price</th>
+              <th>New Price</th>
+            </tr>
+          </thead>
+          <tbody id="coaPricingDiffBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('coaPricingConfirmModal')">Cancel</button>
+        <button id="coaPricingConfirmBtn" type="button" class="btn btn-primary" onclick="confirmSaveCoaPricing()">✅ Confirm &amp; Apply</button>
       </div>
     </div>
   </div>

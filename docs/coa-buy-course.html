@@ -415,6 +415,85 @@
     let accessExpired = false;
     let busyKey = null;
 
+    const PRICING_STORAGE_KEY = 'coa_live_pricing_v1';
+    const DEFAULT_PRICING = {
+      products: {
+        complete_pass: { amount: 149, mrp: 299, discountPct: 50, savingsBadge: 'SAVE 50%' },
+        theory_quiz_combo: { amount: 99, mrp: 199, discountPct: 50, savingsBadge: 'SAVE 50%' },
+        practical: { amount: 99, mrp: 199, discountPct: 50, savingsBadge: 'SAVE 50%' },
+        quiz: { amount: 49, mrp: 99, discountPct: 50, savingsBadge: 'SAVE 50%' }
+      },
+      separateTotal: 198,
+      bundleSavings: 49,
+      upgrades: {
+        practical_to_complete: 50,
+        combo_to_complete: 50,
+        quiz_to_complete: 100,
+        quiz_to_combo: 50
+      }
+    };
+
+    function sanitizePricingSnapshot(raw) {
+      try {
+        if (!raw || typeof raw !== 'object' || !raw.products) return null;
+        const keys = ['complete_pass', 'theory_quiz_combo', 'practical', 'quiz'];
+        const products = {};
+        for (const k of keys) {
+          const item = raw.products[k];
+          if (!item || !Number.isInteger(Number(item.amount)) || !Number.isInteger(Number(item.mrp))) return null;
+          const amount = Number(item.amount);
+          const mrp = Number(item.mrp);
+          if (amount < 1 || amount > 9999 || mrp < amount || mrp > 9999) return null;
+          const disc = mrp > amount ? Math.round(((mrp - amount) / mrp) * 100) : 0;
+          products[k] = { amount, mrp, discountPct: disc, savingsBadge: disc > 0 ? `SAVE ${disc}%` : '' };
+        }
+        const cp = products.complete_pass.amount;
+        const tq = products.theory_quiz_combo.amount;
+        const pr = products.practical.amount;
+        const qz = products.quiz.amount;
+        const separateTotal = pr + tq;
+        return {
+          products,
+          separateTotal,
+          bundleSavings: Math.max(0, separateTotal - cp),
+          upgrades: {
+            practical_to_complete: Math.max(1, cp - pr),
+            combo_to_complete: Math.max(1, cp - tq),
+            quiz_to_complete: Math.max(1, cp - qz),
+            quiz_to_combo: Math.max(1, tq - qz)
+          }
+        };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    let livePricing = (function loadCachedPricing() {
+      try {
+        const cached = localStorage.getItem(PRICING_STORAGE_KEY);
+        if (cached) {
+          const parsed = sanitizePricingSnapshot(JSON.parse(cached));
+          if (parsed) return parsed;
+        }
+      } catch (_) {}
+      return DEFAULT_PRICING;
+    })();
+
+    async function fetchLivePricing() {
+      try {
+        const r = await fetch(`${API_BASE}/api/coa/pricing`, { method: 'GET', cache: 'no-store' });
+        if (!r.ok) return;
+        const d = await r.json().catch(() => null);
+        const parsed = sanitizePricingSnapshot(d);
+        if (!parsed) return;
+        livePricing = parsed;
+        try { localStorage.setItem(PRICING_STORAGE_KEY, JSON.stringify(parsed)); } catch (_) {}
+        renderCards();
+      } catch (_) {}
+    }
+
+    fetchLivePricing();
+
     function showToast(msg, ok) {
       const wrap = document.getElementById('toastWrap');
       const el = document.createElement('div');
@@ -424,54 +503,87 @@
       setTimeout(() => { el.remove(); }, 4500);
     }
 
+    function getDisplayedPrice(moduleKey) {
+      const p = livePricing.products;
+      const u = livePricing.upgrades;
+      const hasCombo = Boolean(unlocked.theory && unlocked.quiz);
+      if (moduleKey === 'complete_pass') {
+        if (unlocked.practical) return u.practical_to_complete;
+        if (hasCombo) return u.combo_to_complete;
+        if (unlocked.quiz) return u.quiz_to_complete;
+        return p.complete_pass.amount;
+      }
+      if (moduleKey === 'theory_quiz_combo') {
+        return (unlocked.quiz && !unlocked.theory) ? u.quiz_to_combo : p.theory_quiz_combo.amount;
+      }
+      return p[moduleKey] ? p[moduleKey].amount : 0;
+    }
+
     function renderCards() {
+      const p = livePricing.products;
+      const u = livePricing.upgrades;
+      const cp = p.complete_pass;
+      const tq = p.theory_quiz_combo;
+      const pr = p.practical;
+      const qz = p.quiz;
+
       const hasAll = Boolean(unlocked.complete_pass || (unlocked.practical && unlocked.theory && unlocked.quiz));
       const hasCombo = Boolean(unlocked.theory && unlocked.quiz);
       const isComboUpgrade = Boolean(unlocked.quiz && !unlocked.theory);
-      const comboPrice = isComboUpgrade ? 50 : 99;
+      const comboPrice = isComboUpgrade ? u.quiz_to_combo : tq.amount;
+      const comboMrp = isComboUpgrade ? tq.amount : tq.mrp;
 
-      let completePrice = 149;
-      let completeMrp = 299;
+      let completePrice = cp.amount;
+      let completeMrp = cp.mrp;
       let completeCreditPill = '';
       let completeUpgradeMsg = '';
+      let isUpgrade = false;
       if (!hasAll) {
         if (unlocked.practical && unlocked.quiz && !unlocked.theory) {
-          completePrice = 50;
-          completeMrp = 149;
-          completeCreditPill = 'Upgrade Credit Applied (-₹99)';
-          completeUpgradeMsg = 'Pay only ₹50 more to add all 31 Visual Theory Notes + 304-Page Theory Book PDF (Instant Offline Access).';
+          completePrice = u.practical_to_complete;
+          completeMrp = cp.amount;
+          isUpgrade = true;
+          completeCreditPill = `Upgrade Credit Applied (-₹${pr.amount})`;
+          completeUpgradeMsg = `Pay only ₹${completePrice} more to add all 31 Visual Theory Notes + 304-Page Theory Book PDF (Instant Offline Access).`;
         } else if (unlocked.practical || hasCombo) {
-          completePrice = 50;
-          completeMrp = 149;
-          completeCreditPill = 'Upgrade Credit Applied (-₹99)';
+          completePrice = hasCombo ? u.combo_to_complete : u.practical_to_complete;
+          completeMrp = cp.amount;
+          isUpgrade = true;
+          completeCreditPill = `Upgrade Credit Applied (-₹${hasCombo ? tq.amount : pr.amount})`;
           completeUpgradeMsg = hasCombo
-            ? 'Pay only ₹50 more to add the 112-Page DoTE Practical Workbook PDF!'
-            : 'Pay only ₹50 more to add 31 Visual Theory Notes + All 62 Quizzes (2,030 Exam Qs)!';
+            ? `Pay only ₹${completePrice} more to add the 112-Page DoTE Practical Workbook PDF!`
+            : `Pay only ₹${completePrice} more to add 31 Visual Theory Notes + All 62 Quizzes (2,030 Exam Qs)!`;
         } else if (unlocked.quiz) {
-          completePrice = 100;
-          completeMrp = 149;
-          completeCreditPill = 'Upgrade Credit Applied (-₹49)';
-          completeUpgradeMsg = 'Pay only ₹100 more to unlock 31 Visual Theory Notes & 112-Page Practical Workbook PDF!';
+          completePrice = u.quiz_to_complete;
+          completeMrp = cp.amount;
+          isUpgrade = true;
+          completeCreditPill = `Upgrade Credit Applied (-₹${qz.amount})`;
+          completeUpgradeMsg = `Pay only ₹${completePrice} more to unlock 31 Visual Theory Notes & 112-Page Practical Workbook PDF!`;
         }
       }
 
-      const isUpgrade = completePrice < 149;
-      const showIndivSection = !hasAll && completePrice !== 50;
+      const showIndivSection = !hasAll && !(unlocked.practical || hasCombo);
       const ownedPill = (cond) => (isUpgrade && cond) ? '<span class="pill-owned">Unlocked</span>' : '';
       const hi = (k) => highlightedModule === k ? ' card-highlight' : '';
+      const bundleWorthLine = livePricing.bundleSavings > 0
+        ? `Worth ₹${livePricing.separateTotal} separately (Practical ₹${pr.amount} + Theory &amp; Quiz ₹${tq.amount}) — Save ₹${livePricing.bundleSavings} instantly!`
+        : `Complete TN DoTE COA Paper I &amp; II prep (Practical ₹${pr.amount} + Theory &amp; Quiz ₹${tq.amount}).`;
+      const pracNudge = isComboUpgrade
+        ? `+₹${Math.max(1, u.quiz_to_complete - pr.amount)} gets you 31 Visual Theory Notes + Theory Book PDF too in Complete Pass`
+        : `+₹${u.practical_to_complete} gets you everything in Complete Pass`;
 
       const completeHtml = `
         <div class="card card-hero${hi('complete_pass')}" id="card-complete_pass">
           <div class="badges">
             <span class="pill ${completeCreditPill ? 'pill-credit' : 'pill-crown'}">👑 ${completeCreditPill || 'BEST VALUE • ALL-IN-ONE'}</span>
-            ${!isUpgrade ? '<span class="pill pill-emerald">SAVE 50%</span>' : ''}
+            ${!isUpgrade && cp.savingsBadge ? `<span class="pill pill-emerald">${cp.savingsBadge}</span>` : ''}
             ${!isUpgrade ? '<span class="pill pill-food">🍗 Less than 1 Chicken Biryani • One-time exam pass</span>' : ''}
           </div>
           <div class="card-top">
             <h2>${isUpgrade ? 'Complete Your All-in-One Pass' : 'All-in-One Complete Pass'}</h2>
-            ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<div class="price-stack"><div class="mono price-mrp price-mrp-hero">₹${completeMrp}</div><span class="price-badge price-hero${isUpgrade ? ' price-hero-upgrade' : ''} mono">${isUpgrade ? `Pay only ₹${completePrice}` : `₹${completePrice}`}</span></div>`}
+            ${hasAll ? '<span class="unlocked-badge">✓ All Unlocked</span>' : `<div class="price-stack">${completeMrp > completePrice ? `<div class="mono price-mrp price-mrp-hero">₹${completeMrp}</div>` : ''}<span class="price-badge price-hero${isUpgrade ? ' price-hero-upgrade' : ''} mono">${isUpgrade ? `Pay only ₹${completePrice}` : `₹${completePrice}`}</span></div>`}
           </div>
-          <p class="sub">${completeUpgradeMsg || 'Worth ₹198 separately (Practical ₹99 + Theory &amp; Quiz ₹99) — Save ₹49 instantly!'}</p>
+          <p class="sub">${completeUpgradeMsg || bundleWorthLine}</p>
           <ul class="features">
             <li><span class="chk">✓</span><span>112-Page DoTE Practical Workbook PDF (Instant Offline Access)${ownedPill(unlocked.practical)}</span></li>
             <li><span class="chk">✓</span><span>31 Visual Theory Notes + Inline Concept Diagrams${ownedPill(unlocked.theory)}</span></li>
@@ -480,7 +592,7 @@
           </ul>
           ${hasAll
             ? '<div style="font-size:13.5px;font-weight:700;color:#6ee7b7;">Everything is unlocked on your account! Open the COA app to continue studying.</div>'
-            : `<button type="button" class="btn btn-gold" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (isUpgrade ? `Complete Your All-in-One Pass — ₹${completePrice}` : 'Unlock All-in-One Complete Pass — ₹149')}</button>
+            : `<button type="button" class="btn btn-gold" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (isUpgrade ? `Complete Your All-in-One Pass — ₹${completePrice}` : `Unlock All-in-One Complete Pass — ₹${cp.amount}`)}</button>
                <div class="hero-trust">One-Time Payment • No Auto-Renewal • Instant UPI / PhonePe Unlock<br/>Student Launch Price • One-Time Exam Pass</div>`
           }
         </div>
@@ -491,23 +603,23 @@
       const comboHtml = (!showIndivSection || hasCombo) ? '' : `
         <div class="card${hi('theory_quiz_combo')}" id="card-theory_quiz_combo">
           <div class="badges">
-            <span class="pill ${isComboUpgrade ? 'pill-credit' : 'pill-crown'}">${isComboUpgrade ? 'Upgrade Credit Applied (-₹49)' : 'STUDY + PRACTICE'}</span>
-            ${isComboUpgrade ? '' : '<span class="pill pill-emerald">SAVE 50%</span>'}
+            <span class="pill ${isComboUpgrade ? 'pill-credit' : 'pill-crown'}">${isComboUpgrade ? `Upgrade Credit Applied (-₹${qz.amount})` : 'STUDY + PRACTICE'}</span>
+            ${isComboUpgrade || !tq.savingsBadge ? '' : `<span class="pill pill-emerald">${tq.savingsBadge}</span>`}
             <span class="pill pill-food">🌯 Less than 1 Chicken Roll</span>
           </div>
           <div class="card-top">
             <h3>Theory + Quiz Combo</h3>
-            <div class="price-stack"><div class="mono price-mrp">₹${isComboUpgrade ? 99 : 199}</div><span class="price-badge mono">₹${comboPrice}</span></div>
+            <div class="price-stack">${comboMrp > comboPrice ? `<div class="mono price-mrp">₹${comboMrp}</div>` : ''}<span class="price-badge mono">₹${comboPrice}</span></div>
           </div>
-          <p class="sub">${isComboUpgrade ? 'Pay only ₹50 more to add 31 Visual Theory Notes + 304-Page Theory Book PDF (Instant Offline Access).' : '31 Visual Theory Notes + All 62 Quizzes (2,030 Exam Qs) + 304-Page Theory Book PDF.'}</p>
+          <p class="sub">${isComboUpgrade ? `Pay only ₹${u.quiz_to_combo} more to add 31 Visual Theory Notes + 304-Page Theory Book PDF (Instant Offline Access).` : '31 Visual Theory Notes + All 62 Quizzes (2,030 Exam Qs) + 304-Page Theory Book PDF.'}</p>
           <ul class="features">
             <li><span class="chk">✓</span><span>31 Visual Theory Notes + Inline Concept Diagrams</span></li>
             <li><span class="chk">✓</span><span>All 62 Unit &amp; Model Quizzes (2,030 Exam Qs) + Smart Revision Bank</span></li>
             <li><span class="chk">✓</span><span>304-Page COA Theory Book PDF (Instant Offline Access)</span></li>
             <li class="con"><span>✕</span><span>Practical Workbook PDF (112 pages)</span></li>
           </ul>
-          <div class="nudge">+₹50 gets you Practical too in Complete Pass</div>
-          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? 'Pay Only ₹50 — Add Theory Notes' : 'Unlock Theory + Quiz — ₹99')}</button>
+          <div class="nudge">+₹${u.combo_to_complete} gets you Practical too in Complete Pass</div>
+          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? `Pay Only ₹${u.quiz_to_combo} — Add Theory Notes` : `Unlock Theory + Quiz — ₹${tq.amount}`)}</button>
         </div>
       `;
 
@@ -515,12 +627,12 @@
         <div class="card${hi('practical')}" id="card-practical">
           <div class="badges">
             <span class="pill pill-crown">LAB &amp; RECORD PREP</span>
-            <span class="pill pill-emerald">SAVE 50%</span>
+            ${pr.savingsBadge ? `<span class="pill pill-emerald">${pr.savingsBadge}</span>` : ''}
             <span class="pill pill-food">🌯 Less than 1 Chicken Roll</span>
           </div>
           <div class="card-top">
             <h3>Practical Workbook</h3>
-            <div class="price-stack"><div class="mono price-mrp">₹199</div><span class="price-badge mono">₹99</span></div>
+            <div class="price-stack">${pr.mrp > pr.amount ? `<div class="mono price-mrp">₹${pr.mrp}</div>` : ''}<span class="price-badge mono">₹${pr.amount}</span></div>
           </div>
           <p class="sub">112-Page DoTE Practical Workbook PDF (Instant Offline Access).</p>
           <ul class="features">
@@ -528,8 +640,8 @@
             <li><span class="chk">✓</span><span>38 Practical Exercises: G.O., Letters, Excel, PPT, e-Office &amp; Internet</span></li>
             <li class="con"><span>✕</span><span>${isComboUpgrade ? '31 Visual Theory Notes &amp; Theory Book PDF' : '62 Quizzes &amp; 31 Visual Theory Notes'}</span></li>
           </ul>
-          <div class="nudge">${isComboUpgrade ? '+₹1 gets you 31 Visual Theory Notes + Theory Book PDF too in Complete Pass' : '+₹50 gets you everything in Complete Pass'}</div>
-          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : 'Unlock Practical Workbook — ₹99'}</button>
+          <div class="nudge">${pracNudge}</div>
+          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : `Unlock Practical Workbook — ₹${pr.amount}`}</button>
         </div>
       `;
 
@@ -537,12 +649,12 @@
         <div class="card${hi('quiz')}" id="card-quiz">
           <div class="badges">
             <span class="pill pill-crown">STARTER PACK</span>
-            <span class="pill pill-emerald">SAVE 50%</span>
+            ${qz.savingsBadge ? `<span class="pill pill-emerald">${qz.savingsBadge}</span>` : ''}
             <span class="pill pill-food">🫖 Less than 2 Teas &amp; Snacks</span>
           </div>
           <div class="card-top">
             <h3>Quiz Only</h3>
-            <div class="price-stack"><div class="mono price-mrp">₹99</div><span class="price-badge mono">₹49</span></div>
+            <div class="price-stack">${qz.mrp > qz.amount ? `<div class="mono price-mrp">₹${qz.mrp}</div>` : ''}<span class="price-badge mono">₹${qz.amount}</span></div>
           </div>
           <p class="sub">All 62 Unit &amp; Model Quizzes (2,030 Exam Qs) + Smart Revision Bank.</p>
           <ul class="features">
@@ -551,14 +663,14 @@
             <li class="con"><span>✕</span><span>31 Visual Theory Notes</span></li>
             <li class="con"><span>✕</span><span>Practical Workbook PDF (112 pages)</span></li>
           </ul>
-          <div class="nudge nudge-starter">Upgrade to Complete Pass anytime by paying only the difference!</div>
-          <button type="button" class="btn btn-ghost" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Start with Quiz Only — ₹49'}</button>
+          <div class="nudge nudge-starter">Upgrade to Complete Pass anytime by paying only the difference (+₹${u.quiz_to_complete})!</div>
+          <button type="button" class="btn btn-ghost" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : `Start with Quiz Only — ₹${qz.amount}`}</button>
         </div>
       `;
 
       const reassuranceHtml = !showIndivSection ? '' : `
         <div style="margin-top:16px;padding:12px 16px;border-radius:14px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.4);color:#d1fae5;font-size:13px;font-weight:700;text-align:center;">
-          Start with ₹49 — upgrade anytime by paying only the price difference. Zero money wasted.
+          Start with ₹${qz.amount} — upgrade anytime by paying only the price difference. Zero money wasted.
           <div style="margin-top:4px;font-size:11.5px;font-weight:600;color:#94a3b8;">One-Time Payment • No Auto-Renewal • Instant UPI / PhonePe Unlock</div>
         </div>
       `;
@@ -693,11 +805,23 @@
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
           body: JSON.stringify({
             moduleKey,
+            expectedAmount: getDisplayedPrice(moduleKey),
             email: currentUser.email || '',
             fullName: currentUser.displayName || ''
           })
         });
         const d = await r.json().catch(() => ({}));
+        if (r.status === 409 && d.code === 'AMOUNT_MISMATCH') {
+          const refreshed = sanitizePricingSnapshot(d.pricing);
+          if (refreshed) {
+            livePricing = refreshed;
+            try { localStorage.setItem(PRICING_STORAGE_KEY, JSON.stringify(refreshed)); } catch (_) {}
+          } else {
+            await fetchLivePricing();
+          }
+          showToast('Prices were just updated. Please review the refreshed price and tap Unlock again.', false);
+          return;
+        }
         if (r.status === 409 && d.unlockedModules) {
           unlocked = d.unlockedModules;
           showToast('This course is already unlocked on your account!', true);

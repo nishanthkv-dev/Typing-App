@@ -995,18 +995,26 @@ function switchCoaSubTab(subTab) {
   currentCoaSubTab = subTab;
   const stView = document.getElementById('coaViewStudents');
   const payView = document.getElementById('coaViewPayments');
+  const priceView = document.getElementById('coaViewPricing');
   const stBtn = document.getElementById('coaSubTabStudents');
   const payBtn = document.getElementById('coaSubTabPayments');
+  const priceBtn = document.getElementById('coaSubTabPricing');
   const isStudents = subTab === 'students';
+  const isPayments = subTab === 'payments';
+  const isPricing = subTab === 'pricing';
   stView.style.display = isStudents ? '' : 'none';
-  payView.style.display = isStudents ? 'none' : '';
+  payView.style.display = isPayments ? '' : 'none';
+  if (priceView) priceView.style.display = isPricing ? '' : 'none';
   stBtn.className = `btn btn-sm ${isStudents ? 'btn-primary' : 'btn-ghost'}`;
-  payBtn.className = `btn btn-sm ${isStudents ? 'btn-ghost' : 'btn-primary'}`;
+  payBtn.className = `btn btn-sm ${isPayments ? 'btn-primary' : 'btn-ghost'}`;
+  if (priceBtn) priceBtn.className = `btn btn-sm ${isPricing ? 'btn-primary' : 'btn-ghost'}`;
   if (isStudents) {
     loadCoaOverview();
     loadCoaStudents();
-  } else {
+  } else if (isPayments) {
     loadCoaPayments();
+  } else if (isPricing) {
+    loadCoaPricing();
   }
 }
 
@@ -1335,6 +1343,278 @@ async function loadCoaPayments() {
     `).join('');
   } catch (err) {
     showGlobalAlert(err.message, 'error');
+  }
+}
+
+// =========================================================================
+// ISOLATED COA DYNAMIC PRICING MANAGER (coa_config/pricing only)
+// =========================================================================
+const COA_PRICE_KEYS = ['complete_pass', 'theory_quiz_combo', 'practical', 'quiz'];
+const COA_PRICE_LABELS = {
+  complete_pass: 'All-in-One Complete Pass',
+  theory_quiz_combo: 'Theory + Quiz Combo',
+  practical: 'Practical Workbook PDF',
+  quiz: 'Quiz Only Starter Pack'
+};
+const COA_DEFAULT_PRICING = {
+  complete_pass: { amount: 149, mrp: 299 },
+  theory_quiz_combo: { amount: 99, mrp: 199 },
+  practical: { amount: 99, mrp: 199 },
+  quiz: { amount: 49, mrp: 99 }
+};
+let activeCoaPricingSnapshot = null;
+let pendingCoaPricingAction = null; // 'save' | 'reset'
+let pendingCoaPricingPayload = null;
+
+function readCoaPricingForm() {
+  const out = {};
+  for (const k of COA_PRICE_KEYS) {
+    const aEl = document.getElementById(`coaPrice_${k}_amount`);
+    const mEl = document.getElementById(`coaPrice_${k}_mrp`);
+    const rawA = aEl ? aEl.value.trim() : '';
+    const rawM = mEl ? mEl.value.trim() : '';
+    const amount = /^\d+$/.test(rawA) ? Number(rawA) : NaN;
+    const mrp = /^\d+$/.test(rawM) ? Number(rawM) : NaN;
+    out[k] = { amount, mrp };
+  }
+  return out;
+}
+
+function validateCoaPricingFormClient(p) {
+  for (const k of COA_PRICE_KEYS) {
+    const item = p[k];
+    if (!Number.isInteger(item.amount) || item.amount < 1 || item.amount > 9999) {
+      return `${COA_PRICE_LABELS[k]} payable price must be an integer between ₹1 and ₹9999.`;
+    }
+    if (!Number.isInteger(item.mrp) || item.mrp < 1 || item.mrp > 9999) {
+      return `${COA_PRICE_LABELS[k]} MRP must be an integer between ₹1 and ₹9999.`;
+    }
+    if (item.mrp < item.amount) {
+      return `${COA_PRICE_LABELS[k]} MRP (₹${item.mrp}) must be >= payable price (₹${item.amount}).`;
+    }
+  }
+  if (p.complete_pass.amount < p.practical.amount) {
+    return `Complete Pass (₹${p.complete_pass.amount}) must be >= Practical Workbook (₹${p.practical.amount}).`;
+  }
+  if (p.complete_pass.amount < p.theory_quiz_combo.amount) {
+    return `Complete Pass (₹${p.complete_pass.amount}) must be >= Theory + Quiz Combo (₹${p.theory_quiz_combo.amount}).`;
+  }
+  if (p.practical.amount < p.quiz.amount) {
+    return `Practical Workbook (₹${p.practical.amount}) must be >= Quiz Only (₹${p.quiz.amount}).`;
+  }
+  if (p.theory_quiz_combo.amount < p.quiz.amount) {
+    return `Theory + Quiz Combo (₹${p.theory_quiz_combo.amount}) must be >= Quiz Only (₹${p.quiz.amount}).`;
+  }
+  return null;
+}
+
+function updateCoaPricingPreview() {
+  const form = readCoaPricingForm();
+  const errMsg = validateCoaPricingFormClient(form);
+  const errBox = document.getElementById('coaPricingValidationError');
+  const saveBtn = document.getElementById('coaSavePricingBtn');
+  if (errBox) {
+    if (errMsg) {
+      errBox.className = 'alert show alert-error';
+      errBox.textContent = errMsg;
+    } else {
+      errBox.className = 'alert';
+      errBox.textContent = '';
+    }
+  }
+  if (saveBtn) saveBtn.disabled = Boolean(errMsg);
+
+  for (const k of COA_PRICE_KEYS) {
+    const discEl = document.getElementById(`coaDisc_${k}`);
+    if (!discEl) continue;
+    const { amount, mrp } = form[k];
+    if (Number.isFinite(amount) && Number.isFinite(mrp) && mrp >= amount && mrp > 0) {
+      const pct = mrp > amount ? Math.round(((mrp - amount) / mrp) * 100) : 0;
+      discEl.textContent = pct > 0 ? `SAVE ${pct}%` : '0% off';
+      discEl.style.color = pct > 0 ? '#059669' : '#64748b';
+    } else {
+      discEl.textContent = 'Invalid';
+      discEl.style.color = '#dc2626';
+    }
+  }
+
+  const cp = Number.isFinite(form.complete_pass.amount) ? form.complete_pass.amount : 0;
+  const tq = Number.isFinite(form.theory_quiz_combo.amount) ? form.theory_quiz_combo.amount : 0;
+  const pr = Number.isFinite(form.practical.amount) ? form.practical.amount : 0;
+  const qz = Number.isFinite(form.quiz.amount) ? form.quiz.amount : 0;
+  const separateTotal = pr + tq;
+  const bundleSavings = Math.max(0, separateTotal - cp);
+  const upg = {
+    practical_to_complete: Math.max(1, cp - pr),
+    combo_to_complete: Math.max(1, cp - tq),
+    quiz_to_complete: Math.max(1, cp - qz),
+    quiz_to_combo: Math.max(1, tq - qz)
+  };
+
+  const kpisEl = document.getElementById('coaPricingPreviewKpis');
+  if (kpisEl) {
+    const cards = [
+      ['Complete Pass', cp > 0 ? `₹${cp}` : '—', `Separate total: ₹${separateTotal}`],
+      ['Bundle Savings', `₹${bundleSavings}`, bundleSavings > 0 ? 'Shown on hero card' : 'No extra bundle gap'],
+      ['Starter Entry', qz > 0 ? `₹${qz}` : '—', 'Zero-risk upgrade anchor'],
+      ['Config Status', activeCoaPricingSnapshot && activeCoaPricingSnapshot.isDefault ? 'Default' : 'Custom', activeCoaPricingSnapshot && activeCoaPricingSnapshot.updatedAt ? `Updated ${fmtDate(activeCoaPricingSnapshot.updatedAt)}` : 'Using safe defaults']
+    ];
+    kpisEl.innerHTML = cards.map(([label, val, sub]) => `
+      <div class="kpi-card">
+        <div class="kpi-label">${esc(label)}</div>
+        <div class="kpi-val">${esc(val)}</div>
+        <div class="kpi-sub">${esc(sub)}</div>
+      </div>
+    `).join('');
+  }
+
+  const upgEl = document.getElementById('coaPricingUpgradesPreview');
+  if (upgEl) {
+    const pills = [
+      ['Practical → Complete', `₹${upg.practical_to_complete}`],
+      ['Combo → Complete', `₹${upg.combo_to_complete}`],
+      ['Quiz → Complete', `₹${upg.quiz_to_complete}`],
+      ['Quiz → Combo', `₹${upg.quiz_to_combo}`]
+    ];
+    upgEl.innerHTML = pills.map(([lbl, val]) => `
+      <span class="pill pill-primary" style="font-size:12.5px;padding:6px 10px;">${esc(lbl)}: <strong>${esc(val)}</strong></span>
+    `).join('');
+  }
+}
+
+function renderCoaPricingHistory(history) {
+  const tbody = document.getElementById('coaPricingHistoryBody');
+  if (!tbody) return;
+  if (!Array.isArray(history) || !history.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px;">No pricing changes logged yet (active defaults in use).</td></tr>';
+    return;
+  }
+  tbody.innerHTML = history.map(entry => {
+    const prev = entry.previous || {};
+    const next = entry.next || {};
+    const diffs = COA_PRICE_KEYS.map(k => {
+      const p = prev[k];
+      const n = next[k];
+      if (!n) return null;
+      if (p && p.amount === n.amount && p.mrp === n.mrp) return null;
+      return `${k}: ₹${p ? p.amount : '?'}→₹${n.amount} (MRP ₹${n.mrp})`;
+    }).filter(Boolean);
+    return `
+      <tr>
+        <td>v${esc(entry.version ?? '—')}</td>
+        <td>${entry.action === 'reset' ? '<span class="pill pill-warning">Reset</span>' : '<span class="pill pill-success">Update</span>'}</td>
+        <td>${fmtDate(entry.at)}</td>
+        <td>${esc(entry.by || 'admin')}</td>
+        <td style="font-size:12px;">${esc(diffs.length ? diffs.join(' · ') : 'No price change')}</td>
+        <td style="font-size:12px;color:#475569;">${esc(entry.note || '—')}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function applyCoaPricingSnapshotToForm(pricing, history) {
+  activeCoaPricingSnapshot = pricing;
+  for (const k of COA_PRICE_KEYS) {
+    const prod = pricing.products && pricing.products[k];
+    const aEl = document.getElementById(`coaPrice_${k}_amount`);
+    const mEl = document.getElementById(`coaPrice_${k}_mrp`);
+    if (aEl && prod) aEl.value = String(prod.amount);
+    if (mEl && prod) mEl.value = String(prod.mrp);
+  }
+  const metaEl = document.getElementById('coaPricingMeta');
+  if (metaEl) {
+    const updatedText = pricing.updatedAt
+      ? `Last updated ${fmtDate(pricing.updatedAt)} by ${pricing.updatedBy || 'admin'} (v${pricing.version || 1})`
+      : 'Using safe default catalog (₹149 / ₹99 / ₹99 / ₹49)';
+    metaEl.innerHTML = `${esc(updatedText)} · Stored in Firestore <code>coa_config/pricing</code>.`;
+  }
+  updateCoaPricingPreview();
+  renderCoaPricingHistory(history);
+}
+
+async function loadCoaPricing() {
+  try {
+    const data = await apiFetch('/api/admin/coa/pricing');
+    if (data && data.pricing) {
+      applyCoaPricingSnapshotToForm(data.pricing, data.history || []);
+    }
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  }
+}
+
+function renderCoaPricingDiffRows(oldMap, newMap) {
+  const body = document.getElementById('coaPricingDiffBody');
+  if (!body) return;
+  body.innerHTML = COA_PRICE_KEYS.map(k => {
+    const o = oldMap && oldMap[k] ? oldMap[k] : COA_DEFAULT_PRICING[k];
+    const n = newMap && newMap[k] ? newMap[k] : COA_DEFAULT_PRICING[k];
+    const changed = o.amount !== n.amount || o.mrp !== n.mrp;
+    return `
+      <tr style="${changed ? 'background:#fefce8;' : ''}">
+        <td><strong>${esc(COA_PRICE_LABELS[k])}</strong></td>
+        <td>₹${esc(o.amount)} <span style="color:#64748b;text-decoration:line-through;font-size:12px;">₹${esc(o.mrp)}</span></td>
+        <td style="${changed ? 'font-weight:800;color:#05166E;' : 'color:#64748b;'}">₹${esc(n.amount)} <span style="color:#64748b;text-decoration:line-through;font-size:12px;">₹${esc(n.mrp)}</span>${changed ? ' • changed' : ''}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function openCoaPricingConfirmModal() {
+  const form = readCoaPricingForm();
+  const errMsg = validateCoaPricingFormClient(form);
+  if (errMsg) {
+    showGlobalAlert(errMsg, 'error');
+    updateCoaPricingPreview();
+    return;
+  }
+  pendingCoaPricingAction = 'save';
+  pendingCoaPricingPayload = form;
+  const oldMap = activeCoaPricingSnapshot && activeCoaPricingSnapshot.products ? activeCoaPricingSnapshot.products : COA_DEFAULT_PRICING;
+  document.getElementById('coaPricingConfirmTitle').textContent = 'Confirm COA Pricing Update';
+  document.getElementById('coaPricingConfirmText').textContent = 'New orders will immediately use these prices. In-flight checkouts and past receipts remain unaffected.';
+  document.getElementById('coaPricingConfirmBtn').textContent = '✅ Confirm & Save Prices';
+  renderCoaPricingDiffRows(oldMap, form);
+  document.getElementById('coaPricingConfirmModal').classList.add('open');
+}
+
+function openCoaPricingResetModal() {
+  pendingCoaPricingAction = 'reset';
+  pendingCoaPricingPayload = null;
+  const oldMap = activeCoaPricingSnapshot && activeCoaPricingSnapshot.products ? activeCoaPricingSnapshot.products : COA_DEFAULT_PRICING;
+  document.getElementById('coaPricingConfirmTitle').textContent = 'Reset COA Pricing to Safe Defaults?';
+  document.getElementById('coaPricingConfirmText').textContent = 'This restores ₹149 / ₹99 / ₹99 / ₹49 (MRPs ₹299 / ₹199 / ₹199 / ₹99) immediately.';
+  document.getElementById('coaPricingConfirmBtn').textContent = '↩️ Confirm Reset';
+  renderCoaPricingDiffRows(oldMap, COA_DEFAULT_PRICING);
+  document.getElementById('coaPricingConfirmModal').classList.add('open');
+}
+
+async function confirmSaveCoaPricing() {
+  const btn = document.getElementById('coaPricingConfirmBtn');
+  if (btn) btn.disabled = true;
+  try {
+    let data;
+    if (pendingCoaPricingAction === 'reset') {
+      data = await apiFetch('/api/admin/coa/pricing/reset', { method: 'POST' });
+      showGlobalAlert('COA pricing reset to safe defaults (₹149 / ₹99 / ₹99 / ₹49).');
+    } else {
+      const noteEl = document.getElementById('coaPricingNote');
+      const note = noteEl ? noteEl.value.trim() : '';
+      data = await apiFetch('/api/admin/coa/pricing', {
+        method: 'PUT',
+        body: JSON.stringify({ products: pendingCoaPricingPayload, note })
+      });
+      if (noteEl) noteEl.value = '';
+      showGlobalAlert('COA pricing saved and live cache refreshed.');
+    }
+    closeModal('coaPricingConfirmModal');
+    if (data && data.pricing) {
+      applyCoaPricingSnapshotToForm(data.pricing, data.history || []);
+    }
+  } catch (err) {
+    showGlobalAlert(err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 

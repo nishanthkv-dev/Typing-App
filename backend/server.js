@@ -198,6 +198,7 @@ function createServer(options = {}) {
   const coaPayInitiateIpLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
   const coaPayStatusIpLimiter = createRateLimiter({ windowMs: 5 * 60 * 1000, max: 60 });
   const coaPayCallbackIpLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
+  const coaPricingReadIpLimiter = createRateLimiter({ windowMs: 5 * 60 * 1000, max: 120 });
   const coaStudentGeneralIpLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 120 });
   const coaAdminIpLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 120 });
 
@@ -756,6 +757,8 @@ function createServer(options = {}) {
           coaPayStatusIpLimiter.check(`${coaIp}:pay_status`);
         } else if (method === 'POST' && pathname === '/api/coa/payments/callback') {
           coaPayCallbackIpLimiter.check(`${coaIp}:pay_cb`);
+        } else if (method === 'GET' && pathname === '/api/coa/pricing') {
+          coaPricingReadIpLimiter.check(`${coaIp}:pricing`);
         } else {
           coaStudentGeneralIpLimiter.check(`${coaIp}:student`);
         }
