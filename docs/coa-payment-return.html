@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Payment Status — COA Exam DoTE Prep | Typing Thalaiva</title>
+  <title>Payment Status — COA Topper | Typing Thalaiva</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
@@ -99,7 +99,7 @@
   <header class="header">
     <img src="https://typing-thalaiva-backend.onrender.com/img/logo-dark.png" alt="Typing Thalaiva" />
     <div class="badge">Official PhonePe Checkout</div>
-    <h1>COA Exam DoTE Prep</h1>
+    <h1>COA Topper</h1>
     <p>By Typing Thalaiva</p>
   </header>
 
@@ -124,7 +124,7 @@
     const appParam = (params.get('app') || '').trim().toLowerCase();
     // Strictly distinguish COA App vs Typing App — COA_ transaction prefix ALWAYS stays on COA App
     const isTypingApp = !txnId.startsWith('COA_') && (appParam === 'typing' || (Boolean(txnId) && appParam !== 'coa'));
-    const targetAppLabel = isTypingApp ? 'Typing Thalaiva App' : 'COA Exam DoTE Prep';
+    const targetAppLabel = isTypingApp ? 'Typing Thalaiva App' : 'COA Topper';
     const targetPackage = isTypingApp ? 'in.srikalaimagal.typingthalaiva' : 'com.typingthalaiva.coaprep';
     const targetScheme = isTypingApp ? 'typingthalaiva' : 'coaprep';
 
@@ -193,6 +193,7 @@
     }
 
     function renderExpired(p, reason) {
+      const isAndroid = /Android/i.test(navigator.userAgent || '');
       const deepLink = buildDeepLink('EXPIRED', (p && p.moduleKey) || moduleKey, true);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-pend">⏳</div>
@@ -200,7 +201,7 @@
         <p class="desc">${esc(reason || 'Previous course access has expired. Your study history is safely preserved — renew anytime to continue.')}</p>
         ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--gold);">EXPIRED</strong></div><div><span>Course Access</span><strong style="color:var(--muted);">Locked (History Saved)</strong></div></div>` : ''}
         <a class="btn btn-neon" href="./coa-buy-course.html">Renew Course Access</a>
-        <a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>
+        ${isAndroid ? `<a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>` : ''}
       `;
     }
 
@@ -226,6 +227,7 @@
         : (isCancelled
             ? 'Payment was cancelled — no course was unlocked. Try again anytime.'
             : 'Payment failed — no course was unlocked. You can try again anytime.');
+      const isAndroid = /Android/i.test(navigator.userAgent || '');
       const deepLink = buildDeepLink(deepLinkStatus, moduleKey, true);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-err">✕</div>
@@ -233,11 +235,12 @@
         <p class="desc">${esc(reason || defaultMsg)}</p>
         ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--rose);">${esc(statusLabel)}</strong></div><div><span>Course Access</span><strong style="color:var(--muted);">Locked</strong></div></div>` : ''}
         <a class="btn btn-neon" href="${isTypingApp ? 'https://typing-thalaiva-backend.onrender.com/courses' : './coa-buy-course.html'}">Try Payment Again</a>
-        <a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>
+        ${isAndroid ? `<a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>` : ''}
       `;
     }
 
     function renderPending() {
+      const isAndroid = /Android/i.test(navigator.userAgent || '');
       const deepLink = buildDeepLink('PENDING', moduleKey, true);
       document.getElementById('statusCard').innerHTML = `
         <div class="icon icon-pend">⏳</div>
@@ -245,7 +248,7 @@
         <p class="desc">We haven't received a final confirmation from PhonePe yet. If you pressed Back or cancelled, no course was unlocked and no amount was charged.</p>
         ${txnId ? `<div class="meta"><div><span>Transaction ID</span><strong class="mono">${esc(txnId)}</strong></div><div><span>Status</span><strong class="mono" style="color:var(--gold);">VERIFYING</strong></div></div>` : ''}
         <button class="btn btn-neon" onclick="verifyNow(true)">Refresh Payment Status</button>
-        <a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>
+        ${isAndroid ? `<a class="btn btn-ghost" href="${esc(deepLink)}">Open ${esc(targetAppLabel)}</a>` : ''}
       `;
     }
 
@@ -267,8 +270,12 @@
       if (manual) {
         document.getElementById('statusCard').innerHTML = '<div class="icon icon-pend"><div class="spin"></div></div><h2>Checking Status...</h2><p class="desc">Confirming directly with PhonePe gateway...</p>';
       }
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
       try {
-        const r = await fetch(`${API_BASE}/api/coa/payments/status/${encodeURIComponent(txnId)}`);
+        const r = await fetch(`${API_BASE}/api/coa/payments/status/${encodeURIComponent(txnId)}`, {
+          signal: controller.signal
+        });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.payment) {
           renderFailed(d.error || 'Could not find this payment record — no course was unlocked.', d.code || 'FAILED');
@@ -295,6 +302,8 @@
         }
       } catch (_) {
         renderPending();
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 

@@ -408,8 +408,13 @@ const MAX_WEB_HANDOFF_PER_UID = 2;
 const DELETION_TOMBSTONE_TTL_MS = 10 * 60 * 1000;
 const MAX_DELETION_TOMBSTONES = 5000;
 const PENDING_DEDUP_WINDOW_MS = 4 * 60 * 1000;
+const COA_WEB_HANDOFFS_COLLECTION = 'coa_web_handoffs';
 const webHandoffCodes = new Map();
 const deletedUidTombstones = new Map();
+
+function hasFirestoreTx(firestore) {
+  return Boolean(firestore && typeof firestore.runTransaction === 'function');
+}
 
 function hashHandoffCode(code) {
   return crypto.createHash('sha256').update(String(code || '')).digest('hex');
@@ -1245,7 +1250,7 @@ function createCoaRouteHandler({
         amountMismatch: false,
         message: isUserCancelled
           ? 'Payment was cancelled — no course was unlocked. Try again anytime.'
-          : 'Payment failed or was cancelled — no course was unlocked. Try again anytime.'
+          : 'Payment failed — no course was unlocked. You can try again anytime.'
       };
     }
 
@@ -1669,19 +1674,31 @@ function createCoaRouteHandler({
       const token = authHeader.slice(7).trim();
       const decoded = await verifyIncomingFirebaseToken(token);
       webHandoffUidLimiter.check(`wh:${decoded.uid}`);
-      cleanupExpiredHandoffCodes();
-      evictOldestHandoffCodesForUid(decoded.uid, MAX_WEB_HANDOFF_PER_UID - 1);
-      if (webHandoffCodes.size >= MAX_WEB_HANDOFF_ENTRIES) {
-        const err = createAppError('Too many active checkout handoffs. Please try again in a moment.', 429, 'RATE_LIMITED');
-        err.retryAfterSec = 30;
-        throw err;
-      }
       const code = crypto.randomBytes(32).toString('hex');
-      webHandoffCodes.set(hashHandoffCode(code), {
-        uid: decoded.uid,
-        email: normalizeEmail(decoded.email || ''),
-        expiresAt: Date.now() + WEB_HANDOFF_TTL_MS
-      });
+      const codeHash = hashHandoffCode(code);
+      const firestore = firebaseAdmin.getFirestore();
+      if (hasFirestoreTx(firestore)) {
+        const nowMs = Date.now();
+        await getCoaCollection(firestore, COA_WEB_HANDOFFS_COLLECTION).doc(codeHash).set({
+          uid: decoded.uid,
+          email: normalizeEmail(decoded.email || ''),
+          expiresAtMs: nowMs + WEB_HANDOFF_TTL_MS,
+          createdAt: new Date(nowMs).toISOString()
+        });
+      } else {
+        cleanupExpiredHandoffCodes();
+        evictOldestHandoffCodesForUid(decoded.uid, MAX_WEB_HANDOFF_PER_UID - 1);
+        if (webHandoffCodes.size >= MAX_WEB_HANDOFF_ENTRIES) {
+          const err = createAppError('Too many active checkout handoffs. Please try again in a moment.', 429, 'RATE_LIMITED');
+          err.retryAfterSec = 30;
+          throw err;
+        }
+        webHandoffCodes.set(codeHash, {
+          uid: decoded.uid,
+          email: normalizeEmail(decoded.email || ''),
+          expiresAt: Date.now() + WEB_HANDOFF_TTL_MS
+        });
+      }
       return sendJson(res, 200, {
         ok: true,
         code,
@@ -1699,12 +1716,38 @@ function createCoaRouteHandler({
           code: 'HANDOFF_EXPIRED'
         });
       }
-      cleanupExpiredHandoffCodes();
       const codeHash = hashHandoffCode(code);
-      const entry = webHandoffCodes.get(codeHash);
-      // Strictly single-use: delete immediately on lookup
-      webHandoffCodes.delete(codeHash);
-      if (!entry || !entry.uid || entry.expiresAt <= Date.now()) {
+      const firestore = firebaseAdmin.getFirestore();
+      let entry = null;
+      if (hasFirestoreTx(firestore)) {
+        const handoffRef = getCoaCollection(firestore, COA_WEB_HANDOFFS_COLLECTION).doc(codeHash);
+        entry = await firestore.runTransaction(async (tx) => {
+          const snap = await tx.get(handoffRef);
+          if (!snap || !snap.exists) return null;
+          const data = snap.data() || {};
+          // Strictly single-use: delete inside the same transaction
+          tx.delete(handoffRef);
+          const expMs = Number(data.expiresAtMs);
+          if (!data.uid || !Number.isFinite(expMs) || expMs <= Date.now()) return null;
+          return data;
+        });
+      } else {
+        cleanupExpiredHandoffCodes();
+        const rawEntry = webHandoffCodes.get(codeHash);
+        // Strictly single-use: delete immediately on lookup
+        webHandoffCodes.delete(codeHash);
+        if (rawEntry && rawEntry.uid && rawEntry.expiresAt > Date.now()) {
+          entry = rawEntry;
+        }
+      }
+      if (!entry || !entry.uid) {
+        return sendJson(res, 401, {
+          ok: false,
+          error: 'Handoff expired. Please sign in with Google.',
+          code: 'HANDOFF_EXPIRED'
+        });
+      }
+      if (isUidHashTombstoned(hashUidForAudit(entry.uid, config))) {
         return sendJson(res, 401, {
           ok: false,
           error: 'Handoff expired. Please sign in with Google.',
@@ -1790,16 +1833,24 @@ function createCoaRouteHandler({
       const amountPaise = Math.round(amount * 100);
       const expectedAmountPaise = amountPaise;
 
-      // Reject tampered client amounts immediately if the client supplied any amount field
-      const hasClientAmountPaise = body.expectedAmountPaise !== undefined || body.amountPaise !== undefined;
-      const hasClientAmountInr = body.expectedAmount !== undefined || body.amount !== undefined;
-      if (hasClientAmountPaise || hasClientAmountInr) {
-        const rawClientVal = hasClientAmountPaise
-          ? (body.expectedAmountPaise !== undefined ? body.expectedAmountPaise : body.amountPaise)
-          : (body.expectedAmount !== undefined ? body.expectedAmount : body.amount);
-        const parsedClient = Number(rawClientVal);
-        const clientPaise = hasClientAmountPaise ? parsedClient : Math.round(parsedClient * 100);
-        if (!Number.isFinite(parsedClient) || parsedClient <= 0 || !Number.isFinite(clientPaise) || clientPaise <= 0) {
+      // Reject invalid or tampered client amounts immediately across EVERY supplied amount field
+      const clientAmountChecks = [
+        { val: body.amount, isPaise: false },
+        { val: body.expectedAmount, isPaise: false },
+        { val: body.amountPaise, isPaise: true },
+        { val: body.expectedAmountPaise, isPaise: true }
+      ].filter(item => item.val !== undefined);
+      for (const item of clientAmountChecks) {
+        const rawVal = item.val;
+        const parsed = Number(rawVal);
+        if (
+          typeof rawVal === 'boolean' ||
+          rawVal === null ||
+          Array.isArray(rawVal) ||
+          (typeof rawVal === 'string' && rawVal.trim() === '') ||
+          !Number.isInteger(parsed) ||
+          parsed <= 0
+        ) {
           return sendJson(res, 400, {
             ok: false,
             error: 'Invalid payment amount submitted.',
@@ -1808,6 +1859,7 @@ function createCoaRouteHandler({
             expectedAmountPaise
           });
         }
+        const clientPaise = item.isPaise ? parsed : parsed * 100;
         if (clientPaise !== expectedAmountPaise) {
           return sendJson(res, 409, {
             ok: false,
@@ -1915,7 +1967,7 @@ function createCoaRouteHandler({
           studentPhone: mobile,
           redirectUrl,
           callbackUrl,
-          message: `COA Exam DoTE Prep - ${moduleSpec.label}`
+          message: `COA Topper - ${moduleSpec.label}`
         });
       } catch (pgErr) {
         console.error('[COA Payment] Gateway initiate threw:', pgErr && pgErr.message);
@@ -1930,9 +1982,14 @@ function createCoaRouteHandler({
       if (pgResult && pgResult.redirectUrl) {
         const safeRedirectUrl = getSafeHttpsRedirectUrl(pgResult.redirectUrl);
         if (!safeRedirectUrl) {
+          const invalidAt = new Date().toISOString();
+          const failedPayDoc = { ...payDoc, status: 'FAILED', failureReason: 'INVALID_REDIRECT_URL', updatedAt: invalidAt };
+          await payCol.doc(txnId).set({ status: 'FAILED', failureReason: 'INVALID_REDIRECT_URL', updatedAt: invalidAt }, { merge: true }).catch(() => {});
           return sendJson(res, 502, {
             ok: false,
             error: 'Invalid payment redirect URL.',
+            code: 'INVALID_REDIRECT_URL',
+            payment: failedPayDoc,
             gateway: {
               configured: Boolean(pgResult.configured),
               initiated: false,
@@ -1964,13 +2021,9 @@ function createCoaRouteHandler({
       const safeGatewayError = isRateLimited
         ? 'Payment gateway is momentarily busy. Please tap Retry in a few seconds.'
         : (pgResult.error || 'Payment gateway did not return a checkout link. Please retry shortly.');
-      const shouldMarkFailed = isRateLimited || Number(pgResult.httpStatus) >= 400;
-      const responsePayment = shouldMarkFailed
-        ? { ...payDoc, status: 'FAILED', failureReason: failCode, updatedAt: new Date().toISOString() }
-        : payDoc;
-      if (shouldMarkFailed) {
-        await payCol.doc(txnId).set({ status: 'FAILED', failureReason: failCode, updatedAt: responsePayment.updatedAt }, { merge: true }).catch(() => {});
-      }
+      const failedAt = new Date().toISOString();
+      const responsePayment = { ...payDoc, status: 'FAILED', failureReason: failCode, updatedAt: failedAt };
+      await payCol.doc(txnId).set({ status: 'FAILED', failureReason: failCode, updatedAt: failedAt }, { merge: true }).catch(() => {});
       return sendJson(res, failStatus, {
         ok: false,
         error: safeGatewayError,
@@ -2469,6 +2522,7 @@ function createCoaRouteHandler({
 module.exports = {
   COA_COLLECTION,
   COA_PAYMENTS_COLLECTION,
+  COA_WEB_HANDOFFS_COLLECTION,
   COA_DELETION_LOGS_COLLECTION,
   COA_CONFIG_COLLECTION,
   COA_PRICING_DOC_ID,

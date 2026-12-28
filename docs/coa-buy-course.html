@@ -356,6 +356,13 @@
           <button type="button" class="pill-btn pill-btn-ghost" id="handoffCancelBtn" onclick="cancelSwitchHandoff()">Keep Current</button>
         </div>
       </div>
+      <div id="handoffNoticeBar" role="alert" style="display:none;margin-bottom:14px;padding:14px 16px;border-radius:16px;background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.45);color:#ffe4e6;font-size:13px;font-weight:600;text-align:center;">
+        <div id="handoffNoticeText" style="margin-bottom:10px;"></div>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button type="button" class="pill-btn pill-btn-google" onclick="signInGoogle()">Sign in with Google</button>
+          <button type="button" class="pill-btn pill-btn-ghost" onclick="dismissHandoffNotice()">Dismiss</button>
+        </div>
+      </div>
       <div id="cardsContainer"></div>
     </section>
   </main>
@@ -384,12 +391,12 @@
     const rawHash = window.location.hash ? window.location.hash.slice(1) : '';
     const hashParams = new URLSearchParams(rawHash);
     const handoffFromHash = (hashParams.get('handoff') || '').trim();
-    const handoffFromQuery = (urlParams.get('handoff') || '').trim();
-    let handoffCode = handoffFromHash || handoffFromQuery;
+    const hadHandoffInQuery = urlParams.has('handoff');
+    let handoffCode = handoffFromHash;
     let handoffHandled = false;
 
-    // Immediately strip single-use handoff token from address bar (hash & query) & history
-    if ((handoffFromHash || handoffFromQuery) && window.history && window.history.replaceState) {
+    // Immediately strip single-use handoff token from address bar (fragment only accepted; stray query param stripped)
+    if ((handoffFromHash || hadHandoffInQuery) && window.history && window.history.replaceState) {
       urlParams.delete('handoff');
       hashParams.delete('handoff');
       const cleanQs = urlParams.toString();
@@ -411,9 +418,29 @@
     }
 
     let currentUser = null;
+    let lastAuthUid = null;
+    let statusReqSeq = 0;
+    let handoffPromptActive = false;
     let unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
     let accessExpired = false;
     let busyKey = null;
+
+    function resetStudentState() {
+      accessExpired = false;
+      unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
+    }
+
+    function showHandoffNotice(msg) {
+      const bar = document.getElementById('handoffNoticeBar');
+      const txt = document.getElementById('handoffNoticeText');
+      if (txt) txt.textContent = msg;
+      if (bar) bar.style.display = 'block';
+    }
+
+    function dismissHandoffNotice() {
+      const bar = document.getElementById('handoffNoticeBar');
+      if (bar) bar.style.display = 'none';
+    }
 
     const PRICING_STORAGE_KEY = 'coa_live_pricing_v1';
     const DEFAULT_PRICING = {
@@ -451,6 +478,7 @@
         const tq = products.theory_quiz_combo.amount;
         const pr = products.practical.amount;
         const qz = products.quiz.amount;
+        if (cp < pr || cp < tq || pr < qz || tq < qz) return null;
         const separateTotal = pr + tq;
         return {
           products,
@@ -592,7 +620,7 @@
           </ul>
           ${hasAll
             ? '<div style="font-size:13.5px;font-weight:700;color:#6ee7b7;">Everything is unlocked on your account! Open the COA app to continue studying.</div>'
-            : `<button type="button" class="btn btn-gold" ${busyKey ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (isUpgrade ? `Complete Your All-in-One Pass — ₹${completePrice}` : `Unlock All-in-One Complete Pass — ₹${cp.amount}`)}</button>
+            : `<button type="button" class="btn btn-gold" ${(busyKey || handoffPromptActive) ? 'disabled' : ''} onclick="buyModule('complete_pass')">${busyKey === 'complete_pass' ? 'Opening PhonePe...' : (isUpgrade ? `Complete Your All-in-One Pass — ₹${completePrice}` : `Unlock All-in-One Complete Pass — ₹${cp.amount}`)}</button>
                <div class="hero-trust">One-Time Payment • No Auto-Renewal • Instant UPI / PhonePe Unlock<br/>Student Launch Price • One-Time Exam Pass</div>`
           }
         </div>
@@ -619,7 +647,7 @@
             <li class="con"><span>✕</span><span>Practical Workbook PDF (112 pages)</span></li>
           </ul>
           <div class="nudge">+₹${u.combo_to_complete} gets you Practical too in Complete Pass</div>
-          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? `Pay Only ₹${u.quiz_to_combo} — Add Theory Notes` : `Unlock Theory + Quiz — ₹${tq.amount}`)}</button>
+          <button type="button" class="btn btn-navy" ${(busyKey || handoffPromptActive) ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? `Pay Only ₹${u.quiz_to_combo} — Add Theory Notes` : `Unlock Theory + Quiz — ₹${tq.amount}`)}</button>
         </div>
       `;
 
@@ -641,7 +669,7 @@
             <li class="con"><span>✕</span><span>${isComboUpgrade ? '31 Visual Theory Notes &amp; Theory Book PDF' : '62 Quizzes &amp; 31 Visual Theory Notes'}</span></li>
           </ul>
           <div class="nudge">${pracNudge}</div>
-          <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : `Unlock Practical Workbook — ₹${pr.amount}`}</button>
+          <button type="button" class="btn btn-navy" ${(busyKey || handoffPromptActive) ? 'disabled' : ''} onclick="buyModule('practical')">${busyKey === 'practical' ? 'Opening PhonePe...' : `Unlock Practical Workbook — ₹${pr.amount}`}</button>
         </div>
       `;
 
@@ -664,7 +692,7 @@
             <li class="con"><span>✕</span><span>Practical Workbook PDF (112 pages)</span></li>
           </ul>
           <div class="nudge nudge-starter">Upgrade to Complete Pass anytime by paying only the difference (+₹${u.quiz_to_complete})!</div>
-          <button type="button" class="btn btn-ghost" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : `Start with Quiz Only — ₹${qz.amount}`}</button>
+          <button type="button" class="btn btn-ghost" ${(busyKey || handoffPromptActive) ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : `Start with Quiz Only — ₹${qz.amount}`}</button>
         </div>
       `;
 
@@ -692,11 +720,21 @@
 
     async function loadStudentStatus() {
       if (!currentUser) return;
+      const reqUid = currentUser.uid;
+      const seq = ++statusReqSeq;
       try {
         const tok = await currentUser.getIdToken();
+        if (seq !== statusReqSeq || !currentUser || currentUser.uid !== reqUid) return;
         const r = await fetch(`${API_BASE}/api/coa/student/me`, { headers: { Authorization: `Bearer ${tok}` } });
+        if (seq !== statusReqSeq || !currentUser || currentUser.uid !== reqUid) return;
+        if (r.status === 404) {
+          resetStudentState();
+          renderCards();
+          return;
+        }
         if (r.ok) {
           const d = await r.json();
+          if (seq !== statusReqSeq || !currentUser || currentUser.uid !== reqUid) return;
           if (d.student) {
             accessExpired = Boolean(d.student.isExpired);
             if (d.student.unlockedModules) {
@@ -757,30 +795,40 @@
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.customToken) {
-          showToast(d.error || 'Handoff expired. Please sign in with Google.', false);
+          const msg = d.error || 'Handoff link expired or invalid. Please sign in with Google below.';
+          showHandoffNotice(msg);
+          showToast(msg, false);
           return;
         }
         await firebase.auth().signInWithCustomToken(d.customToken);
+        dismissHandoffNotice();
         showToast('Signed in automatically from COA App!', true);
       } catch (_) {
-        showToast('Handoff expired. Please sign in with Google.', false);
+        const msg = 'Handoff link expired or invalid. Please sign in with Google below.';
+        showHandoffNotice(msg);
+        showToast(msg, false);
       }
     }
 
     function confirmSwitchHandoff() {
+      handoffPromptActive = false;
       const bar = document.getElementById('handoffConfirmBar');
       if (bar) bar.style.display = 'none';
+      renderCards();
       void tryExchangeHandoff();
     }
 
     function cancelSwitchHandoff() {
       handoffCode = '';
+      handoffPromptActive = false;
       const bar = document.getElementById('handoffConfirmBar');
       if (bar) bar.style.display = 'none';
+      renderCards();
       showToast('Kept your current signed-in account.', true);
     }
 
     if (!hasFirebase && handoffCode) {
+      showHandoffNotice('Sign-in service could not load. Please check your connection and reload.');
       showToast('Sign-in service could not load. Please check your connection and reload.', false);
     }
 
@@ -791,6 +839,10 @@
     }
 
     async function buyModule(moduleKey) {
+      if (handoffPromptActive) {
+        showToast('Please choose Switch Account or Keep Current before checking out.', false);
+        return;
+      }
       if (!currentUser) {
         showToast('Please sign in with Google first to link your course.', false);
         document.getElementById('authPill').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -851,15 +903,25 @@
 
     if (hasFirebase) {
       firebase.auth().onAuthStateChanged(user => {
+        const prevUid = lastAuthUid;
+        const nextUid = user ? user.uid : null;
         currentUser = user;
         document.getElementById('authSignedOut').style.display = user ? 'none' : 'flex';
         document.getElementById('authSignedIn').style.display = user ? 'flex' : 'none';
+        if (prevUid !== nextUid) {
+          lastAuthUid = nextUid;
+          statusReqSeq += 1;
+          resetStudentState();
+          renderCards();
+        }
         if (user) {
+          dismissHandoffNotice();
           document.getElementById('userLabel').textContent = user.email || user.displayName || 'Signed in';
           loadStudentStatus();
-        } else {
-          accessExpired = false;
-          unlocked = { practical: false, theory: false, quiz: false, theory_quiz_combo: false, complete_pass: false };
+        } else if (handoffPromptActive) {
+          handoffPromptActive = false;
+          const bar = document.getElementById('handoffConfirmBar');
+          if (bar) bar.style.display = 'none';
         }
         if (!handoffHandled) {
           handoffHandled = true;
@@ -867,6 +929,7 @@
             if (!user) {
               void tryExchangeHandoff();
             } else {
+              handoffPromptActive = true;
               const bar = document.getElementById('handoffConfirmBar');
               const txt = document.getElementById('handoffConfirmText');
               if (txt) {
