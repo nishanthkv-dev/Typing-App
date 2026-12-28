@@ -445,13 +445,13 @@
           completeMrp = 149;
           completeCreditPill = 'Upgrade Credit Applied (-₹99)';
           completeUpgradeMsg = hasCombo
-            ? 'Pay only ₹50 more to add the 113-Page DoTE Practical Workbook PDF!'
+            ? 'Pay only ₹50 more to add the 112-Page DoTE Practical Workbook PDF!'
             : 'Pay only ₹50 more to add 31 Visual Theory Notes + All 62 Quizzes (2,030 Exam Qs)!';
         } else if (unlocked.quiz) {
           completePrice = 100;
           completeMrp = 149;
           completeCreditPill = 'Upgrade Credit Applied (-₹49)';
-          completeUpgradeMsg = 'Pay only ₹100 more to unlock 31 Visual Theory Notes & 113-Page Practical Workbook PDF!';
+          completeUpgradeMsg = 'Pay only ₹100 more to unlock 31 Visual Theory Notes & 112-Page Practical Workbook PDF!';
         }
       }
 
@@ -473,7 +473,7 @@
           </div>
           <p class="sub">${completeUpgradeMsg || 'Worth ₹198 separately (Practical ₹99 + Theory &amp; Quiz ₹99) — Save ₹49 instantly!'}</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>113-Page DoTE Practical Workbook PDF (Instant Offline Access)${ownedPill(unlocked.practical)}</span></li>
+            <li><span class="chk">✓</span><span>112-Page DoTE Practical Workbook PDF (Instant Offline Access)${ownedPill(unlocked.practical)}</span></li>
             <li><span class="chk">✓</span><span>31 Visual Theory Notes + Inline Concept Diagrams${ownedPill(unlocked.theory)}</span></li>
             <li><span class="chk">✓</span><span>All 62 Unit &amp; Model Quizzes (2,030 Exam Qs) + Smart Revision Bank${ownedPill(unlocked.quiz)}</span></li>
             <li><span class="chk">✓</span><span>304-Page COA Theory Book PDF (Instant Offline Access)${ownedPill(unlocked.theory || unlocked.complete_pass)}</span></li>
@@ -504,7 +504,7 @@
             <li><span class="chk">✓</span><span>31 Visual Theory Notes + Inline Concept Diagrams</span></li>
             <li><span class="chk">✓</span><span>All 62 Unit &amp; Model Quizzes (2,030 Exam Qs) + Smart Revision Bank</span></li>
             <li><span class="chk">✓</span><span>304-Page COA Theory Book PDF (Instant Offline Access)</span></li>
-            <li class="con"><span>✕</span><span>Practical Workbook PDF (113 pages)</span></li>
+            <li class="con"><span>✕</span><span>Practical Workbook PDF (112 pages)</span></li>
           </ul>
           <div class="nudge">+₹50 gets you Practical too in Complete Pass</div>
           <button type="button" class="btn btn-navy" ${busyKey ? 'disabled' : ''} onclick="buyModule('theory_quiz_combo')">${busyKey === 'theory_quiz_combo' ? 'Opening PhonePe...' : (isComboUpgrade ? 'Pay Only ₹50 — Add Theory Notes' : 'Unlock Theory + Quiz — ₹99')}</button>
@@ -522,9 +522,9 @@
             <h3>Practical Workbook</h3>
             <div class="price-stack"><div class="mono price-mrp">₹199</div><span class="price-badge mono">₹99</span></div>
           </div>
-          <p class="sub">113-Page DoTE Practical Workbook PDF (Instant Offline Access).</p>
+          <p class="sub">112-Page DoTE Practical Workbook PDF (Instant Offline Access).</p>
           <ul class="features">
-            <li><span class="chk">✓</span><span>113-Page DoTE Practical Workbook PDF (Instant Offline Access)</span></li>
+            <li><span class="chk">✓</span><span>112-Page DoTE Practical Workbook PDF (Instant Offline Access)</span></li>
             <li><span class="chk">✓</span><span>38 Practical Exercises: G.O., Letters, Excel, PPT, e-Office &amp; Internet</span></li>
             <li class="con"><span>✕</span><span>${isComboUpgrade ? '31 Visual Theory Notes &amp; Theory Book PDF' : '62 Quizzes &amp; 31 Visual Theory Notes'}</span></li>
           </ul>
@@ -549,7 +549,7 @@
             <li><span class="chk">✓</span><span>All 62 Unit &amp; Model Quizzes (2,030 Exam Qs)</span></li>
             <li><span class="chk">✓</span><span>Smart Revision Bank for weak areas</span></li>
             <li class="con"><span>✕</span><span>31 Visual Theory Notes</span></li>
-            <li class="con"><span>✕</span><span>Practical Workbook PDF (113 pages)</span></li>
+            <li class="con"><span>✕</span><span>Practical Workbook PDF (112 pages)</span></li>
           </ul>
           <div class="nudge nudge-starter">Upgrade to Complete Pass anytime by paying only the difference!</div>
           <button type="button" class="btn btn-ghost" ${busyKey ? 'disabled' : ''} onclick="buyModule('quiz')">${busyKey === 'quiz' ? 'Opening PhonePe...' : 'Start with Quiz Only — ₹49'}</button>
