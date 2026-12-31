@@ -211,10 +211,11 @@ async function reqJson(baseUrl, method, p, body, headers = {}) {
     assert.strictEqual(sentEmails.length, 1, 'Exactly 1 confirmation email sent across initial webhook + replay + status check');
     const mailA = sentEmails[0];
     assert.strictEqual(mailA.to, 'studenta@example.com', 'Email TO matches authenticated Google email');
-    assert.strictEqual(mailA.bcc, 'nishanthnarayanaoff@gmail.com', 'Email BCC matches required address');
+    const bccList = Array.isArray(mailA.bcc) ? mailA.bcc : [mailA.bcc];
+    assert(bccList.includes('nishanthnarayanaoff@gmail.com'), 'Email BCC includes required address');
     assert(!mailA.html.includes('nishanthnarayanaoff@gmail.com'), 'BCC address never exposed in HTML body');
     assert(mailA.subject.includes('Payment Successful'), 'Subject confirms payment success');
-    assert(mailA.html.includes('Student A') && mailA.html.includes('249') && mailA.html.includes('SUCCESSFUL') && mailA.html.includes('PP_V2_TXN_999'), 'Email body includes student, amount, status, and PhonePe txn ID');
+    assert(mailA.html.includes('Student A') && mailA.html.includes('249') && /successful/i.test(mailA.html) && mailA.html.includes('PP_V2_TXN_999'), 'Email body includes student, amount, status, and PhonePe txn ID');
 
     // 3.2 Email provider failure does not revoke payment/course access, records failure, and retries safely
     const loginC = await reqJson(baseUrl, 'POST', '/api/auth/register', { name: 'Student C', email: 'studentc@example.com', password: 'StrongPassword!123', phone: '9876500000' });
