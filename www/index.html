@@ -124,6 +124,8 @@ body:not([data-theme="black"]) #passDisplay .w-bad{color:#b91c1c;}
   font-family: var(--font-mono) !important;
   font-size: 17px !important;
   line-height: 1.7 !important;
+  letter-spacing: 0 !important;
+  word-spacing: 0.08em !important;
   white-space: pre-wrap !important;
   word-break: normal !important;
   overflow-wrap: break-word !important;
@@ -133,6 +135,9 @@ body:not([data-theme="black"]) #passDisplay .w-bad{color:#b91c1c;}
 }
 #pracExText.tamil {
   font-family: var(--font-tamil) !important;
+  letter-spacing: 0 !important;
+  word-spacing: 0.14em !important;
+  line-height: 1.85 !important;
 }
 #practiceInput {
   width: 100% !important;
@@ -146,6 +151,8 @@ body:not([data-theme="black"]) #passDisplay .w-bad{color:#b91c1c;}
   font-family: var(--font-mono) !important;
   font-size: 17px !important;
   line-height: 1.7 !important;
+  letter-spacing: 0 !important;
+  word-spacing: 0.08em !important;
   resize: none !important;
   padding: 10px !important;
   color: var(--ink) !important;
@@ -157,6 +164,9 @@ body:not([data-theme="black"]) #passDisplay .w-bad{color:#b91c1c;}
 }
 #practiceInput.tamil {
   font-family: var(--font-tamil) !important;
+  letter-spacing: 0 !important;
+  word-spacing: 0.14em !important;
+  line-height: 1.85 !important;
 }
 @media (max-width: 480px) {
   .practice-split-container {
@@ -4259,6 +4269,9 @@ body:has(#screen-test.active) .bottom-nav-bar {
           <!-- Dynamically populated via renderAccountAccessCard() -->
         </div>
         <div id="studentCoursesSummaryCard" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--card-border);"></div>
+        <button type="button" id="btnShareStreakProfile" class="solidbtn" style="width:100%;margin-top:12px;min-height:46px;font-size:13.5px;font-weight:900;border-radius:12px;background:linear-gradient(135deg,#0f172a,#4c1d95);border:1.5px solid #fbbf24;color:#fde68a;display:flex;align-items:center;justify-content:center;gap:8px;" onclick="if(window.StreakShareCard) StreakShareCard.open();">
+          <span>Share My Streak 🔥</span>
+        </button>
       </div>
 
       <!-- EXAM TARGET & TIME PERIOD SETTINGS -->
@@ -5738,7 +5751,9 @@ function cycleAudioMode() {
 }
 
 // Tab switching - Guaranteed Single Active Navigation State
-function switchTab(name) {
+function switchTab(name, opts) {
+  const skipScrollTop = Boolean(opts && opts.skipScrollTop);
+  const preservePracTrack = Boolean(opts && opts.preservePracTrack);
   if (name === 'games') {
     if (window.GamesEngine && typeof GamesEngine.openHub === 'function') {
       GamesEngine.openHub();
@@ -5757,7 +5772,7 @@ function switchTab(name) {
   // Record previous active app tab so exiting games returns cleanly to this tab
   window.previousAppTab = name;
 
-  showScreen('screen-config');
+  showScreen('screen-config', { skipScrollTop });
   const validTabs = ['speed', 'practice', 'progress', 'history', 'academy', 'profile'];
   
   // Strict cleanup: remove active class and blur all tab buttons
@@ -5799,11 +5814,17 @@ function switchTab(name) {
     if(window.StudentPortal) window.StudentPortal.refreshCourses({ silent: true }).catch(() => {});
   }
   if(name === 'practice') {
-    const selL = $('selLang') ? $('selLang').value : 'en';
-    const selLy = $('selLayout') ? $('selLayout').value : 'tamil99';
-    const track = (selL === 'ta') ? (selLy === 'typewriter' ? 'typewriter' : 'tamil99') : 'en';
-    if($('tabPracTrackSel')) $('tabPracTrackSel').value = track;
-    if(typeof onTabPracTrackChange === 'function') onTabPracTrackChange(track);
+    if (preservePracTrack || window._pracTrackUserChosen) {
+      const preservedTrack = (pracLang === 'ta') ? (pracLayout === 'typewriter' ? 'typewriter' : 'tamil99') : 'en';
+      if($('tabPracTrackSel')) $('tabPracTrackSel').value = preservedTrack;
+      if(typeof onTabPracTrackChange === 'function') onTabPracTrackChange(preservedTrack, true);
+    } else {
+      const selL = $('selLang') ? $('selLang').value : 'en';
+      const selLy = $('selLayout') ? $('selLayout').value : 'tamil99';
+      const track = (selL === 'ta') ? (selLy === 'typewriter' ? 'typewriter' : 'tamil99') : 'en';
+      if($('tabPracTrackSel')) $('tabPracTrackSel').value = track;
+      if(typeof onTabPracTrackChange === 'function') onTabPracTrackChange(track, true);
+    }
   }
   if(name === 'speed' && typeof syncContinueCard === 'function') syncContinueCard();
 }
@@ -6482,7 +6503,8 @@ function showHistoryFallbackModal(msg) {
   modal.style.display = 'flex';
 }
 
-function showScreen(id){
+function showScreen(id, opts){
+  const skipScrollTop = Boolean(opts && opts.skipScrollTop);
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   const target = $(id);
   if(target) target.classList.add('active');
@@ -6511,7 +6533,7 @@ function showScreen(id){
   }
 
   if(typeof updateFullscreenBtn === 'function') updateFullscreenBtn();
-  if(!isTest && id !== 'screen-games' && typeof window.scrollTo === 'function') window.scrollTo(0,0);
+  if(!skipScrollTop && !isTest && id !== 'screen-games' && typeof window.scrollTo === 'function') window.scrollTo(0,0);
 }
 
 /* =====================================================================
@@ -8488,13 +8510,15 @@ function setPracMode(nextMode){
   setTimeout(()=>{ if($('practiceInput')) $('practiceInput').focus({ preventScroll: true }); }, 40);
 }
 
-function onTabPracTrackChange(track){
+function onTabPracTrackChange(track, isSync){
+  if (!isSync) window._pracTrackUserChosen = true;
   if(track === 'en'){
     pracLang = 'en';
   } else {
     pracLang = 'ta';
     pracLayout = (track === 'typewriter') ? 'typewriter' : 'tamil99';
   }
+  if (typeof window !== 'undefined') { window.pracLang = pracLang; window.pracLayout = pracLayout; }
   const map = {
     en: {
       home: { desc: 'Practice ASDF JKL; keys and finger positions', keys: 'ASDF · JKL;' },
@@ -8503,15 +8527,15 @@ function onTabPracTrackChange(track){
       mixed: { desc: 'Practice all the rows together', keys: 'All Rows Combined' }
     },
     tamil99: {
-      home: { desc: 'Tamil99 நடுவரிசை: அ இ உ ் எ மற்றும் க ப ம த ந பயிற்சி.', keys: 'அ இ உ ் எ · க ப ம த ந' },
-      top: { desc: 'Tamil99 மேல்வரிசை: ஆ ஈ ஊ ஐ ஏ மற்றும் ள ற ன ட ண ச.', keys: 'ஆ ஈ ஊ ஐ ஏ · ள ற ன ட ண ச' },
-      bottom: { desc: 'Tamil99 கீழ்வரிசை: ஔ ஓ ஒ வ ங மற்றும் ல ர ழ.', keys: 'ஔ ஓ ஒ வ ங · ல ர ழ' },
-      mixed: { desc: 'Tamil99 அனைத்து வரிசை விசைகளையும் சேர்த்து பயிற்சி செய்யவும்.', keys: 'நடு + மேல் + கீழ் வரிசைகள்' }
+      home: { desc: 'Tamil99 நடுவரிசை: அஇஉ் ந்தம்ப பயிற்சி.', keys: 'asdf ;lkj · அஇஉ் ந்தம்ப' },
+      top: { desc: 'Tamil99 மேல்வரிசை: ஆஈஊஐஏ மற்றும் நடன்றளணபந.', keys: 'awertqfa ;oluypj;' },
+      bottom: { desc: 'Tamil99 கீழ்வரிசை: அஔஓஒவ் மற்றும் நழ,ரலஙப.', keys: 'azxcvf ;/.,mnbj' },
+      mixed: { desc: 'Tamil99 முழு எழுத்துகள், கிரந்தம் & ஸ்ரீ பயிற்சி.', keys: 'Full Tamil99 + Grantha' }
     },
     typewriter: {
-      home: { desc: 'Typewriter நடுவரிசை: ய ள ன க ப ா த ம ல ் பயிற்சி.', keys: 'ய ள ன க · ப ா த ம ல ்' },
-      top: { desc: 'Typewriter மேல்வரிசை விசைகள் மற்றும் துணைக்குறி பயிற்சி.', keys: 'Q W E R T · Y U I O P (தமிழ்)' },
-      bottom: { desc: 'Typewriter கீழ்வரிசை விசைகள் மற்றும் கொம்புகள் பயிற்சி.', keys: 'Z X C V B · N M , . / (தமிழ்)' },
+      home: { desc: 'Typewriter நடுவரிசை: யளனக பதமல சொற்கள் பயிற்சி.', keys: 'asdf gh jkl;' },
+      top: { desc: 'Typewriter மேல்வரிசை விசைகள் மற்றும் சொற்கள் பயிற்சி.', keys: 'qwerty uiop (தமிழ்)' },
+      bottom: { desc: 'Typewriter கீழ்வரிசை விசைகள் மற்றும் கொம்புகள் பயிற்சி.', keys: 'zxcvb nm,./ (தமிழ்)' },
       mixed: { desc: 'Typewriter அனைத்து வரிசைகளையும் சேர்த்து பயிற்சி செய்யவும்.', keys: 'முழு தட்டச்சு விசைப்பலகை' }
     }
   };
@@ -8526,13 +8550,18 @@ function onTabPracTrackChange(track){
 }
 
 function openPracticeRow(rowKey){
+  window._pracReturnScrollY = window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
   pracScreenReturnTo = document.querySelector('.screen.active') ? document.querySelector('.screen.active').id : 'screen-config';
   const trackSel = $('tabPracTrackSel');
   if(trackSel){
     const tv = trackSel.value;
     if(tv === 'en'){ pracLang = 'en'; }
     else { pracLang = 'ta'; pracLayout = (tv === 'typewriter') ? 'typewriter' : 'tamil99'; }
+    window._pracReturnTrack = tv;
+  } else {
+    window._pracReturnTrack = (pracLang === 'ta') ? pracLayout : 'en';
   }
+  window._pracTrackUserChosen = true;
   const drill = (typeof window.getRowDrill === 'function')
     ? window.getRowDrill(rowKey, pracLang, pracLayout)
     : null;
@@ -8558,6 +8587,7 @@ function openPracticeRow(rowKey){
 }
 
 function openPractice(){
+  window._pracReturnScrollY = window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
   if($('pracSelectorCard')) $('pracSelectorCard').style.display = 'block';
   pracScreenReturnTo = document.querySelector('.screen.active') ? document.querySelector('.screen.active').id : 'screen-config';
   const trackSel = $('tabPracTrackSel');
@@ -8565,7 +8595,11 @@ function openPractice(){
     const tv = trackSel.value;
     if(tv === 'en'){ pracLang = 'en'; }
     else { pracLang = 'ta'; pracLayout = (tv === 'typewriter') ? 'typewriter' : 'tamil99'; }
+    window._pracReturnTrack = tv;
+  } else {
+    window._pracReturnTrack = (pracLang === 'ta') ? pracLayout : 'en';
   }
+  window._pracTrackUserChosen = true;
   pracMode = 'letters';
   pracIdx = 0; pracBaseLessonIdx = 0; pracCustomLesson = null;
   pracComposer.raw=''; pracComposer.outLen=0;
@@ -8583,9 +8617,27 @@ function openPractice(){
 }
 function closePractice(){
   const target = pracScreenReturnTo || 'screen-config';
-  showScreen(target);
+  const savedY = typeof window._pracReturnScrollY === 'number' ? window._pracReturnScrollY : 0;
+  const savedTrack = window._pracReturnTrack || ((pracLang === 'ta') ? (pracLayout === 'typewriter' ? 'typewriter' : 'tamil99') : 'en');
+  if (savedTrack === 'en') {
+    pracLang = 'en';
+  } else {
+    pracLang = 'ta';
+    pracLayout = (savedTrack === 'typewriter') ? 'typewriter' : 'tamil99';
+  }
+  if (typeof window !== 'undefined') { window.pracLang = pracLang; window.pracLayout = pracLayout; }
+  if ($('tabPracTrackSel')) $('tabPracTrackSel').value = savedTrack;
+  if ($('pracLayoutSel') && pracLang === 'ta') $('pracLayoutSel').value = pracLayout;
+
+  showScreen(target, { skipScrollTop: true });
   if (target === 'screen-config' && typeof switchTab === 'function') {
-    switchTab('practice');
+    switchTab('practice', { preservePracTrack: true, skipScrollTop: true });
+  }
+  if (typeof window.scrollTo === 'function') {
+    const restore = () => { try { window.scrollTo(0, savedY); } catch (_) {} };
+    restore();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restore);
+    setTimeout(restore, 80);
   }
 }
 function setPracLang(l){
@@ -10270,6 +10322,9 @@ function registerBackButton() {
     const biryaniModal = document.getElementById('biryaniUpgradeModal');
     if (isVisibleOverlay(biryaniModal)) { closeBiryaniUpgradeModal(); return true; }
 
+    const shareModal = document.getElementById('streakShareModal');
+    if (isVisibleOverlay(shareModal)) { shareModal.style.display = 'none'; return true; }
+
     const portalModalIds = ['googleOnboardingModal', 'gamePauseModal', 'gamesLeaderboardModal', 'gamesHistoryModal', 'modalPracComplete', 'historyFallbackModal', 'studentAuthModal', 'studentCoursesModal', 'courseCheckoutModal', 'deviceRevokedModal', 'modalPrivacyPolicy'];
     for (const mId of portalModalIds) {
       const mEl = document.getElementById(mId);
@@ -11189,6 +11244,7 @@ window.handleDeleteAccountConfirmation = handleDeleteAccountConfirmation;
   <script src="js/keymap_reference.js"></script>
   <!-- PRACTICE DRILLS & CURRICULUM OVERHAUL SCRIPT -->
   <script src="js/practice_curriculum.js"></script>
+  <script src="js/streak_share_card.js"></script>
   <!-- GOVERNMENT EXAMINATIONS & CAREER OPPORTUNITIES SCRIPT -->
   <script src="js/gov_jobs_data.js"></script>
   <script src="js/gov_jobs_ui.js"></script>

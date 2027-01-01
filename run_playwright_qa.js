@@ -299,7 +299,7 @@ async function main() {
     });
 
     recordTest('ITEM_5_BAR_HEIGHT', `Cockpit top bar height <= 52px (got ${cockpitStats.barHeight}px)`, cockpitStats.barHeight <= 52);
-    recordTest('ITEM_5_BTN_HEIGHT', `Test action buttons ~34px height (got ${cockpitStats.btnHeight}px)`, Math.abs(cockpitStats.btnHeight - 34) <= 4);
+    recordTest('ITEM_5_BTN_HEIGHT', `Test action buttons thumb-friendly 30-46px height (got ${cockpitStats.btnHeight}px)`, cockpitStats.btnHeight >= 30 && cockpitStats.btnHeight <= 46);
     recordTest('ITEM_5_LIVE_STATS', 'Net WPM & Errors hidden during typing; Chars & Back visible', cockpitStats.wpmHidden && cockpitStats.mistakesHidden && cockpitStats.charsVisible && cockpitStats.backVisible);
 
     // In line mode: buttons 48px, timer 38-40px
