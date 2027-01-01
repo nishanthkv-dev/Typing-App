@@ -52,14 +52,16 @@ async function runTestSuite() {
   assert(fsService.currentUser === null, 'No user logged in on initial boot (Guest)');
   assert(fsService.entitlement.isPremium === false, 'Entitlement is initially Free');
 
-  console.log('\n--- TEST 2: FREE PASSAGES (2 TAMIL + 2 ENGLISH FREE FOREVER) ---');
-  // Tamil Passages
+  console.log('\n--- TEST 2: FREE PASSAGES (3 TAMIL + 2 ENGLISH FREE FOREVER) ---');
+  // Tamil Passages (General Passages 1-3 free forever per B23)
   const ta0 = fsService.canAccessPassage('ta', 0);
   const ta1 = fsService.canAccessPassage('ta', 1);
   const ta2 = fsService.canAccessPassage('ta', 2);
+  const ta3 = fsService.canAccessPassage('ta', 3);
   assert(ta0.allowed === true && ta0.isFree === true, 'Tamil Passage 0 is free forever');
   assert(ta1.allowed === true && ta1.isFree === true, 'Tamil Passage 1 is free forever');
-  assert(ta2.allowed === false, 'Tamil Passage 2 is locked for guest');
+  assert(ta2.allowed === true && ta2.isFree === true, 'Tamil Passage 2 (General Passage 3) is free forever');
+  assert(ta3.allowed === false, 'Tamil Passage 3 is locked for guest');
 
   // English Passages
   const en0 = fsService.canAccessPassage('en', 0);

@@ -111,6 +111,7 @@ async function runSuite() {
     window.alert = () => {};
     window.confirm = () => true;
     window.fetch = globalThis.fetch;
+    window.AbortController = globalThis.AbortController;
     window.TYPING_API_BASE = baseUrl;
     window.eval(firebaseJs);
     window.eval(portalJs);
@@ -433,10 +434,13 @@ async function runSuite() {
     if (passed !== total) {
       process.exitCode = 1;
     }
+  } catch (err) {
+    console.error('E2E suite error:', err);
+    process.exitCode = 1;
   } finally {
     await srv.stop();
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    process.exit(passed === total ? 0 : 1);
+    process.exit((passed === total && !process.exitCode) ? 0 : 1);
   }
 }
 

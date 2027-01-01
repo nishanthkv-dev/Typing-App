@@ -331,6 +331,18 @@ async function initiatePhonePePayment({
   };
 }
 
+function parseAmountPaise(val) {
+  if (val === undefined || val === null || val === '') return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.round(num) : NaN;
+}
+
+function extractCurrency(data) {
+  const raw = (data && (data.currency || (Array.isArray(data.paymentDetails) && data.paymentDetails[0] && data.paymentDetails[0].currency))) || '';
+  const trimmed = String(raw).trim().toUpperCase();
+  return trimmed || null;
+}
+
 function mapV2StatusPayload(data) {
   const stateCode = String((data && data.state) || (data && data.code) || '').toUpperCase();
   const mappedStatus = stateCode === 'COMPLETED' || stateCode === 'PAYMENT_SUCCESS'
@@ -344,7 +356,8 @@ function mapV2StatusPayload(data) {
     blocked: false,
     status: mappedStatus,
     gatewayTxnId: txnId,
-    amountPaise: data && data.amount ? Number(data.amount) : null,
+    amountPaise: parseAmountPaise(data && data.amount),
+    currency: extractCurrency(data),
     code: stateCode,
     raw: data
   };
@@ -465,7 +478,8 @@ async function checkPhonePeOrderStatus({ config, merchantOrderId, fetchImpl = gl
     blocked: false,
     status: mappedStatus,
     gatewayTxnId: data && data.data && data.data.transactionId ? data.data.transactionId : null,
-    amountPaise: data && data.data && data.data.amount ? Number(data.data.amount) : null,
+    amountPaise: parseAmountPaise(data && data.data && data.data.amount),
+    currency: extractCurrency(data && data.data),
     code: stateCode,
     raw: data
   };

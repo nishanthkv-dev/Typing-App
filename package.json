@@ -1,6 +1,6 @@
 {
   "name": "typing-thalaiva",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Typing Thalaiva – Tamil & English typing tutor wrapped as a native Android app via Capacitor",
   "private": true,
   "engines": {

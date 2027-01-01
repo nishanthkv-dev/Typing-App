@@ -169,7 +169,7 @@
         cockpitBadge.title = 'Mobile soft keyboard forced ON';
       } else if (state.connected) {
         cockpitBadge.className = 'otg-badge otg-connected';
-        cockpitBadge.innerHTML = '⌨️ ' + (state.deviceName.length > 20 ? 'OTG USB' : state.deviceName);
+        cockpitBadge.innerHTML = '⌨️ ' + (state.deviceName.length > 20 ? 'OTG USB' : escapeHtml(state.deviceName));
         cockpitBadge.title = state.deviceName;
       } else {
         cockpitBadge.className = 'otg-badge otg-fallback';
@@ -214,6 +214,48 @@
     }
   }
 
+  var SOFT_KB_SAFE_CODES = {
+    Enter: true,
+    NumpadEnter: true,
+    Backspace: true,
+    Space: true,
+    Delete: true,
+    Tab: true,
+    Escape: true,
+    ShiftLeft: true,
+    ShiftRight: true,
+    ControlLeft: true,
+    ControlRight: true,
+    AltLeft: true,
+    AltRight: true
+  };
+
+  function hasNativeKeyboardBridge() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.AndroidKeyboardBridge &&
+      typeof window.AndroidKeyboardBridge.isPhysicalKeyboardConnected === 'function'
+    );
+  }
+
+  function isLikelyPhysicalKeyEvent(event) {
+    if (!event) return false;
+    var code = event.code || '';
+    var key = event.key || '';
+    if (!code || code === 'Unidentified' || key === 'Process') return false;
+    // Soft/on-screen keyboards commonly emit Enter, Backspace, Space, etc.
+    if (SOFT_KB_SAFE_CODES[code]) return false;
+    // When native bridge explicitly reports disconnected, do not override with a heuristic.
+    if (hasNativeKeyboardBridge()) {
+      try {
+        if (!window.AndroidKeyboardBridge.isPhysicalKeyboardConnected()) {
+          return false;
+        }
+      } catch (e) {}
+    }
+    return true;
+  }
+
   function onPhysicalKeyEvent(event) {
     if (!event) return;
 
@@ -225,9 +267,9 @@
       state.shiftKeyDown = (event.type === 'keydown');
     }
 
-    // Heuristic detection: if an actual physical key event with hardware code arrives
-    // and we are not yet marked as connected, upgrade to connected!
-    if (!state.connected && event.code && event.code !== 'Unidentified' && event.key !== 'Process') {
+    // Heuristic detection: only flip to connected for non-soft-KB physical codes
+    // when the native Android bridge is not reporting disconnected.
+    if (!state.connected && isLikelyPhysicalKeyEvent(event)) {
       updateConnectionState(true, 'USB Hardware Keyboard');
     }
   }
@@ -464,7 +506,7 @@
     if (badge) {
       if (state.connected) {
         badge.className = 'kb-live-status-pill connected';
-        badge.innerHTML = '🟢 Physical Keyboard Active: <b>' + (state.deviceName || 'USB/Bluetooth Keyboard') + '</b>';
+        badge.innerHTML = '🟢 Physical Keyboard Active: <b>' + escapeHtml(state.deviceName || 'USB/Bluetooth Keyboard') + '</b>';
       } else {
         badge.className = 'kb-live-status-pill disconnected';
         badge.innerHTML = '⚪ No external keyboard detected yet (Plug in OTG or pair Bluetooth)';
@@ -482,7 +524,7 @@
             '<span style="font-size:22px;color:#10b981;">✔</span>' +
             '<div>' +
               '<div style="font-weight:800;font-size:14px;color:var(--ink);">External keyboard connected</div>' +
-              '<div style="font-size:12px;color:var(--muted);">' + (state.deviceName || 'USB Hardware Keyboard') + ' active &amp; ready</div>' +
+              '<div style="font-size:12px;color:var(--muted);">' + escapeHtml(state.deviceName || 'USB Hardware Keyboard') + ' active &amp; ready</div>' +
             '</div>' +
           '</div>';
       } else {
@@ -501,12 +543,13 @@
 
   function handleTesterKeyEvent(e, action) {
     if (!e) return;
+    if (action === 'down' && e.repeat) return;
 
     var code = e.code || '';
     var key = e.key || '';
 
-    // Mark as connected if hardware key is received
-    if (!state.connected && code && code !== 'Unidentified') {
+    // Mark as connected only for likely physical hardware key events (never soft-KB keys / native false)
+    if (!state.connected && isLikelyPhysicalKeyEvent(e)) {
       updateConnectionState(true, 'Hardware Keyboard');
       updateTesterScreenStatus();
       updateConnectScreenStatus();

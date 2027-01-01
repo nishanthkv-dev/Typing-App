@@ -4,7 +4,7 @@
  * 
  * Features:
  *  - Guest Mode by Default (No Gmail required for free practice)
- *  - 2 Free Tamil + 2 Free English paragraphs forever with unlimited retries
+ *  - 3 Free Tamil + 2 Free English General Passages forever with unlimited retries
  *  - Secure Google Sign-In via Firebase Auth for upgrading to premium
  *  - Strict Single-Device Login Enforcement with Real-Time Revocation Detection
  *  - Cloud Firestore persistence for student accounts, sessions & entitlements
@@ -28,7 +28,7 @@
     entitlement: {
       isPremium: false,
       plan: 'free',
-      courseName: 'Free Practice Guest',
+      courseName: 'Free Tier (No Active Course)',
       expiresAt: null,
       maxPassages: 2
     },
@@ -109,7 +109,7 @@
       this.entitlement = {
         isPremium: false,
         plan: 'free',
-        courseName: 'Free Practice Guest',
+        courseName: 'Free Tier (No Active Course)',
         expiresAt: null,
         maxPassages: 2
       };
@@ -541,12 +541,13 @@
       const expiry = new Date(now.getTime() + validityDays * 24 * 60 * 60 * 1000).toISOString();
 
       let courseName = 'Premium Full Pass (₹299)';
-      let maxPassages = 50;
+      // Metadata count: 100 model/exam passages per language (25 DoTE Jr + 25 DoTE Sr + 50 Institute; 102 EN / 103 TA total incl. General).
+      let maxPassages = 100;
 
       if (packageId === 'tamil_speed') {
-        courseName = 'Tamil Speed Pass (50 Model Papers)';
+        courseName = 'Tamil Speed Pass (100 Model Passages)';
       } else if (packageId === 'english_speed') {
-        courseName = 'English Speed Pass (50 Model Papers)';
+        courseName = 'English Speed Pass (100 Model Passages)';
       } else if (packageId === 'combo_speed') {
         courseName = 'Combo Speed Pass (Tamil + English)';
       } else if (packageId === 'master_pass') {
@@ -584,14 +585,15 @@
     /**
      * Check if a passage is accessible for practice.
      * Guaranteed:
-     *  - Paragraphs 0 and 1 (indices 0 & 1) are FREE FOREVER for all guests and students.
-     *  - Paragraphs 2+ require active premium entitlement.
+     *  - All 3 Tamil General Passages (indices 0, 1, 2) and both English General Passages (indices 0, 1) are FREE FOREVER.
+     *  - Later passages require active premium entitlement.
      */
     canAccessPassage(lang, passageIdx) {
       const idx = parseInt(passageIdx, 10) || 0;
+      const isFreeGeneral = String(lang).toLowerCase() === 'ta' ? (idx >= 0 && idx < 3) : (idx >= 0 && idx < 2);
       
-      // Paragraph 1 & 2 are 100% Free Forever
-      if (idx === 0 || idx === 1) {
+      // General Passages are 100% Free Forever (TA: 0-2, EN: 0-1)
+      if (isFreeGeneral) {
         return {
           allowed: true,
           isFree: true,
@@ -654,7 +656,7 @@
         allowed: false,
         isFree: false,
         reason: this.isGuest ? 'guest_locked' : 'upgrade_required',
-        message: 'This passage is part of the Premium 50-Model Exam Library. Unlock for less than the price of a biryani!'
+        message: 'This passage is part of the Premium DoTE & Institute Exam Library. Unlock for less than the price of a biryani!'
       };
     },
 
@@ -751,7 +753,7 @@
           localStorage.removeItem('thalaiva_session_id');
           localStorage.removeItem('thalaiva_user_profile');
           localStorage.removeItem('thalaiva_entitlement');
-          localStorage.removeItem('recent_results');
+          localStorage.removeItem('recent-results');
         }
         if (typeof window.syncStudentProfileWithAuth === 'function') {
           window.syncStudentProfileWithAuth(null);

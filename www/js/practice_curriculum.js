@@ -591,7 +591,7 @@
     if (typeof pracBaseLessonIdx !== 'undefined') pracBaseLessonIdx = 0;
     if (typeof pracCustomLesson !== 'undefined') pracCustomLesson = null;
     if (typeof pracMode !== 'undefined') pracMode = 'letters';
-    if (typeof pracLessonCompleted !== 'undefined') pracLessonCompleted = false;
+    window.pracLessonCompleted = false;
 
     if (typeof updatePracModeUI === 'function') updatePracModeUI();
     if (typeof buildPracLessonChips === 'function') buildPracLessonChips();
@@ -640,13 +640,101 @@
     };
   }
 
-  // --- PRACTICE COMPLETION MODAL & METRICS ---
-  let pracLessonCompleted = false;
+  // --- PRACTICE COMPLETION MODAL, PERSISTENCE & METRICS ---
+  const COMPLETED_DRILLS_KEY = 'tt_completed_drills';
+  let _pracLessonCompleted = false;
+  let _pracCompletionRecordedForRun = false;
+  let _pracCompleteTimer = null;
+
+  Object.defineProperty(window, 'pracLessonCompleted', {
+    configurable: true,
+    enumerable: true,
+    get: function () { return _pracLessonCompleted; },
+    set: function (val) {
+      const next = Boolean(val);
+      _pracLessonCompleted = next;
+      if (!next) {
+        _pracCompletionRecordedForRun = false;
+        if (_pracCompleteTimer) {
+          clearTimeout(_pracCompleteTimer);
+          _pracCompleteTimer = null;
+        }
+      }
+    }
+  });
+
+  function readCompletedDrills() {
+    const empty = { ids: {}, completedIds: [], count: 0, lastCompletedAt: null };
+    if (typeof localStorage === 'undefined') return empty;
+    try {
+      const raw = localStorage.getItem(COMPLETED_DRILLS_KEY);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return empty;
+      const ids = (parsed.ids && typeof parsed.ids === 'object') ? parsed.ids : {};
+      const completedIds = Array.isArray(parsed.completedIds) ? parsed.completedIds : Object.keys(ids);
+      const count = typeof parsed.count === 'number' ? parsed.count : 0;
+      return { ids, completedIds, count, lastCompletedAt: parsed.lastCompletedAt || null };
+    } catch (e) {
+      return empty;
+    }
+  }
+
+  function getDrillCompletionId(lesson) {
+    const lang = (typeof pracLang !== 'undefined') ? pracLang : 'en';
+    const layout = (lang === 'ta') ? ((typeof pracLayout !== 'undefined') ? pracLayout : 'tamil99') : 'en';
+    const idx = (typeof pracIdx !== 'undefined') ? pracIdx : 0;
+    if (idx === -1 && lesson && lesson.rowKey) {
+      return `${lang}:${layout}:row:${lesson.rowKey}`;
+    }
+    if (idx === -1) {
+      const slug = (lesson && lesson.lesson ? String(lesson.lesson) : 'custom').replace(/\s+/g, '_').slice(0, 60);
+      return `${lang}:${layout}:custom:${slug}`;
+    }
+    return `${lang}:${layout}:lesson:${idx}`;
+  }
+
+  function markCurrentDrillCompleted(lesson) {
+    if (_pracCompletionRecordedForRun) return;
+    _pracCompletionRecordedForRun = true;
+
+    const now = new Date().toISOString();
+    const curAcc = document.getElementById('pracAcc');
+    const curCor = document.getElementById('pracCorrect');
+    const curMis = document.getElementById('pracMistakes');
+    const drillId = getDrillCompletionId(lesson);
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const data = readCompletedDrills();
+        const prev = data.ids[drillId] || { count: 0 };
+        data.ids[drillId] = {
+          count: (prev.count || 0) + 1,
+          lastAt: now,
+          accuracy: curAcc ? curAcc.textContent : '',
+          correct: curCor ? (parseInt(curCor.textContent, 10) || 0) : 0,
+          mistakes: curMis ? (parseInt(curMis.textContent, 10) || 0) : 0,
+          title: (lesson && lesson.lesson) ? lesson.lesson : drillId
+        };
+        if (!data.completedIds.includes(drillId)) {
+          data.completedIds.push(drillId);
+        }
+        data.count = (data.count || 0) + 1;
+        data.lastCompletedAt = now;
+        localStorage.setItem(COMPLETED_DRILLS_KEY, JSON.stringify(data));
+      }
+    } catch (e) {}
+
+    if (window.NotificationService && typeof window.NotificationService.recordPracticeComplete === 'function') {
+      window.NotificationService.recordPracticeComplete();
+    }
+  }
 
   function showPracCompleteModal() {
+    const lesson = (typeof currentPracLesson === 'function') ? currentPracLesson() : {};
+    markCurrentDrillCompleted(lesson);
     const modal = document.getElementById('modalPracComplete');
     if (!modal) return;
-    const lesson = (typeof currentPracLesson === 'function') ? currentPracLesson() : {};
     const titleEl = document.getElementById('lblPracCompTitle');
     if (titleEl) {
       const idx = (typeof pracIdx !== 'undefined') ? pracIdx : 0;
@@ -685,6 +773,7 @@
 
   function onPracNextLesson() {
     closePracCompleteModal();
+    window.pracLessonCompleted = false;
     const lessons = getPracLessons();
     const idx = (typeof pracIdx !== 'undefined') ? pracIdx : 0;
     if (idx + 1 < lessons.length) {
@@ -694,7 +783,7 @@
 
   function retryPracLesson() {
     closePracCompleteModal();
-    pracLessonCompleted = false;
+    window.pracLessonCompleted = false;
     if (typeof loadPracLesson === 'function') loadPracLesson();
   }
 
@@ -707,7 +796,7 @@
     const reinf = generateAdaptiveReinforcement(lang, layout, idx);
     if (typeof pracCustomLesson !== 'undefined') pracCustomLesson = reinf;
     if (typeof pracIdx !== 'undefined') pracIdx = -1;
-    pracLessonCompleted = false;
+    window.pracLessonCompleted = false;
 
     if (typeof buildPracLessonChips === 'function') buildPracLessonChips();
     if (typeof loadPracLesson === 'function') loadPracLesson();
@@ -876,12 +965,17 @@
   }
 
   function checkPracCompletion(typedText) {
-    if (pracLessonCompleted) return;
+    if (window.pracLessonCompleted) return;
     const lesson = (typeof currentPracLesson === 'function') ? currentPracLesson() : null;
     if (!lesson || !lesson.text) return;
     if (typedText && typedText.length >= lesson.text.length) {
-      pracLessonCompleted = true;
-      setTimeout(showPracCompleteModal, 150);
+      window.pracLessonCompleted = true;
+      markCurrentDrillCompleted(lesson);
+      if (_pracCompleteTimer) clearTimeout(_pracCompleteTimer);
+      _pracCompleteTimer = setTimeout(function () {
+        _pracCompleteTimer = null;
+        showPracCompleteModal();
+      }, 150);
     }
   }
 
@@ -890,6 +984,7 @@
   window.ROW_DRILLS = ROW_DRILLS;
   window.getRowDrill = getRowDrill;
   window.getPracLessons = getPracLessons;
+  window.getCompletedDrills = readCompletedDrills;
   window.setPracLayout = setPracLayout;
   window.generateAdaptiveReinforcement = generateAdaptiveReinforcement;
   window.showPracCompleteModal = showPracCompleteModal;

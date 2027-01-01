@@ -189,6 +189,10 @@ function createServer(options = {}) {
     windowMs: config.rateLimitWindowMs,
     max: options.rateLimitAuthMax ?? config.rateLimitAuthMax
   });
+  const webHandoffLimiter = createRateLimiter({
+    windowMs: config.rateLimitWindowMs,
+    max: options.rateLimitWebHandoffMax ?? 60
+  });
   const checkoutLimiter = createRateLimiter({
     windowMs: config.rateLimitWindowMs,
     max: options.rateLimitCheckoutMax ?? config.rateLimitCheckoutMax
@@ -722,7 +726,9 @@ function createServer(options = {}) {
       // ---------------------------------------------------------------------
       // RATE LIMITING FOR SENSITIVE AUTH & CHECKOUT ENDPOINTS
       // ---------------------------------------------------------------------
-      if (method === 'POST' && (pathname.startsWith('/api/auth/') || pathname.startsWith('/api/admin/auth/'))) {
+      if (method === 'POST' && (pathname === '/api/auth/web-handoff' || pathname === '/api/auth/web-handoff/exchange')) {
+        webHandoffLimiter.check(`${ipAddress}:${pathname}`);
+      } else if (method === 'POST' && (pathname.startsWith('/api/auth/') || pathname.startsWith('/api/admin/auth/'))) {
         authLimiter.check(`${ipAddress}:${pathname}`);
       }
       if (method === 'POST' && (pathname.startsWith('/api/checkout/') || pathname.startsWith('/api/payments/'))) {
@@ -805,13 +811,14 @@ function createServer(options = {}) {
           throw createAppError(weakPwdErr, 400, 'WEAK_PASSWORD');
         }
 
+        const clientPlatform = getClientPlatform(req, body);
         const result = await db.runTransaction((draft) => {
           const existing = draft.users.find(u => u.email === email);
           if (existing) {
             throw createAppError('An account with this email already exists. Please log in instead.', 409, 'EMAIL_EXISTS');
           }
           const nowIso = new Date().toISOString();
-          const sessionId = `sess_${generateId('dev')}`;
+          const sessionId = clientPlatform === 'web' ? `sess_web_${generateId('dev')}` : `sess_${generateId('dev')}`;
           const student = {
             id: generateId('stu'),
             role: 'student', // Hardcoded role: students cannot self-assign admin role
@@ -824,7 +831,8 @@ function createServer(options = {}) {
             phone,
             regNumber,
             institute,
-            activeSessionId: sessionId,
+            activeSessionId: clientPlatform === 'web' ? null : sessionId,
+            activeWebSessionId: clientPlatform === 'web' ? sessionId : null,
             status: 'active',
             createdAt: nowIso,
             updatedAt: nowIso
@@ -835,7 +843,7 @@ function createServer(options = {}) {
             action: 'STUDENT_REGISTERED',
             entityType: 'user',
             entityId: student.id,
-            details: { provider: 'password' },
+            details: { provider: 'password', platform: clientPlatform },
             ipAddress
           });
           return {
@@ -848,12 +856,14 @@ function createServer(options = {}) {
         const token = signJwt({
           sub: result.user.id,
           role: 'student',
-          sessionId: result.sessionId
+          sessionId: result.sessionId,
+          platform: clientPlatform
         }, config.jwtSecret, config.tokenTtlSeconds);
 
         return sendJson(res, 201, {
           token,
           sessionId: result.sessionId,
+          platform: clientPlatform,
           user: sanitizeUser(result.user),
           entitlement: result.entitlement
         });
@@ -867,6 +877,7 @@ function createServer(options = {}) {
           throw createAppError('Email and password are required.', 400, 'MISSING_CREDENTIALS');
         }
 
+        const clientPlatform = getClientPlatform(req, body);
         const result = await db.runTransaction((draft) => {
           const user = draft.users.find(u => u.email === email);
           if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
@@ -878,8 +889,12 @@ function createServer(options = {}) {
           if (user.status !== 'active') {
             throw createAppError('This account is disabled. Contact support.', 403, 'ACCOUNT_DISABLED');
           }
-          const sessionId = `sess_${generateId('dev')}`;
-          user.activeSessionId = sessionId;
+          const sessionId = clientPlatform === 'web' ? `sess_web_${generateId('dev')}` : `sess_${generateId('dev')}`;
+          if (clientPlatform === 'web') {
+            user.activeWebSessionId = sessionId;
+          } else {
+            user.activeSessionId = sessionId;
+          }
           user.updatedAt = new Date().toISOString();
 
           addAuditLog(draft, {
@@ -887,7 +902,7 @@ function createServer(options = {}) {
             action: 'STUDENT_LOGIN_PASSWORD',
             entityType: 'user',
             entityId: user.id,
-            details: { sessionId },
+            details: { sessionId, platform: clientPlatform },
             ipAddress
           });
 
@@ -901,12 +916,14 @@ function createServer(options = {}) {
         const token = signJwt({
           sub: result.user.id,
           role: 'student',
-          sessionId: result.sessionId
+          sessionId: result.sessionId,
+          platform: clientPlatform
         }, config.jwtSecret, config.tokenTtlSeconds);
 
         return sendJson(res, 200, {
           token,
           sessionId: result.sessionId,
+          platform: clientPlatform,
           user: sanitizeUser(result.user),
           entitlement: result.entitlement
         });
@@ -1069,8 +1086,8 @@ function createServer(options = {}) {
           role: 'student',
           purpose: 'web_handoff',
           jti: generateId('hoff')
-        }, config.jwtSecret, 120);
-        return sendJson(res, 200, { handoff, expiresIn: 120 });
+        }, config.jwtSecret, 300);
+        return sendJson(res, 200, { handoff, expiresIn: 300 });
       }
 
       if (method === 'POST' && pathname === '/api/auth/web-handoff/exchange') {
@@ -1194,6 +1211,7 @@ function createServer(options = {}) {
             user.authProviders.push('password');
           }
           user.activeSessionId = null; // Force clean re-login across devices
+          user.activeWebSessionId = null; // Also revoke active web portal session
           user.updatedAt = new Date().toISOString();
           resetRow.usedAt = new Date().toISOString();
 
@@ -1211,13 +1229,23 @@ function createServer(options = {}) {
 
       if (method === 'POST' && pathname === '/api/auth/logout') {
         try {
-          const { user } = await authenticate(req, { preferredCookie: 'tt_student_token', checkSingleDevice: false });
+          const { user, claims } = await authenticate(req, { preferredCookie: 'tt_student_token', checkSingleDevice: false });
+          const rawClaimPlatform = claims && claims.platform ? String(claims.platform).toLowerCase() : '';
+          const headerPlatform = String(req.headers['x-tt-platform'] || '').trim().toLowerCase();
+          const platform = rawClaimPlatform || (headerPlatform === 'web' ? 'web' : 'app');
           await db.runTransaction((draft) => {
             const target = draft.users.find(u => u.id === user.id);
-            if (target) {
-              target.activeSessionId = null;
-              target.updatedAt = new Date().toISOString();
+            if (!target) return;
+            if (platform === 'web') {
+              if (!claims || !claims.sessionId || target.activeWebSessionId === claims.sessionId) {
+                target.activeWebSessionId = null;
+              }
+            } else {
+              if (!claims || !claims.sessionId || target.activeSessionId === claims.sessionId) {
+                target.activeSessionId = null;
+              }
             }
+            target.updatedAt = new Date().toISOString();
           });
         } catch {
           // Idempotent logout
@@ -1386,6 +1414,70 @@ function createServer(options = {}) {
         }
         const student = await requireStudent(req);
         const body = await readJsonBody(req);
+
+        const isDevLike = config.nodeEnv !== 'production';
+        const isLoopbackHost = (h) => h === 'localhost' || h === '127.0.0.1';
+        const allowedPaymentOrigins = new Set(['https://typing-thalaiva-backend.onrender.com']);
+        if (config.appPublicUrl) {
+          try { allowedPaymentOrigins.add(new URL(config.appPublicUrl).origin); } catch (_) {}
+        }
+        for (const o of (Array.isArray(config.allowedOrigins) ? config.allowedOrigins : [])) {
+          if (!o || o === '*' || o.includes('*')) continue;
+          try {
+            const parsedO = new URL(o);
+            if (parsedO.protocol === 'https:' || (isDevLike && parsedO.protocol === 'http:' && isLoopbackHost(parsedO.hostname))) {
+              allowedPaymentOrigins.add(parsedO.origin);
+            }
+          } catch (_) {}
+        }
+        const validatePaymentUrl = (rawUrl, { isCallback = false } = {}) => {
+          if (rawUrl === undefined || rawUrl === null || String(rawUrl).trim() === '') return undefined;
+          let parsed;
+          try {
+            parsed = new URL(String(rawUrl).trim());
+          } catch (_) {
+            throw createAppError(
+              isCallback ? 'Invalid callback URL.' : 'Invalid redirect URL.',
+              400,
+              isCallback ? 'INVALID_CALLBACK_URL' : 'INVALID_REDIRECT_URL'
+            );
+          }
+          if (parsed.username || parsed.password) {
+            throw createAppError(
+              isCallback ? 'Invalid callback URL.' : 'Invalid redirect URL.',
+              400,
+              isCallback ? 'INVALID_CALLBACK_URL' : 'INVALID_REDIRECT_URL'
+            );
+          }
+          const isHttps = parsed.protocol === 'https:';
+          const isDevLoopbackHttp = isDevLike && parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname);
+          if (!isHttps && !isDevLoopbackHttp) {
+            throw createAppError(
+              isCallback ? 'Callback URL must use HTTPS.' : 'Redirect URL must use HTTPS.',
+              400,
+              isCallback ? 'INVALID_CALLBACK_URL' : 'INVALID_REDIRECT_URL'
+            );
+          }
+          const isTestExampleRedirect = !isCallback && isDevLike && parsed.origin === 'https://typing-thalaiva.example';
+          const isAllowedOrigin = allowedPaymentOrigins.has(parsed.origin)
+            || (isDevLike && isLoopbackHost(parsed.hostname))
+            || isTestExampleRedirect;
+          if (!isAllowedOrigin) {
+            throw createAppError(
+              isCallback ? 'Untrusted callback URL origin.' : 'Untrusted redirect URL origin.',
+              400,
+              isCallback ? 'INVALID_CALLBACK_URL' : 'INVALID_REDIRECT_URL'
+            );
+          }
+          if (isCallback && parsed.pathname !== '/api/payments/phonepe/webhook') {
+            throw createAppError('Callback URL must point to the webhook endpoint.', 400, 'INVALID_CALLBACK_URL');
+          }
+          return parsed.toString();
+        };
+        const safeRedirectUrl = validatePaymentUrl(body.redirectUrl, { isCallback: false });
+        const safeCallbackUrl = validatePaymentUrl(body.callbackUrl, { isCallback: true })
+          || `${String(config.appPublicUrl || 'https://typing-thalaiva-backend.onrender.com').replace(/\/+$/, '')}/api/payments/phonepe/webhook`;
+
         const idempotencyKey = body.idempotencyKey || req.headers['x-idempotency-key'] || generateId('pp_idem');
         const checkout = await createCheckoutOrEnroll({
           db,
@@ -1408,8 +1500,8 @@ function createServer(options = {}) {
           amountPaise: roundInr(checkout.purchase.finalAmount) * 100,
           studentId: student.id,
           studentPhone: student.phone || '',
-          redirectUrl: body.redirectUrl,
-          callbackUrl: body.callbackUrl,
+          redirectUrl: safeRedirectUrl,
+          callbackUrl: safeCallbackUrl,
           fetchImpl: options.phonepeFetch || global.fetch
         });
         const response = {
@@ -1430,12 +1522,26 @@ function createServer(options = {}) {
         return sendJson(res, 201, response);
       }
 
+      const assertPhonePeAmountAndCurrency = ({ amountPaise, currency, finalAmount, contextLabel }) => {
+        const expectedPaise = roundInr(finalAmount) * 100;
+        if (amountPaise !== null && amountPaise !== undefined) {
+          const parsedAmt = Number(amountPaise);
+          if (!Number.isFinite(parsedAmt) || Math.round(parsedAmt) !== expectedPaise) {
+            throw createAppError(`Payment amount mismatch detected in ${contextLabel}.`, 400, 'PAYMENT_AMOUNT_MISMATCH');
+          }
+        }
+        if (currency !== null && currency !== undefined && String(currency).trim() !== '' && String(currency).trim().toUpperCase() !== 'INR') {
+          throw createAppError(`Invalid payment currency in ${contextLabel}. Expected INR.`, 400, 'PAYMENT_CURRENCY_MISMATCH');
+        }
+      };
+
       if (method === 'POST' && pathname === '/api/payments/phonepe/webhook') {
         const body = await readJsonBody(req);
         let merchantOrderId = null;
         let code = '';
         let txnId = null;
         let webhookAmountPaise = null;
+        let webhookCurrency = null;
 
         if (body && body.response) {
           // PhonePe v1 webhook (base64 payload + X-VERIFY)
@@ -1448,7 +1554,13 @@ function createServer(options = {}) {
           merchantOrderId = decoded && decoded.data && decoded.data.merchantTransactionId;
           code = String((decoded && decoded.code) || '').toUpperCase();
           txnId = decoded && decoded.data && decoded.data.transactionId;
-          webhookAmountPaise = decoded && decoded.data && decoded.data.amount !== undefined ? Number(decoded.data.amount) : null;
+          const rawAmt = decoded && decoded.data ? decoded.data.amount : undefined;
+          webhookAmountPaise = (rawAmt !== undefined && rawAmt !== null && rawAmt !== '')
+            ? (Number.isFinite(Number(rawAmt)) ? Math.round(Number(rawAmt)) : NaN)
+            : null;
+          webhookCurrency = decoded && decoded.data && decoded.data.currency !== undefined && decoded.data.currency !== null && String(decoded.data.currency).trim() !== ''
+            ? String(decoded.data.currency).trim().toUpperCase()
+            : null;
         } else if (body && body.payload && body.payload.merchantOrderId) {
           // PhonePe v2 webhook: validate Authorization header if configured, and ALWAYS cross-verify via server-to-server order status API
           const whUser = process.env.PHONEPE_WEBHOOK_USERNAME || '';
@@ -1475,6 +1587,7 @@ function createServer(options = {}) {
           code = v2Status.status === 'PAID' ? 'PAYMENT_SUCCESS' : (v2Status.status === 'PENDING' ? 'PAYMENT_PENDING' : 'PAYMENT_ERROR');
           txnId = v2Status.gatewayTxnId;
           webhookAmountPaise = v2Status.amountPaise;
+          webhookCurrency = v2Status.currency || null;
         } else if (body && body.event && !String(body.event).startsWith('checkout.')) {
           const whUser = process.env.PHONEPE_WEBHOOK_USERNAME || '';
           const whPass = process.env.PHONEPE_WEBHOOK_PASSWORD || '';
@@ -1499,10 +1612,12 @@ function createServer(options = {}) {
           return sendJson(res, 404, { error: 'Purchase not found for merchantOrderId' });
         }
         if (code === 'PAYMENT_SUCCESS') {
-          const expectedPaise = roundInr(purchase.finalAmount) * 100;
-          if (webhookAmountPaise !== null && Math.round(Number(webhookAmountPaise)) !== expectedPaise) {
-            throw createAppError('Payment amount mismatch detected in PhonePe webhook.', 400, 'PAYMENT_AMOUNT_MISMATCH');
-          }
+          assertPhonePeAmountAndCurrency({
+            amountPaise: webhookAmountPaise,
+            currency: webhookCurrency,
+            finalAmount: purchase.finalAmount,
+            contextLabel: 'PhonePe webhook'
+          });
           const user = state.users.find(u => u.id === purchase.userId);
           if (user && purchase.paymentStatus !== 'verified') {
             const ppTxnId = txnId || `PP_TXN_${purchase.id}`;
@@ -1562,10 +1677,12 @@ function createServer(options = {}) {
           return sendJson(res, 503, { status: purchase.paymentStatus, blocked: true, code: stRes.code });
         }
         if (stRes.status === 'PAID') {
-          const expectedPaise = roundInr(purchase.finalAmount) * 100;
-          if (stRes.amountPaise !== null && Math.round(Number(stRes.amountPaise)) !== expectedPaise) {
-            throw createAppError('PhonePe paid amount does not match order amount.', 400, 'PAYMENT_AMOUNT_MISMATCH');
-          }
+          assertPhonePeAmountAndCurrency({
+            amountPaise: stRes.amountPaise,
+            currency: stRes.currency || null,
+            finalAmount: purchase.finalAmount,
+            contextLabel: 'PhonePe status check'
+          });
           const ppTxnId = stRes.gatewayTxnId || `PP_TXN_${purchase.id}`;
           const sig = require('./security').computePaymentSignature({
             orderId: purchase.orderId,
@@ -1610,10 +1727,12 @@ function createServer(options = {}) {
           fetchImpl: options.phonepeFetch || global.fetch
         }).catch(() => ({ blocked: true }));
         if (!stRes.blocked && stRes.status === 'PAID') {
-          const expectedPaise = roundInr(purchase.finalAmount) * 100;
-          if (stRes.amountPaise !== null && Math.round(Number(stRes.amountPaise)) !== expectedPaise) {
-            throw createAppError('PhonePe paid amount does not match order amount.', 400, 'PAYMENT_AMOUNT_MISMATCH');
-          }
+          assertPhonePeAmountAndCurrency({
+            amountPaise: stRes.amountPaise,
+            currency: stRes.currency || null,
+            finalAmount: purchase.finalAmount,
+            contextLabel: 'PhonePe cancel status check'
+          });
           const ppTxnId = stRes.gatewayTxnId || `PP_TXN_${purchase.id}`;
           const sig = require('./security').computePaymentSignature({
             orderId: purchase.orderId,

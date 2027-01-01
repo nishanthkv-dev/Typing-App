@@ -185,6 +185,14 @@
           });
         } catch (_) {}
       }
+      if (typeof global.addEventListener === 'function' && !this._focusListenerAttached) {
+        this._focusListenerAttached = true;
+        global.addEventListener('focus', () => {
+          if (this.token && getApiBase()) {
+            this.refreshCourses({ silent: true }).catch(() => {});
+          }
+        });
+      }
       this.renderInlineCards();
     },
 
@@ -195,41 +203,57 @@
       return isCapacitorWebViewOrigin(global.location);
     },
 
-    async refreshCourses({ silent = false } = {}) {
+    async refreshCourses({ silent = false, force = false } = {}) {
       const now = Date.now();
-      if (silent && this._lastCourseSyncAt && (now - this._lastCourseSyncAt) < 10000) {
+      if (!force && silent && this._lastCourseSyncAt && (now - this._lastCourseSyncAt) < 10000) {
         return this.dashboard;
       }
-      if (!getApiBase()) {
-        if (!silent) notifyToast('⚠️ Course sync is unavailable offline.');
-        return null;
+      if (this._syncPromise) {
+        if (!force || this._syncIsForced) return this._syncPromise;
+        await this._syncPromise.catch(() => {});
       }
-      if (!silent) notifyToast('🔄 Refreshing enrolled courses...');
-      try {
-        if (global.FirebaseService && global.FirebaseService.isFirebaseAppReady() && global.firebase && global.firebase.auth && global.firebase.auth().currentUser) {
-          const idToken = await global.firebase.auth().currentUser.getIdToken(true);
-          if (idToken && !this.token) {
-            const authRes = await this.api('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken }) });
-            if (authRes && authRes.token) {
-              this.setToken(authRes.token);
-              this.syncFirebaseServiceState(authRes.user, authRes.entitlement, authRes.sessionId);
-            }
-          }
-        }
-        if (!this.token) {
-          if (!silent) notifyToast('Sign in with your student account to synchronize courses.');
+      this._syncIsForced = Boolean(force);
+      const run = (async () => {
+        if (!getApiBase()) {
+          if (!silent) notifyToast('⚠️ Course sync is unavailable offline.');
           return null;
         }
-        const dash = await this.syncDashboard({ silent });
-        this._lastCourseSyncAt = Date.now();
-        if (!silent) {
-          const count = dash && Array.isArray(dash.activeEnrollments) ? dash.activeEnrollments.length : 0;
-          notifyToast(`✅ Courses synchronized (${count} active).`);
+        if (!silent) notifyToast('🔄 Refreshing course access...');
+        try {
+          if (global.FirebaseService && global.FirebaseService.isFirebaseAppReady() && global.firebase && global.firebase.auth && global.firebase.auth().currentUser) {
+            const idToken = await global.firebase.auth().currentUser.getIdToken(true);
+            if (idToken && !this.token) {
+              const authRes = await this.api('/api/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken }) });
+              if (authRes && authRes.token) {
+                this.setToken(authRes.token);
+                this.syncFirebaseServiceState(authRes.user, authRes.entitlement, authRes.sessionId);
+              }
+            }
+          }
+          if (!this.token) {
+            if (!silent) notifyToast('Sign in with your student account to view or refresh your courses.');
+            return null;
+          }
+          const dash = await this.syncDashboard({ silent });
+          this._lastCourseSyncAt = Date.now();
+          if (!silent) {
+            const count = dash && Array.isArray(dash.activeEnrollments) ? dash.activeEnrollments.length : 0;
+            notifyToast(`✅ Course access updated (${count} active).`);
+          }
+          return dash;
+        } catch (err) {
+          if (!silent) notifyToast('⚠️ ' + (err.message || 'Could not refresh course access.'));
+          return null;
         }
-        return dash;
-      } catch (err) {
-        if (!silent) notifyToast('⚠️ ' + (err.message || 'Could not synchronize courses.'));
-        return null;
+      })();
+      this._syncPromise = run;
+      try {
+        return await run;
+      } finally {
+        if (this._syncPromise === run) {
+          this._syncPromise = null;
+          this._syncIsForced = false;
+        }
       }
     },
 
@@ -312,16 +336,27 @@
         headers.Authorization = `Bearer ${this.token}`;
       }
       let res;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
       try {
         res = await fetch(`${base}${path}`, {
           ...opts,
-          headers
+          headers,
+          ...(ctrl && !opts.signal ? { signal: ctrl.signal } : {})
         });
       } catch (netErr) {
-        const err = new Error(`Cannot reach backend server (${base}). Verify your internet connection or Backend Server URL.`);
+        const isAbort = netErr && netErr.name === 'AbortError';
+        const err = new Error(
+          isAbort
+            ? 'Request timed out. The server may be waking up — please try again.'
+            : `Cannot reach backend server (${base}). Verify your internet connection or Backend Server URL.`
+        );
         err.isNetworkError = true;
+        err.isTimeout = Boolean(isAbort);
         err.cause = netErr;
         throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && data.code === 'SESSION_REVOKED') {
@@ -350,6 +385,8 @@
           uid: user.id || user.uid,
           name: user.name,
           email: user.email,
+          phone: user.phone || '',
+          city: user.city || '',
           provider: (user.authProviders && user.authProviders.includes('google')) ? 'google.com' : 'password'
         };
         if (sessionId) fs.activeSessionId = sessionId;
@@ -478,8 +515,9 @@
     async completeAuthAndResume(res) {
       this.setToken(res.token);
       this.syncFirebaseServiceState(res.user, res.entitlement, res.sessionId);
-      // Close the auth modal immediately so the user sees the signed-in Profile without pressing Back
+      // Close auth & upgrade modals immediately so the user sees the signed-in Profile without pressing Back
       this.closeAuthModal();
+      if (typeof global.closeBiryaniUpgradeModal === 'function') global.closeBiryaniUpgradeModal();
       notifyToast(`✅ Signed in as ${(res.user && res.user.name) || 'Student'}`);
       if (typeof global.renderAccountAccessCard === 'function') global.renderAccountAccessCard();
       this.renderInlineCards();
@@ -748,7 +786,7 @@
       modal.style.display = 'flex';
       this.switchCoursesHubTab(tab);
       this.fetchCourses().catch(() => {});
-      if (this.token) this.syncDashboard({ silent: true });
+      if (this.token) this.refreshCourses({ silent: true }).catch(() => {});
     },
 
     closeCoursesHub() {
@@ -767,7 +805,7 @@
 
     async openCheckout(courseId, { couponCode = '', attemptType = 'initial' } = {}) {
       if (this.isConsumptionOnly()) {
-        notifyToast('This course is not currently available in your enrolled courses. Sign in to synchronize your access.');
+        notifyToast('Unlock this course on our website to access all model papers. Access refreshes automatically once purchased.');
         await this.refreshCourses({ silent: true });
         return;
       }
@@ -1195,17 +1233,21 @@
         const allEnr = d ? d.allEnrollments : [];
         const consumptionOnly = this.isConsumptionOnly();
         if (consumptionOnly) {
+          const isSignedIn = this.isAuthenticated();
           container.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;">
-              <div style="font-size:12px;color:var(--muted);">Enrolled &amp; available learning modules synced from your student account.</div>
-              <button type="button" class="ghostbtn" style="padding:6px 12px;font-size:12px;white-space:nowrap;" onclick="StudentPortal.refreshCourses()">🔄 Refresh Courses</button>
+            <div style="margin-bottom:12px;">
+              <div style="font-size:12px;color:var(--muted);">Browse courses &amp; unlock full model papers on our website. Access refreshes automatically.</div>
             </div>
           ` + this.courses.map(c => {
             const matching = allEnr.filter(e => e.courseId === c.id && e.status !== 'cancelled');
             const activeEnr = matching.find(e => !['completed', 'rebooking_eligible'].includes(e.status));
+            const langArg = c.language === 'ta' ? 'ta' : 'en';
             const statusHtml = activeEnr
               ? this.statusBadgeHtml(activeEnr.status)
               : `<span style="font-size:11px;font-weight:700;color:var(--muted);">Not Enrolled</span>`;
+            const buyAction = isSignedIn
+              ? `openCourseWebsite('${esc(c.id)}');`
+              : `openBiryaniUpgradeModal('${langArg}', 0, '${esc(c.id)}');`;
             return `
               <div style="background:var(--bg-main);border:1px solid var(--card-border);border-radius:14px;padding:14px;margin-bottom:10px;">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
@@ -1217,9 +1259,9 @@
                   <div>${statusHtml}</div>
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--card-border);gap:8px;">
-                  <span style="font-size:11px;color:var(--muted);">${activeEnr ? '✅ Enrolled &amp; Selected' : 'Synchronize account access'}</span>
-                  <button type="button" class="${activeEnr ? 'solidbtn' : 'ghostbtn'}" style="padding:6px 12px;font-size:11.5px;min-height:36px;white-space:nowrap;" onclick="${activeEnr ? `StudentPortal.closeCoursesModal(); if(typeof quickSelectLanguage==='function') quickSelectLanguage('${c.language === 'ta' ? 'ta' : 'en'}');` : `openBiryaniUpgradeModal('${c.language === 'ta' ? 'ta' : 'en'}', 0);`}">
-                    ${activeEnr ? '▶ View Course' : '👁️ View Course'}
+                  <span style="font-size:11px;color:var(--muted);">${activeEnr ? '✅ Enrolled &amp; Active' : 'Unlock all model papers &amp; exams'}</span>
+                  <button type="button" class="solidbtn" style="padding:6px 12px;font-size:11.5px;min-height:36px;white-space:nowrap;" onclick="${activeEnr ? `StudentPortal.closeCoursesHub(); if(typeof quickSelectLanguage==='function') quickSelectLanguage('${langArg}');` : buyAction}">
+                    ${activeEnr ? '▶ Start Practice' : '🛒 Buy Course'}
                   </button>
                 </div>
               </div>
@@ -1261,11 +1303,14 @@
       }
 
       if (!this.isAuthenticated() || !d) {
+        const guestDesc = this.isConsumptionOnly()
+          ? 'View active enrollments, upcoming DoTE exam dates, completed attempts, and exam schedules.'
+          : 'View active enrollments, applied coupons, upcoming DoTE exam dates, completed attempts, and rebooking eligibility.';
         container.innerHTML = `
           <div style="text-align:center;padding:24px 12px;">
             <div style="font-size:34px;margin-bottom:8px;">🎓</div>
             <h4 style="margin:0 0 6px;font-size:15px;font-weight:800;color:var(--ink);">Sign In to Sync Your Courses &amp; Exam Schedule</h4>
-            <p style="font-size:12px;color:var(--muted);margin:0 0 14px;">View active enrollments, applied coupons, upcoming DoTE exam dates, completed attempts, and rebooking eligibility.</p>
+            <p style="font-size:12px;color:var(--muted);margin:0 0 14px;">${guestDesc}</p>
             <button type="button" class="solidbtn" onclick="StudentPortal.openAuthModal('login')">🔐 Student Sign In / Register</button>
           </div>
         `;
@@ -1275,7 +1320,10 @@
       if (tab === 'enrollments') {
         const list = d.allEnrollments.filter(e => !['completed'].includes(e.status));
         if (!list.length) {
-          container.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:12.5px;">You have no active course enrollments yet. Browse the Course Catalog or apply a coupon to enroll!</div>`;
+          const emptyEnrollMsg = this.isConsumptionOnly()
+            ? 'No active course yet. Unlock a course on our website to access all model papers — access refreshes automatically once confirmed.'
+            : 'You have no active course enrollments yet. Browse the Course Catalog or apply a coupon to enroll!';
+          container.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);font-size:12.5px;">${emptyEnrollMsg}</div>`;
           return;
         }
         container.innerHTML = list.map(e => `
@@ -1295,9 +1343,7 @@
             ${e.status === 'payment_pending' ? `
               <div style="margin-top:10px;">
                 ${this.isConsumptionOnly() ? `
-                  <button type="button" class="ghostbtn" style="width:100%;" onclick="StudentPortal.refreshCourses()">
-                    🔄 Refresh Courses
-                  </button>
+                  <div style="font-size:11.5px;color:var(--muted);">Payment confirmation is still pending. Access unlocks automatically as soon as it is confirmed.</div>
                 ` : `
                   <button type="button" class="solidbtn" style="width:100%;" onclick="StudentPortal.retryPendingEnrollment('${esc(e.courseId)}', '${esc((e.purchase && e.purchase.merchantOrderId) || '')}')">
                     🔄 Retry Payment
@@ -1305,7 +1351,7 @@
                 `}
               </div>
             ` : ''}
-            ${e.rebookingAllowed || e.status === 'rebooking_eligible' ? `
+            ${!this.isConsumptionOnly() && (e.rebookingAllowed || e.status === 'rebooking_eligible') ? `
               <div style="margin-top:10px;">
                 <button type="button" class="solidbtn" style="width:100%;background:#7c3aed;" onclick="StudentPortal.openCheckout('${esc(e.courseId)}',{attemptType:'rebooking'})">
                   🔁 Enroll / Rebook Next Attempt (#${esc(e.attemptNumber + 1)})
@@ -1330,7 +1376,7 @@
             </div>
             <div style="font-size:12px;color:var(--ink);margin-top:6px;">🏆 Result: <b>${esc(e.scoreSummary || 'Completed')}</b></div>
             <div style="font-size:11px;color:var(--muted);margin-top:4px;">Exam Date: ${esc(e.examDate || 'N/A')} • Enrollment ID: ${esc(e.id)}</div>
-            ${e.rebookingAllowed || e.status === 'rebooking_eligible' ? `
+            ${!this.isConsumptionOnly() && (e.rebookingAllowed || e.status === 'rebooking_eligible') ? `
               <button type="button" class="solidbtn" style="margin-top:10px;width:100%;background:#7c3aed;" onclick="StudentPortal.openCheckout('${esc(e.courseId)}',{attemptType:'rebooking'})">
                 🔁 Rebook Another Examination Attempt
               </button>
@@ -1405,11 +1451,13 @@
             ? `📅 <b>Upcoming Exam:</b> ${esc(nextExam.courseTitle)} on <b>${esc(nextExam.examDate)}</b> (${esc(nextExam.examSlot || '')})`
             : latestPendingDate
               ? `⏳ <b>${esc(latestPendingDate.courseTitle)}:</b> ${esc(latestPendingDate.examDisplayStatus)}`
-              : 'No active enrollments synced yet.'}
+              : 'No active course yet. Unlock a course on our website to access all model papers.'}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="solidbtn" style="flex:1;min-width:130px;font-size:12px;" onclick="StudentPortal.openCoursesHub('enrollments')">🎓 My Courses</button>
-          <button type="button" class="ghostbtn" style="flex:1;min-width:130px;font-size:12px;" onclick="StudentPortal.openCoursesHub('catalog')">📚 All Courses</button>
+          ${activeCount === 0
+            ? `<button type="button" class="solidbtn" style="flex:1;min-width:140px;font-size:12px;" onclick="if(typeof openCourseWebsite==='function') openCourseWebsite(); else StudentPortal.openCoursesHub('catalog');">🛒 Buy / Unlock Courses</button>`
+            : `<button type="button" class="solidbtn" style="flex:1;min-width:130px;font-size:12px;" onclick="StudentPortal.openCoursesHub('enrollments')">🎓 My Courses (${activeCount})</button>`}
+          <button type="button" class="ghostbtn" style="flex:1;min-width:120px;font-size:12px;" onclick="StudentPortal.openCoursesHub('catalog')">📚 All Courses</button>
         </div>
       `;
       this.renderProfilePaymentHistory();
@@ -1435,20 +1483,29 @@
         return;
       }
       const badgeFor = (st) => {
-        const s = String(st || '').toLowerCase();
-        if (s === 'paid' || s === 'verified' || s === 'payment_verified' || s === 'free_enrollment' || s === 'success') {
-          return { lbl: 'Paid', bg: 'rgba(16,185,129,0.14)', fg: '#047857' };
+        const s = String(st || '').trim().toLowerCase();
+        if (s === 'paid' || s === 'verified' || s === 'payment_verified' || s === 'free_enrollment' || s === 'success' || s === 'completed') {
+          return { key: 'paid', lbl: 'Paid', bg: 'rgba(16,185,129,0.14)', fg: '#047857' };
         }
-        if (s === 'pending' || s === 'payment_pending') {
-          return { lbl: 'Pending', bg: 'rgba(245,158,11,0.16)', fg: '#b45309' };
+        if (s === 'pending' || s === 'payment_pending' || s === 'initiated' || s === 'created') {
+          return { key: 'pending', lbl: 'Pending', bg: 'rgba(245,158,11,0.16)', fg: '#b45309' };
+        }
+        if (s === 'refunded' || s === 'refund') {
+          return { key: 'refunded', lbl: 'Refunded', bg: 'rgba(59,130,246,0.14)', fg: '#1d4ed8' };
+        }
+        if (s === 'expired' || s === 'timeout' || s === 'timed_out') {
+          return { key: 'expired', lbl: 'Expired', bg: 'rgba(100,116,139,0.15)', fg: '#475569' };
         }
         if (s === 'cancelled' || s === 'canceled') {
-          return { lbl: 'Cancelled', bg: 'rgba(100,116,139,0.15)', fg: '#475569' };
+          return { key: 'cancelled', lbl: 'Cancelled', bg: 'rgba(100,116,139,0.15)', fg: '#475569' };
         }
-        return { lbl: 'Failed', bg: 'rgba(239,68,68,0.14)', fg: '#b91c1c' };
+        if (s === 'failed' || s === 'error' || s === 'declined') {
+          return { key: 'failed', lbl: 'Failed', bg: 'rgba(239,68,68,0.14)', fg: '#b91c1c' };
+        }
+        const label = s ? s.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase()) : 'Unknown';
+        return { key: 'other', lbl: label, bg: 'rgba(100,116,139,0.15)', fg: '#475569' };
       };
-      bodyEl.innerHTML = list.map(p => {
-        const b = badgeFor(p.paymentStatus || p.status);
+      const renderRow = (p, b) => {
         const ref = p.transactionRef || p.gatewayPaymentId || p.orderId || p.gatewayOrderId || p.id || '';
         const maskedRef = ref ? ('••••' + String(ref).slice(-6)) : '—';
         const dt = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—';
@@ -1458,15 +1515,40 @@
           <div style="border:1px solid var(--card-border);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--bg-main);">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
               <b style="font-size:12.5px;color:var(--ink);">${esc(p.courseTitle || p.courseId || 'Course Pass')}</b>
-              <span style="padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:${b.bg};color:${b.fg};">${b.lbl}</span>
+              <span style="padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:${b.bg};color:${b.fg};">${esc(b.lbl)}</span>
             </div>
             <div style="font-size:11.5px;color:var(--muted);line-height:1.5;">
-              Amount: <b style="color:var(--ink);">₹${amt}</b> · ${esc(gw)} · Ref: <code>${esc(maskedRef)}</code> · ${esc(dt)}
+              Amount: <b style="color:var(--ink);">₹${esc(amt)}</b> · ${esc(gw)} · Ref: <code>${esc(maskedRef)}</code> · ${esc(dt)}
               ${p.couponCode ? ` · Coupon: <b>${esc(p.couponCode)}</b>` : ''}
             </div>
           </div>
         `;
-      }).join('');
+      };
+      const counts = { paid: 0, pending: 0, refunded: 0, failed: 0, expired: 0, cancelled: 0, other: 0 };
+      const primaryRows = [];
+      const collapsedRows = [];
+      list.forEach(p => {
+        const b = badgeFor(p.paymentStatus || p.status);
+        counts[b.key] = (counts[b.key] || 0) + 1;
+        const htmlRow = renderRow(p, b);
+        if (b.key === 'paid' || b.key === 'pending' || b.key === 'refunded') {
+          primaryRows.push(htmlRow);
+        } else {
+          collapsedRows.push(htmlRow);
+        }
+      });
+      const summaryParts = [`${counts.paid} Paid`];
+      if (counts.pending) summaryParts.push(`${counts.pending} Pending`);
+      if (counts.refunded) summaryParts.push(`${counts.refunded} Refunded`);
+      if (counts.failed) summaryParts.push(`${counts.failed} Failed`);
+      if (counts.expired) summaryParts.push(`${counts.expired} Expired`);
+      if (counts.cancelled) summaryParts.push(`${counts.cancelled} Cancelled`);
+      if (counts.other) summaryParts.push(`${counts.other} Other`);
+      const summaryBar = `<div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:8px;">${esc(summaryParts.join(' · '))}</div>`;
+      const otherHtml = collapsedRows.length >= 2
+        ? `<details style="margin-top:4px;"><summary style="font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;padding:6px 0;">Show ${collapsedRows.length} unsuccessful / past attempts</summary><div style="margin-top:6px;">${collapsedRows.join('')}</div></details>`
+        : collapsedRows.join('');
+      bodyEl.innerHTML = summaryBar + primaryRows.join('') + otherHtml;
     }
   };
 

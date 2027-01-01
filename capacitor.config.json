@@ -18,6 +18,10 @@
     "FirebaseAuthentication": {
       "skipNativeAuth": false,
       "providers": ["google.com"]
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_typing_thalaiva",
+      "iconColor": "#6366F1"
     }
   }
 }

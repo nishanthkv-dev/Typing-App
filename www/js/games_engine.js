@@ -870,38 +870,66 @@
       if (!targetWord) return;
 
       let typedChar = char;
+      let activeKeymap = null;
+      let activePrefixes = null;
+      let activeBuf = '';
 
       // Handle Tamil transliteration if Tamil layout is active
       if (this.lang === 'ta' && (this.layout === 'tamil99' || this.layout === 'typewriter')) {
-        const keymap = (window.KEYMAPS && window.KEYMAPS[this.layout]) || (typeof KEYMAPS !== 'undefined' ? KEYMAPS[this.layout] : null) || {};
-        const prefixes = (window.KEYMAP_PREFIXES && window.KEYMAP_PREFIXES[this.layout]) || (typeof KEYMAP_PREFIXES !== 'undefined' ? KEYMAP_PREFIXES[this.layout] : null) || new Set();
+        activeKeymap = (window.KEYMAPS && window.KEYMAPS[this.layout]) || (typeof KEYMAPS !== 'undefined' ? KEYMAPS[this.layout] : null) || {};
+        activePrefixes = (window.KEYMAP_PREFIXES && window.KEYMAP_PREFIXES[this.layout]) || (typeof KEYMAP_PREFIXES !== 'undefined' ? KEYMAP_PREFIXES[this.layout] : null) || new Set();
 
         const newBuf = this.composer.raw + char;
 
-        if (Object.prototype.hasOwnProperty.call(keymap, newBuf)) {
-          typedChar = keymap[newBuf];
+        if (Object.prototype.hasOwnProperty.call(activeKeymap, newBuf)) {
+          typedChar = activeKeymap[newBuf];
           this.composer.raw = newBuf;
           this.composer.outLen = typedChar.length;
-        } else if (prefixes.has(newBuf)) {
+          activeBuf = newBuf;
+        } else if (activePrefixes.has(newBuf)) {
           this.composer.raw = newBuf;
           return; // Wait for resolving keystroke
         } else {
-          if (Object.prototype.hasOwnProperty.call(keymap, char)) {
-            typedChar = keymap[char];
+          if (Object.prototype.hasOwnProperty.call(activeKeymap, char)) {
+            typedChar = activeKeymap[char];
             this.composer.raw = char;
             this.composer.outLen = typedChar.length;
+            activeBuf = char;
           } else {
             this.composer.raw = '';
             this.composer.outLen = 0;
+            activeBuf = '';
           }
         }
       }
 
-      const checkLetterMatch = (tChar, expected) => {
+      const normTa = (s) => String(s || '').normalize('NFC');
+      const checkExactMatch = (tChar, expected) => {
         if (!expected) return false;
         return (this.lang === 'en')
           ? (tChar.toLowerCase() === expected.toLowerCase())
-          : (tChar === expected || (expected.startsWith(tChar) && tChar.length < expected.length));
+          : (normTa(tChar) === normTa(expected));
+      };
+      const checkLetterMatch = (tChar, expected) => {
+        if (!expected) return false;
+        if (this.lang === 'en') {
+          return tChar.toLowerCase() === expected.toLowerCase();
+        }
+        const nt = normTa(tChar);
+        const ne = normTa(expected);
+        return nt === ne || (ne.startsWith(nt) && nt.length < ne.length);
+      };
+      const canExtendToTarget = (buf, expectedList) => {
+        if (!buf || !activeKeymap || !expectedList || expectedList.length === 0) return false;
+        if (activePrefixes && activePrefixes.size > 0 && !activePrefixes.has(buf)) return false;
+        const normSet = new Set(expectedList.filter(Boolean).map(normTa));
+        if (normSet.size === 0) return false;
+        for (const k in activeKeymap) {
+          if (k.length > buf.length && k.startsWith(buf) && Object.prototype.hasOwnProperty.call(activeKeymap, k)) {
+            if (normSet.has(normTa(activeKeymap[k]))) return true;
+          }
+        }
+        return false;
       };
 
       if (this.gameType === 'bubble') {
@@ -909,19 +937,19 @@
         let matchedIndex = -1;
         let targetBubble = this.activeWords[this.currentWordIdx] || this.activeWords[0];
 
-        // Check current focused bubble at charIndex
+        // 1. Check exact match on current focused bubble at charIndex
         if (targetBubble && targetBubble.graphemes) {
           const expected = targetBubble.graphemes[this.charIndex];
-          if (checkLetterMatch(typedChar, expected)) {
+          if (checkExactMatch(typedChar, expected)) {
             matchedIndex = this.currentWordIdx;
           }
         }
 
-        // If not matched on current and student has not started typing it (charIndex === 0), search other active bubbles
+        // 2. If not matched on current and student has not started typing it (charIndex === 0), check exact match on other active bubbles
         if (matchedIndex === -1 && this.charIndex === 0) {
           for (let idx = 0; idx < this.activeWords.length; idx++) {
             const b = this.activeWords[idx];
-            if (b && !b.popped && b.graphemes && checkLetterMatch(typedChar, b.graphemes[0])) {
+            if (b && !b.popped && b.graphemes && checkExactMatch(typedChar, b.graphemes[0])) {
               matchedIndex = idx;
               this.currentWordIdx = idx;
               targetBubble = b;
@@ -930,12 +958,20 @@
           }
         }
 
-        if (matchedIndex !== -1 && targetBubble) {
-          const expected = targetBubble.graphemes[this.charIndex];
-          if (this.lang === 'ta' && typedChar !== expected && expected.startsWith(typedChar)) {
+        // 3. No exact match: wait if composing a reachable Tamil prefix / dead-key (incl. Typewriter '◌' & multi-step combos)
+        if (matchedIndex === -1 && this.lang === 'ta') {
+          const candidateExpecteds = (this.charIndex === 0)
+            ? this.activeWords.filter(b => b && !b.popped && b.graphemes).map(b => b.graphemes[0])
+            : ((targetBubble && targetBubble.graphemes) ? [targetBubble.graphemes[this.charIndex]] : []);
+          const shouldWait = activeBuf
+            ? canExtendToTarget(activeBuf, candidateExpecteds)
+            : candidateExpecteds.some(exp => checkLetterMatch(typedChar, exp));
+          if (shouldWait) {
             return; // Wait for resolving Tamil keystroke
           }
+        }
 
+        if (matchedIndex !== -1 && targetBubble) {
           this.correctChars++;
           this.score += 1;
           this.charIndex++;
@@ -1008,14 +1044,18 @@
       let targetGrapheme = targetWord.graphemes[this.charIndex];
       if (!targetGrapheme) return;
 
-      const isMatch = checkLetterMatch(typedChar, targetGrapheme);
+      const isExactMatch = checkExactMatch(typedChar, targetGrapheme);
 
-      if (isMatch) {
-        // If it's a partial prefix in Tamil, wait for resolving key
-        if (this.lang === 'ta' && typedChar !== targetGrapheme && targetGrapheme.startsWith(typedChar)) {
-          return;
+      if (!isExactMatch && this.lang === 'ta') {
+        const shouldWait = activeBuf
+          ? canExtendToTarget(activeBuf, [targetGrapheme])
+          : checkLetterMatch(typedChar, targetGrapheme);
+        if (shouldWait) {
+          return; // Wait for resolving Tamil keystroke
         }
+      }
 
+      if (isExactMatch) {
         this.correctChars++;
         this.score += 1;
         this.charIndex++;
@@ -1966,6 +2006,9 @@
       // Only persist real sessions with actual typing activity
       if (!noTypingActivity) {
         this.saveGameSession(report);
+        if (window.NotificationService && typeof window.NotificationService.recordPracticeComplete === 'function') {
+          window.NotificationService.recordPracticeComplete();
+        }
       }
 
       // Render Modal

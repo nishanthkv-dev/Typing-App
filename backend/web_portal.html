@@ -17,19 +17,39 @@
     nav a { font: inherit; font-size: 13px; font-weight: 700; color: var(--navy); background: none; border: 1px solid transparent; padding: 7px 11px; border-radius: 10px; cursor: pointer; text-decoration: none; white-space: nowrap; min-height: 38px; display: inline-flex; align-items: center; }
     nav a:hover { background: #eff6ff; color: var(--blue); }
     .hdr-auth-wrap { display: flex; align-items: center; flex-shrink: 0; }
-    .hero { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #fff; padding: 34px 20px; text-align: center; }
-    .hero img { width: 72px; height: 72px; object-fit: contain; margin-bottom: 10px; }
-    .hero h1 { margin: 0 0 8px; font-size: clamp(22px, 5vw, 28px); font-weight: 900; line-height: 1.2; }
-    .hero p { margin: 0 auto; max-width: 620px; color: #cbd5e1; font-size: clamp(13.5px, 3vw, 15px); }
-    .wrap { max-width: 1020px; margin: 24px auto; padding: 0 16px 48px; }
+    .hero { position: relative; overflow: hidden; background: radial-gradient(circle at 85% 15%, rgba(245, 158, 11, 0.22), transparent 46%), linear-gradient(135deg, #0b132b 0%, #0f172a 45%, #1e3a8a 100%); color: #fff; padding: 26px 18px 24px; text-align: center; border-bottom: 2.5px solid rgba(245, 158, 11, 0.55); }
+    .hero img { width: 58px; height: 58px; object-fit: contain; margin-bottom: 8px; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35)); }
+    .hero-authority { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.72); border: 1.5px solid rgba(251, 191, 36, 0.75); color: #fde68a; font-size: 11px; font-weight: 900; letter-spacing: 0.45px; text-transform: uppercase; margin-bottom: 10px; }
+    .hero h1 { margin: 0 auto 8px; max-width: 680px; font-size: clamp(22px, 5.2vw, 31px); font-weight: 900; line-height: 1.18; letter-spacing: -0.3px; }
+    .hero h1 span { color: #fde68a; }
+    .hero p { margin: 0 auto; max-width: 620px; color: #e2e8f0; font-size: clamp(13px, 3.1vw, 15px); line-height: 1.45; }
+    .hero-trust { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; margin: 14px auto 0; max-width: 640px; font-size: 11.5px; font-weight: 700; color: #fef3c7; }
+    .hero-trust span { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); padding: 4px 10px; border-radius: 999px; }
+    .wrap { max-width: 1020px; margin: 22px auto; padding: 0 16px 48px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); min-width: 0; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); min-width: 0; position: relative; }
+    .card-selected { border: 2px solid #f59e0b; background: linear-gradient(180deg, #fffbeb 0%, #ffffff 36%); box-shadow: 0 12px 30px rgba(245, 158, 11, 0.2), 0 0 0 3px rgba(245, 158, 11, 0.14); }
+    .selected-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 900; letter-spacing: 0.45px; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #0f172a; margin-bottom: 8px; }
+    .card-benefits { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12.2px; font-weight: 700; color: #1e293b; }
+    .card-benefits li { display: flex; align-items: flex-start; gap: 6px; line-height: 1.3; }
+    .card-benefits .b-chk { color: #047857; font-weight: 900; flex-shrink: 0; }
+    .trust-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 8px; margin-top: 9px; text-align: center; font-size: 10.6px; font-weight: 700; color: #475569; line-height: 1.3; }
+    .trust-strip span { white-space: nowrap; }
+    @keyframes ttWebShimmer {
+      0% { transform: translateX(-140%) skewX(-18deg); }
+      55%, 100% { transform: translateX(220%) skewX(-18deg); }
+    }
+    .btn-cta-hero { position: relative; overflow: hidden; min-height: 50px; font-size: 14.5px; font-weight: 900; background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 58%, #0f172a 100%); border: 1.5px solid rgba(251, 191, 36, 0.72); color: #fff; box-shadow: 0 10px 22px rgba(29, 78, 216, 0.28); }
+    .btn-cta-hero::after { content: ''; position: absolute; inset: 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent); transform: translateX(-140%) skewX(-18deg); animation: ttWebShimmer 3.2s ease-in-out infinite; pointer-events: none; }
     .badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #eff6ff; color: var(--blue); text-transform: uppercase; white-space: nowrap; }
     .price { font-size: 22px; font-weight: 900; color: var(--blue); margin: 8px 0; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 12px; border: none; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; text-decoration: none; min-height: 44px; line-height: 1.2; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 12px; border: none; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; text-decoration: none; min-height: 46px; line-height: 1.2; }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-primary { background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff; }
     .btn-ghost { background: #fff; color: var(--navy); border: 1.5px solid var(--border); }
+    @media (prefers-reduced-motion: reduce) {
+      .btn-cta-hero::after { animation: none; }
+    }
     .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 100; overflow-y: auto; }
     .modal-bg.show { display: flex; }
     .modal-box { background: #fff; border-radius: 18px; max-width: 440px; width: 100%; padding: 20px; max-height: 90dvh; overflow-y: auto; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.25); }
@@ -51,8 +71,11 @@
       nav { width: 100%; justify-content: space-between; gap: 4px; padding-top: 6px; border-top: 1px solid #f1f5f9; overflow-x: auto; scrollbar-width: none; }
       nav::-webkit-scrollbar { display: none; }
       nav a { padding: 5px 8px; font-size: 12px; min-height: 34px; flex: 0 0 auto; }
-      .hero { padding: 24px 14px; }
-      .hero img { width: 56px; height: 56px; }
+      .hero { padding: 20px 14px 18px; }
+      .hero img { width: 48px; height: 48px; margin-bottom: 6px; }
+      .hero-authority { font-size: 10px; padding: 4px 10px; }
+      .hero-trust { gap: 6px; font-size: 10.5px; margin-top: 12px; }
+      .hero-trust span { padding: 3px 8px; }
       .wrap { margin: 16px auto; padding: 0 12px 36px; }
       .card { padding: 14px; }
     }
@@ -86,8 +109,14 @@
 
   <section class="hero">
     <img src="img/logo-dark.png" alt="Typing Thalaiva Crown">
-    <h1>Official DoTE Typewriting &amp; COA Courses</h1>
-    <p>Enroll once on our official portal using your Google account and access your unlocked courses automatically inside the Typing Thalaiva Android app.</p>
+    <div><span class="hero-authority">🏆 Tamil Nadu's Top 1 Typing Website &amp; App</span></div>
+    <h1><span>100% Result</span>-Focused DoTE &amp; COA Typing Training</h1>
+    <p id="heroSubline">Auto signed in? Pick your batch &amp; unlock instant access inside the Typing Thalaiva app.</p>
+    <div class="hero-trust" aria-label="Trust guarantees">
+      <span>🔒 Single-Device Protected</span>
+      <span>⚡ Instant Auto-Unlock</span>
+      <span>🎓 Verified Institute</span>
+    </div>
   </section>
 
   <main class="wrap">
@@ -154,7 +183,7 @@
         </details>
         <details>
           <summary style="cursor:pointer;font-weight:700;">Need help or refund support?</summary>
-          <p style="margin:6px 0 0;font-size:13px;color:var(--muted);">Typing Thalaiva • Powered by <b>K V N Techno Labs</b>. Contact: support.kvntech@gmail.com</p>
+          <p style="margin:6px 0 0;font-size:13px;color:var(--muted);">Typing Thalaiva • Powered by <b>K V N Techno Labs</b>. Support: <a href="mailto:kvntechnolabs@gmail.com">kvntechnolabs@gmail.com</a> / Privacy &amp; Data Safety: <a href="mailto:privacy@srikalaimagal.in">privacy@srikalaimagal.in</a></p>
         </details>
       </div>
       <div class="card">
@@ -197,7 +226,7 @@
             <option value="+971">AE +971</option>
             <option value="+60">MY +60</option>
           </select>
-          <input id="webProfPhone" type="tel" placeholder="10-digit mobile number" maxlength="15" inputmode="tel" required>
+          <input id="webProfPhone" type="tel" placeholder="10-digit mobile number" maxlength="10" inputmode="numeric" pattern="\d{10}" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)" required>
         </div>
 
         <label class="form-label" for="webProfCity">City</label>
@@ -267,7 +296,9 @@
     }
 
     function returnToTypingThalaivaApp(courseId = '') {
-      const target = 'typingthalaiva://payment-done' + (courseId ? ('?courseId=' + encodeURIComponent(courseId)) : '');
+      const qs = new URLSearchParams({ status: 'PAID' });
+      if (courseId) qs.set('courseId', courseId);
+      const target = 'typingthalaiva://payment-success?' + qs.toString();
       window.location.href = target;
     }
 
@@ -442,25 +473,36 @@
     async function loadCourses() {
       const data = await api('/api/courses');
       courses = data.courses || [];
+      const fromApp = localStorage.getItem(FROM_APP_KEY) === '1';
       const enrList = (dashboardData && dashboardData.allEnrollments) || [];
-      document.getElementById('coursesGrid').innerHTML = courses.map(c => {
+      const highlightCourseId = (requestedCourseId && courses.some(c => c.id === requestedCourseId))
+        ? requestedCourseId
+        : (courses.some(c => c.id === 'combo_speed') ? 'combo_speed' : '');
+      const hasExplicitCourse = Boolean(requestedCourseId && courses.some(c => c.id === requestedCourseId));
+      const orderedCourses = highlightCourseId
+        ? [...courses].sort((a, b) => (a.id === highlightCourseId ? -1 : b.id === highlightCourseId ? 1 : 0))
+        : courses;
+      document.getElementById('coursesGrid').innerHTML = orderedCourses.map(c => {
         const mrp = Math.round(Number(c.priceInr || 0) * 2) - 1;
         const pctOff = mrp > c.priceInr ? Math.round(((mrp - c.priceInr) / mrp) * 100) : 0;
+        const isHighlighted = Boolean(highlightCourseId && c.id === highlightCourseId);
         const pendingEnr = enrList.find(e => e.courseId === c.id && e.status === 'payment_pending');
         const activeEnr = enrList.find(e => e.courseId === c.id && !['cancelled', 'completed', 'rebooking_eligible', 'payment_pending'].includes(e.status));
         const btnHtml = activeEnr
-          ? `<button class="btn btn-ghost" style="width:100%;" type="button" disabled>✅ Already Enrolled</button>`
+          ? `<button class="btn btn-ghost" style="width:100%;" type="button" disabled>✅ Already Enrolled</button>${fromApp ? `<button class="btn btn-primary" style="width:100%;margin-top:8px;" type="button" onclick="returnToTypingThalaivaApp('${esc(c.id)}')">← Return to App</button>` : ''}`
           : pendingEnr
-            ? `<button class="btn btn-primary" style="width:100%;" type="button" onclick="retryPendingEnrollmentWeb('${esc(c.id)}', '${esc((pendingEnr.purchase && pendingEnr.purchase.merchantOrderId) || '')}')">🔄 Retry Payment (₹${esc(c.priceInr)})</button>`
-            : `<button class="btn btn-primary" style="width:100%;" type="button" onclick="startWebCheckout('${esc(c.id)}')">Enroll &amp; Pay with PhonePe</button>`;
+            ? `<button class="btn btn-primary" style="width:100%;" type="button" onclick="retryPendingEnrollmentWeb('${esc(c.id)}', '${esc((pendingEnr.purchase && pendingEnr.purchase.merchantOrderId) || '')}')">🔄 Retry Payment (₹${esc(c.priceInr)})</button><div class="trust-strip"><span>🔒 Secure PhonePe Checkout</span><span>• ⚡ Instant App Sync</span><span>• 🎓 Verified Institute</span></div>`
+            : `<button class="btn ${isHighlighted ? 'btn-cta-hero' : 'btn-primary'}" style="width:100%;" type="button" onclick="startWebCheckout('${esc(c.id)}')">${isHighlighted ? 'Complete Checkout &amp; Unlock Now →' : 'Enroll &amp; Pay with PhonePe'}</button><div class="trust-strip"><span>🔒 Secure PhonePe Checkout</span><span>• ⚡ Instant App Sync</span><span>• 🎓 Verified Institute</span></div>`;
         return `
-        <div class="card">
+        <div class="card${isHighlighted ? ' card-selected' : ''}"${isHighlighted ? ' data-selected-course="true"' : ''}>
+          ${isHighlighted ? `<div class="selected-pill">★ ${hasExplicitCourse ? 'SELECTED FOR YOU' : 'RECOMMENDED'}</div>` : ''}
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <span class="badge">${esc(c.badge || c.code)}</span>
             ${pendingEnr ? `<span class="badge" style="background:#fef3c7;color:#b45309;">PAYMENT PENDING</span>` : (pctOff > 0 ? `<span class="badge" style="background:#ecfdf5;color:#047857;">SAVE ${pctOff}%</span>` : '')}
           </div>
           <h3 style="margin:8px 0 4px;">${esc(c.title)}</h3>
           <p style="font-size:13px;color:var(--muted);margin:0 0 8px;">${esc(c.description)}</p>
+          ${isHighlighted ? `<ul class="card-benefits"><li><span class="b-chk">✓</span><span>100+ DoTE &amp; General Passages (EN &amp; TA)</span></li><li><span class="b-chk">✓</span><span>Tamil Standard, Tamil99 &amp; Typewriter Exam Mode</span></li><li><span class="b-chk">✓</span><span>Instant Unlock Inside App After Checkout</span></li></ul>` : ''}
           <div class="price" style="display:flex;align-items:baseline;gap:8px;">
             <span>₹${esc(c.priceInr)}</span>
             ${mrp > c.priceInr ? `<del style="color:#94a3b8;font-size:14px;font-weight:700;">₹${mrp}</del>` : ''}
@@ -479,6 +521,10 @@
         const btn = document.getElementById('btnWebAuth');
         btn.textContent = (d.user && d.user.name ? d.user.name : 'Account') + ' (Sign Out)';
         btn.onclick = () => { token = ''; dashboardData = null; localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(PENDING_ORDER_KEY); location.reload(); };
+        const heroSub = document.getElementById('heroSubline');
+        if (heroSub && d.user && (d.user.name || d.user.email)) {
+          heroSub.textContent = 'Signed in as ' + (d.user.name || d.user.email) + ' — pick your batch & unlock instant access inside the Typing Thalaiva app.';
+        }
         const allEnr = d.allEnrollments || d.activeEnrollments || [];
         document.getElementById('dashBox').innerHTML = allEnr.length
           ? allEnr.map(e => `
@@ -580,10 +626,10 @@
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${isPaid ? `<button id="btnBackToWebsite" class="btn btn-primary" style="width:100%;" type="button" onclick="backToWebsiteFromPayment()">← Back to Website</button>` : ''}
             ${isPaid ? `<button id="btnViewDashboard" class="btn btn-ghost" style="width:100%;" type="button" onclick="goToDashboardFromPayment()">View My Dashboard</button>` : ''}
-            ${isPaid && fromApp ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="returnToTypingThalaivaApp('${esc(pendingOrder.courseId || '')}')">↩️ Return to Typing Thalaiva App</button>` : ''}
             ${!isPaid && !isFail && !isCancel ? `<button id="btnRefreshPaymentStatus" class="btn btn-primary" style="width:100%;" type="button" ${isCheckingStatus ? 'disabled' : ''} onclick="checkPendingOrderWeb()">${isCheckingStatus ? 'Verifying Payment Status...' : (isNetErr ? 'Retry Status Verification' : 'Refresh Payment Status')}</button>` : ''}
             ${!isPaid ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="retryWebOrder()">🔄 ${(isFail || isCancel) ? 'Retry Payment' : 'Cancel & Retry'}</button>` : ''}
             ${!isPaid ? `<button id="btnBackToWebsite" class="btn btn-ghost" style="width:100%;" type="button" onclick="backToWebsiteFromPayment()">← Back to Website</button>` : ''}
+            ${fromApp ? `<button class="btn btn-ghost" style="width:100%;" type="button" onclick="returnToTypingThalaivaApp('${esc(pendingOrder.courseId || '')}')">← Return to App</button>` : ''}
           </div>
         `;
         return;
@@ -591,9 +637,16 @@
       const q = currentQuote;
       const mrp = Math.round(Number(q.originalPrice || 0) * 2) - 1;
       document.getElementById('checkoutBody').innerHTML = `
-        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;">
-          <b style="font-size:15px;">${esc(q.course.title)}</b>
-          <div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">${esc(q.course.description || '')}</div>
+        <div style="margin-bottom:10px;text-align:center;">
+          <span class="hero-authority" style="margin:0;font-size:9.8px;padding:4px 10px;">🏆 Tamil Nadu's Top 1 • 100% Result</span>
+        </div>
+        <div style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:12px;padding:12px;margin-bottom:12px;">
+          <b style="font-size:15px;color:var(--navy);">${esc(q.course.title)}</b>
+          <div style="font-size:12px;color:var(--muted);margin:4px 0 8px;">${esc(q.course.description || '')}</div>
+          <ul class="card-benefits" style="margin-bottom:8px;">
+            <li><span class="b-chk">✓</span><span>All DoTE Junior &amp; Senior Passages (EN &amp; TA)</span></li>
+            <li><span class="b-chk">✓</span><span>Tamil Standard, Tamil99 &amp; Typewriter Exam Mode</span></li>
+          </ul>
           <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;"><span>Course Price (MRP <del>₹${mrp}</del>)</span><span>₹${esc(q.originalPrice)}</span></div>
           ${q.discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#047857;margin-bottom:4px;"><span>Coupon (${esc(q.couponCode)})</span><span>-₹${esc(q.discountAmount)}</span></div>` : ''}
           <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:900;color:var(--blue);border-top:1px dashed var(--border);padding-top:6px;margin-top:6px;"><span>Final Payable</span><span>₹${esc(q.finalPrice)}</span></div>
@@ -604,8 +657,8 @@
           <button class="btn btn-ghost" type="button" onclick="applyWebCoupon()">Apply</button>
         </div>
         <div id="webCheckoutErr" style="color:var(--red);font-size:12px;margin-bottom:8px;"></div>
-        <button id="btnWebPayNow" class="btn btn-primary" style="width:100%;" type="button" ${isPaying ? 'disabled' : ''} onclick="payWithPhonePeWeb()">${isPaying ? 'Connecting to PhonePe...' : `Proceed to PhonePe (₹${esc(q.finalPrice)})`}</button>
-        <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:8px;">Course activates only after server-side PhonePe verification.</div>
+        <button id="btnWebPayNow" class="btn btn-cta-hero" style="width:100%;" type="button" ${isPaying ? 'disabled' : ''} onclick="payWithPhonePeWeb()">${isPaying ? 'Connecting to PhonePe...' : `Complete Checkout &amp; Unlock Now (₹${esc(q.finalPrice)}) →`}</button>
+        <div class="trust-strip"><span>🔒 Secure PhonePe Checkout</span><span>• ⚡ Instant App Sync</span><span>• 🎓 Verified Institute</span></div>
       `;
     }
 
@@ -621,9 +674,13 @@
       renderWebCheckout();
       let errMsg = '';
       try {
+        const redirectBase = location.origin + location.pathname;
+        const redirectUrl = localStorage.getItem(FROM_APP_KEY) === '1'
+          ? (redirectBase + '?from=app')
+          : redirectBase;
         const res = await api('/api/payments/phonepe/initiate', {
           method: 'POST',
-          body: JSON.stringify({ courseId: currentCourseId, couponCode: currentQuote.couponCode || '', redirectUrl: location.origin + location.pathname })
+          body: JSON.stringify({ courseId: currentCourseId, couponCode: currentQuote.couponCode || '', redirectUrl })
         });
         if (res.nextStep === 'enrolled_free') {
           pendingOrder = {
@@ -697,11 +754,41 @@
       if (cId) await startWebCheckout(cId, cCode);
     }
 
+    let handoffErrorMessage = '';
+
+    function resolveWebCourseAlias(courseId) {
+      const raw = String(courseId || '').trim();
+      if (!raw) return '';
+      const aliases = {
+        tamil_speed: 'tamil_senior',
+        english_speed: 'english_senior'
+      };
+      return aliases[raw] || raw;
+    }
+
+    const initialParams = new URLSearchParams(location.search);
+    const requestedCourseId = resolveWebCourseAlias(initialParams.get('course'));
+
     async function consumeAppHandoffIfPresent() {
       const p = new URLSearchParams(location.search);
       if (p.get('from') === 'app') localStorage.setItem(FROM_APP_KEY, '1');
       const handoff = p.get('handoff');
       if (!handoff) return;
+
+      // Strip single-use handoff token from URL immediately before async exchange
+      try {
+        p.delete('handoff');
+        const cleanQuery = p.toString();
+        history.replaceState(null, '', location.pathname + (cleanQuery ? '?' + cleanQuery : '') + location.hash);
+      } catch (_) {}
+
+      // Clear any previous session/pending order so a failed handoff never leaks a stale account
+      token = '';
+      dashboardData = null;
+      pendingOrder = null;
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(PENDING_ORDER_KEY);
+
       try {
         const res = await api('/api/auth/web-handoff/exchange', {
           method: 'POST',
@@ -710,17 +797,17 @@
         if (res && res.token) {
           token = res.token;
           localStorage.setItem(TOKEN_KEY, token);
+        } else {
+          handoffErrorMessage = 'Auto sign-in link could not be verified. Please sign in with Google to continue.';
         }
-      } catch (_) {}
-      try {
-        p.delete('handoff');
-        const cleanQuery = p.toString();
-        history.replaceState(null, '', location.pathname + (cleanQuery ? '?' + cleanQuery : '') + location.hash);
-      } catch (_) {}
+      } catch (e) {
+        handoffErrorMessage = (e && e.message)
+          ? e.message
+          : 'Auto sign-in link expired or failed. Please sign in with Google to continue.';
+      }
     }
 
-    initFirebase()
-      .then(() => consumeAppHandoffIfPresent())
+    Promise.all([initFirebase(), consumeAppHandoffIfPresent()])
       .then(() => Promise.all([loadCourses(), loadDashboard()]))
       .then(async () => {
         try {
@@ -731,11 +818,35 @@
             await checkPendingOrderWeb();
           }
         } catch (_) {}
+
+        const validRequestedCourse = requestedCourseId && (!courses.length || courses.some(c => c.id === requestedCourseId))
+          ? requestedCourseId
+          : '';
+        const enrList = (dashboardData && (dashboardData.allEnrollments || dashboardData.activeEnrollments)) || [];
+        const alreadyEnrolledRequested = validRequestedCourse && enrList.some(
+          e => e.courseId === validRequestedCourse && !['cancelled', 'completed', 'rebooking_eligible', 'payment_pending'].includes(e.status)
+        );
+        const shouldAutoCheckout = Boolean(token && validRequestedCourse && !alreadyEnrolledRequested && !pendingOrder);
+
         if (token && dashboardData && dashboardData.user && needsWebProfileCompletion(dashboardData.user) && !pendingOrder) {
+          if (shouldAutoCheckout) pendingWebCourseId = validRequestedCourse;
           openWebProfileModal(dashboardData.user);
+        } else if (shouldAutoCheckout) {
+          await startWebCheckout(validRequestedCourse).catch(() => {});
+        } else if (!token && validRequestedCourse) {
+          pendingWebCourseId = validRequestedCourse;
         }
+
         const p = new URLSearchParams(location.search);
-        if (!token && (p.get('signin') === '1' || p.get('from') === 'app' || location.hash === '#signin')) {
+        if (handoffErrorMessage) {
+          openAuth();
+          const errEl = document.getElementById('authErr');
+          if (errEl) {
+            const safeFromApp = localStorage.getItem(FROM_APP_KEY) === '1';
+            errEl.innerHTML = esc(handoffErrorMessage) + (safeFromApp ? '<br><a href="typingthalaiva://payment-done" style="color:var(--blue);font-weight:700;display:inline-block;margin-top:6px;">← Return to App</a>' : '');
+            errEl.style.display = 'block';
+          }
+        } else if (!token && (p.get('signin') === '1' || p.get('from') === 'app' || location.hash === '#signin')) {
           openAuth();
         }
       });

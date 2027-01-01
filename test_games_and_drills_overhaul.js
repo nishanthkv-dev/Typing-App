@@ -27,7 +27,12 @@ async function runTestSuite() {
   console.log("======================================================================\n");
 
   const indexPath = path.join(__dirname, 'www', 'index.html');
-  const indexHtml = fs.readFileSync(indexPath, 'utf8');
+  const rawHtml = fs.readFileSync(indexPath, 'utf8');
+  // Inline local js/* scripts so they execute cleanly under http://localhost/ origin (where localStorage is enabled)
+  const indexHtml = rawHtml.replace(/<script\s+src="(js\/[^"]+)"><\/script>/g, (_, rel) => {
+    const p = path.join(__dirname, 'www', rel);
+    return fs.existsSync(p) ? `<script>\n${fs.readFileSync(p, 'utf8')}\n</script>` : '';
+  });
 
   // Virtual Canvas Mock
   function CanvasMock() {
@@ -48,7 +53,8 @@ async function runTestSuite() {
         createLinearGradient: () => ({ addColorStop: () => {} }),
         drawImage: () => {},
         setLineDash: () => {},
-        roundRect: () => {}
+        roundRect: () => {},
+        scale: () => {}
       }),
       width: 400,
       height: 600,
@@ -58,8 +64,7 @@ async function runTestSuite() {
 
   const dom = new JSDOM(indexHtml, {
     runScripts: "dangerously",
-    resources: "usable",
-    url: "file://" + path.join(__dirname, 'www', 'index.html')
+    url: "http://localhost/"
   });
 
   const { window } = dom;
